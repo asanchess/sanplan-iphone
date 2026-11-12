@@ -13,6 +13,8 @@ public struct PlanScreen: View {
     private let weekRatings: [WeekReview]
     private let onOpenWorkout: () -> Void
     private let streakSources: [StreakEngine.ActivitySource]
+    /// Bumped by «Сегодня» to open the goals view.
+    private let goalsRequest: Int
 
     @State private var viewMode: ViewMode = .day
     @State private var isShowingAlarms: Bool = false
@@ -38,7 +40,8 @@ public struct PlanScreen: View {
         onOpenWorkout: @escaping () -> Void = {},
         streakSources: [StreakEngine.ActivitySource] = [],
         savingsOptions: [GoalSavingsOption] = [],
-        weekRatings: [WeekReview] = []
+        weekRatings: [WeekReview] = [],
+        goalsRequest: Int = 0
     ) {
         self.store = store
         self.recorder = recorder
@@ -50,9 +53,15 @@ public struct PlanScreen: View {
         self.streakSources = streakSources
         self.savingsOptions = savingsOptions
         self.weekRatings = weekRatings
+        self.goalsRequest = goalsRequest
     }
 
     public var body: some View {
+        planBody
+            .onChange(of: goalsRequest) { _, _ in viewMode = .goals }
+    }
+
+    private var planBody: some View {
         ZStack {
             DS.Colors.canvas.ignoresSafeArea()
 

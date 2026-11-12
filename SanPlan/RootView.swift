@@ -37,6 +37,7 @@ public struct RootView: View {
     @EnvironmentObject private var authService: AuthService
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: MainTab = .today
+    @State private var goalsRequest = 0
     @State private var showSettingsSheet: Bool = false
     @State private var fullAlarmText: String? = nil
     @State private var showCapture = false
@@ -209,6 +210,7 @@ public struct RootView: View {
                     inputs: model.inputs,
                     appStreak: { [model] day in model.appStreak(today: day) },
                     dictation: model.dictation,
+                    onOpenGoals: { selectedTab = .plans; goalsRequest += 1 },
                     reviewRequest: reviewNotifications.dayReviewRequests,
                     review: model.reviews
                 )
@@ -227,7 +229,8 @@ public struct RootView: View {
                     onOpenWorkout: { selectedTab = .workout },
                     streakSources: model.streakSources,
                     savingsOptions: model.finance.savingsGoals.map { GoalSavingsOption(id: $0.id, title: $0.title) },
-                    weekRatings: model.reviews.file.weeks.values.sorted { $0.weekStart < $1.weekStart }
+                    weekRatings: model.reviews.file.weeks.values.sorted { $0.weekStart < $1.weekStart },
+                    goalsRequest: goalsRequest
                 )
                 .keyboardDismissBar()
             }
