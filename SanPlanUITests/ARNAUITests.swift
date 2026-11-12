@@ -61,6 +61,9 @@ final class ARNAUITests: XCTestCase {
         openTab("Тренировка")
         assertWorkoutVisible()
 
+        openTab("Заметки")
+        XCTAssertTrue(button("Купить домой").waitForExistence(timeout: 5) || text("Купить домой").waitForExistence(timeout: 1), "Seeded note missing")
+
         openTab("Сегодня")
         assertTodayVisible()
     }
@@ -323,6 +326,45 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
         XCTAssertTrue(waitUntil(5) { !self.text("Учетная запись").exists }, "Settings sheet did not close")
+    }
+
+    // MARK: - 10. Notes and the shared «+»
+
+    @MainActor
+    func test10_PlusSavesNoteAndHandsTextToPlans() {
+        launch(tab: 0)
+        assertTodayVisible()
+        let token = uniqueToken()
+
+        let plus = exactButton("Записать")
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "«+» missing on Today")
+        plus.tap()
+        let field = composerField("Мысль, список, план или трата")
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Composer did not open")
+        field.tap()
+        field.typeText("заметка \(token)")
+        let save = exactButton("Сохранить заметку")
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        XCTAssertTrue(waitUntil(5) { !field.exists }, "Composer did not close after saving")
+
+        openTab("Заметки")
+        XCTAssertTrue(waitUntil(5) { self.button("заметка \(token)").exists || self.text("заметка \(token)").exists }, "Saved note not in the list")
+
+        // Make a plan: the text lands in the Plans field, nothing is parsed on its own.
+        exactButton("Записать").tap()
+        let again = composerField("Мысль, список, план или трата")
+        XCTAssertTrue(again.waitForExistence(timeout: 5))
+        again.tap()
+        again.typeText("созвон \(token) завтра в 10")
+        hideKeyboardIfNeeded()
+        let makePlan = button("Сделать планом")
+        XCTAssertTrue(makePlan.waitForExistence(timeout: 5))
+        makePlan.tap()
+        assertPlansVisible()
+        let plans = composerField(Labels.plansComposer)
+        XCTAssertTrue(plans.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil(5) { self.value(of: plans).contains("созвон \(token)") }, "Text did not reach the Plans field; value: \(value(of: plans))")
     }
 
     // MARK: - Launch
