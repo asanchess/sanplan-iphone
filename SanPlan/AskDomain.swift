@@ -108,7 +108,7 @@ public enum AskParser {
             return .canSpendToday
         }
         // «Сколько тренировок на этой неделе».
-        if words.contains("сколько"), words.contains("тренировк") || words.contains("занятий") || words.contains("занимался") {
+        if words.contains("сколько"), words.contains("трениров") || words.contains("занятий") || words.contains("занимался") {
             return .trainings(asked ?? .thisWeek)
         }
         // «Сколько я потратил на еду в этом месяце».
