@@ -1,7 +1,7 @@
 import Foundation
 
 /// Настройки дней отдыха (RESEARCH-MYLIFE §7.5): по умолчанию 4 в месяц и до 2 постоянных выходных в неделю.
-public struct StreakSettings: Codable, Equatable {
+public struct StreakSettings: Codable, Equatable, Sendable {
     public static let maxWeeklyOff = 2
     public static let maxMonthlyRest = 31
 
