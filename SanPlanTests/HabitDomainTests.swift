@@ -155,6 +155,7 @@ final class HabitStoreTests: XCTestCase {
         let h = Habit(id: "o", title: "Зарядка", createdDay: "2026-11-01")
         store.add(h)
         store.complete(h, on: "2026-11-12")
+        store.streakSettings = StreakSettings(restDaysPerMonth: 2, weeklyOffWeekdays: [7])
 
         store.switchOwner(to: .none)
         XCTAssertTrue(store.habits.isEmpty)
@@ -167,6 +168,10 @@ final class HabitStoreTests: XCTestCase {
         store.switchOwner(to: .account(" a@example.com "))
         XCTAssertEqual(store.habits.map(\.id), ["o"])
         XCTAssertTrue(store.isDone(h, on: "2026-11-12"))
+        XCTAssertEqual(store.streakSettings, StreakSettings(restDaysPerMonth: 2, weeklyOffWeekdays: [7]))
+        store.switchOwner(to: .none)
+        store.switchOwner(to: .account("a@example.com"))
+        XCTAssertEqual(store.habits.map(\.id), ["o"], "повторный возврат тоже не стирает")
         XCTAssertFalse(defaults.dictionaryRepresentation().keys.contains { $0.contains("example") }, "почта на диск не пишется")
     }
 

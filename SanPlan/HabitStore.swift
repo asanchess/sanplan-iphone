@@ -47,8 +47,7 @@ public final class HabitStore: ObservableObject {
     public func switchOwner(to next: FinanceStore.Owner) {
         guard next != owner else { return }
         owner = next
-        clearMemory()
-        load()
+        load() // load() сначала очищает память под isLoading, поэтому пустой снимок не пишется
     }
 
     private func clearMemory() {
@@ -167,6 +166,7 @@ public final class HabitStore: ObservableObject {
     private func load() {
         isLoading = true
         defer { isLoading = false }
+        clearMemory()
         guard let key, let data = defaults.data(forKey: key), let s = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         habits = s.habits
         marks = s.marks
