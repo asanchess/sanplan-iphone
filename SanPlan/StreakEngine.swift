@@ -67,4 +67,20 @@ public enum StreakEngine {
         }
         return StreakState(days: streak, restDaysLeft: max(0, settings.restDaysPerMonth - usedByMonth[month, default: 0]))
     }
+
+    /// Дни действия одного раздела за период: `PlanStore.activityDays`, `FinanceStore.activityDays`,
+    /// `WorkoutStore.activityDays`, `NotesStore.activityDays`, `ReviewStore.activityDays`, привычки.
+    public typealias ActivitySource = (_ from: String, _ to: String) -> [String]
+
+    /// Единый сборщик: берёт источники разделов параметрами, окно — `lookbackDays` до сегодня.
+    public static func current(
+        today: String,
+        sources: [ActivitySource],
+        settings: StreakSettings = .standard,
+        lookbackDays: Int = 400
+    ) -> StreakState {
+        let from = PlanDomain.addDays(dateStr: today, days: -max(1, lookbackDays))
+        let days = activeDays(sources.map { $0(from, today) })
+        return current(today: today, activeDays: days, settings: settings)
+    }
 }

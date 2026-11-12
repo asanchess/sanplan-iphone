@@ -148,6 +148,12 @@ public final class HabitStore: ObservableObject {
         return days.sorted()
     }
 
+    /// Общая серия приложения из источников всех разделов; ручные отметки привычек добавляются сами.
+    public func appStreak(today: String, sources: [StreakEngine.ActivitySource]) -> StreakState {
+        StreakEngine.current(today: today, sources: sources + [{ [self] from, to in self.activityDays(from: from, to: to) }],
+                             settings: streakSettings)
+    }
+
     /// Общая серия приложения по дням действия всех разделов (`*ActivityDays`).
     public func appStreak(today: String, activitySources: [[String]]) -> StreakState {
         StreakEngine.current(today: today, activeDays: StreakEngine.activeDays(activitySources), settings: streakSettings)
