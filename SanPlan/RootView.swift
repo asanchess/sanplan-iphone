@@ -207,6 +207,7 @@ public struct RootView: View {
                     notes: model.notes,
                     reviewsVault: model.reviewsVault,
                     inputs: model.inputs,
+                    appStreak: { [model] day in model.appStreak(today: day) },
                     dictation: model.dictation,
                     reviewRequest: reviewNotifications.dayReviewRequests
                 )
