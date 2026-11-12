@@ -15,7 +15,7 @@ public final class AppModel: ObservableObject {
     public let vault: VaultKeySession
     /// Encrypted collections of Money and Training (docs/contracts/DOMAINS.md §3); the sections write on top of them.
     public let financeVault = VaultCollection<FinancePayload>(collection: "finance", policy: .newest, idPrefix: "f")
-    public let trainingVault = VaultCollection<WorkoutRecord>(collection: "training", policy: .newest, idPrefix: "t")
+    public let trainingVault = VaultCollection<WorkoutVaultEntry>(collection: "training", policy: .newest, idPrefix: "t")
     /// Day reviews: free text, so both versions survive a conflict and ReviewStore merges them.
     public let reviewsVault = VaultCollection<ReviewDayRecord>(collection: "reviews", policy: .copy, idPrefix: "r")
     public let habitsVault = VaultCollection<HabitPayload>(collection: "habits", policy: .newest, idPrefix: "h")
