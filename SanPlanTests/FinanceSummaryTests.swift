@@ -120,3 +120,22 @@ final class FinanceSummaryTests: XCTestCase {
         XCTAssertTrue(store.savingsGoals.isEmpty)
     }
 }
+
+final class FinanceSwipeTests: XCTestCase {
+    func testRecategorizeChangesOnlyTheCategory() throws {
+        var r = FinanceRecord(id: "a", kind: "expense", title: "Кофе", amountMinor: 150_000, date: "2026-11-10", category: "Без категории")
+        r.note = "утром"
+        let state = FinanceState(records: [r])
+        let next = try StatementImport.recategorize("a", to: "Кафе и рестораны", in: state)
+        let changed = try XCTUnwrap(next.records.first)
+        XCTAssertEqual(changed.category, "Кафе и рестораны")
+        XCTAssertEqual(changed.amountMinor, 150_000)
+        XCTAssertEqual(changed.title, "Кофе")
+        XCTAssertEqual(changed.note, "утром")
+        XCTAssertEqual(changed.date, "2026-11-10")
+    }
+
+    func testRecategorizeUnknownRecordThrows() {
+        XCTAssertThrowsError(try StatementImport.recategorize("zzz", to: "Кафе", in: FinanceState(records: [])))
+    }
+}
