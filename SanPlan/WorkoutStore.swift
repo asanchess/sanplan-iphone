@@ -579,6 +579,15 @@ public final class WorkoutStore: ObservableObject {
         activeSession.flatMap(WorkoutHistory.planChanges)
     }
 
+    /// День плана, который «Сохранить в план» заменил бы другой тренировкой: на этот день недели в плане уже есть
+    /// день, не совпадающий с тем, с которого началась тренировка (так бывает после «Повторить»). Nil — замены нет.
+    public var planDayToReplace: WorkoutDayPlan? {
+        guard let start = activeSession?.planDay,
+              let existing = WorkoutProgram.day(program, weekday: start.weekday),
+              existing.exercises != start.exercises else { return nil }
+        return existing
+    }
+
     /// «Сохранить изменения в план»: the workout's exercises, sets, reps, rests and weights become the plan of its day.
     public func saveSessionChangesToPlan(now: Int64 = WorkoutStore.nowMs()) {
         guard var session = activeSession, let day = WorkoutHistory.planChanges(session) else { return }
