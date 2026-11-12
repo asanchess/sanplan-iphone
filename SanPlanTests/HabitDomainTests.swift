@@ -115,7 +115,7 @@ final class HabitStoreTests: XCTestCase {
     private func makeStore() -> (HabitStore, UserDefaults, String) {
         let name = "habit-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
-        return (HabitStore(defaults: defaults, key: "k"), defaults, name)
+        return (HabitStore(defaults: defaults, owner: .device), defaults, name)
     }
 
     func testTapTogglesOnceHabitAndCyclesCountable() {
@@ -132,20 +132,42 @@ final class HabitStoreTests: XCTestCase {
         XCTAssertTrue(store.isDone(water, on: "2026-11-12"))
     }
 
-    func testPersistsAndResets() {
+    func testPersistsBetweenLaunches() {
         let (store, defaults, _) = makeStore()
         store.add(Habit(id: "o", title: "Зарядка", createdDay: "2026-11-01"))
         store.complete(store.habits[0], on: "2026-11-12")
         store.streakSettings = StreakSettings(restDaysPerMonth: 2, weeklyOffWeekdays: [7])
 
-        let reloaded = HabitStore(defaults: defaults, key: "k")
+        let reloaded = HabitStore(defaults: defaults, owner: .device)
         XCTAssertEqual(reloaded.habits.map(\.id), ["o"])
         XCTAssertEqual(reloaded.daySummary(for: "2026-11-12"), HabitDaySummary(done: 1, total: 1))
         XCTAssertEqual(reloaded.streakSettings.restDaysPerMonth, 2)
         XCTAssertEqual(reloaded.activityDays(from: "2026-11-01", to: "2026-11-30"), ["2026-11-12"])
+    }
 
-        reloaded.resetForSignOut()
-        XCTAssertTrue(HabitStore(defaults: defaults, key: "k").habits.isEmpty)
+    func testSwitchOwnerKeepsEachAccountsHabits() {
+        let defaults = UserDefaults(suiteName: "habit-tests-\(UUID().uuidString)")!
+        let store = HabitStore(defaults: defaults)
+        store.add(Habit(title: "Нельзя", createdDay: "2026-11-01"))
+        XCTAssertTrue(store.habits.isEmpty, "без владельца ничего не сохраняется")
+
+        store.switchOwner(to: .account("a@example.com"))
+        let h = Habit(id: "o", title: "Зарядка", createdDay: "2026-11-01")
+        store.add(h)
+        store.complete(h, on: "2026-11-12")
+
+        store.switchOwner(to: .none)
+        XCTAssertTrue(store.habits.isEmpty)
+        XCTAssertTrue(store.marks.isEmpty)
+
+        store.switchOwner(to: .account("B@example.com"))
+        XCTAssertTrue(store.habits.isEmpty)
+        store.add(Habit(id: "b", title: "Вода", createdDay: "2026-11-01"))
+
+        store.switchOwner(to: .account(" a@example.com "))
+        XCTAssertEqual(store.habits.map(\.id), ["o"])
+        XCTAssertTrue(store.isDone(h, on: "2026-11-12"))
+        XCTAssertFalse(defaults.dictionaryRepresentation().keys.contains { $0.contains("example") }, "почта на диск не пишется")
     }
 
     func testRejectsEmptyTitleAndDeleteRemovesMarks() {

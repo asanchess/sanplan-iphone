@@ -17,7 +17,8 @@ public final class HabitStore: ObservableObject {
     public static let shared = HabitStore()
 
     private let defaults: UserDefaults
-    private let key: String
+    private let keyPrefix: String
+    public private(set) var owner: FinanceStore.Owner
 
     private struct Snapshot: Codable {
         var habits: [Habit]
@@ -25,10 +26,35 @@ public final class HabitStore: ObservableObject {
         var streak: StreakSettings
     }
 
-    public init(defaults: UserDefaults = .standard, key: String = "arna.habits.v1") {
+    /// Без владельца (`.none`) привычек нет: состояние пустое, ничего не читается и не пишется.
+    public init(defaults: UserDefaults = .standard, keyPrefix: String = "arna.habits.v1", owner: FinanceStore.Owner = .none) {
         self.defaults = defaults
-        self.key = key
+        self.keyPrefix = keyPrefix
+        self.owner = owner
         load()
+    }
+
+    /// Ключ хранения владельца; адрес почты на диск не пишется, только хеш.
+    private var key: String? {
+        switch owner {
+        case .none: return nil
+        case .device: return keyPrefix
+        case .account(let email): return "\(keyPrefix).\(FinanceStore.accountFolderName(email))"
+        }
+    }
+
+    /// Выход и вход: текущего владельца сохраняем, следующего загружаем. Тот же владелец — ничего не меняется.
+    public func switchOwner(to next: FinanceStore.Owner) {
+        guard next != owner else { return }
+        owner = next
+        clearMemory()
+        load()
+    }
+
+    private func clearMemory() {
+        habits = []
+        marks = [:]
+        streakSettings = .standard
     }
 
     // MARK: Привычки
@@ -36,7 +62,7 @@ public final class HabitStore: ObservableObject {
     public var activeHabits: [Habit] { habits.filter { !$0.archived } }
 
     public func add(_ habit: Habit) {
-        guard !habit.title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard owner != .none, !habit.title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         habits.append(habit)
         save()
     }
@@ -128,23 +154,20 @@ public final class HabitStore: ObservableObject {
         StreakEngine.current(today: today, activeDays: StreakEngine.activeDays(activitySources), settings: streakSettings)
     }
 
-    /// Приватное состояние сбрасывается при смене аккаунта.
-    public func resetForSignOut() {
-        habits = []
-        marks = [:]
-        streakSettings = .standard
-        defaults.removeObject(forKey: key)
-    }
-
     // MARK: Хранение
 
     private func save() {
+        guard !isLoading, let key else { return }
         let snapshot = Snapshot(habits: habits, marks: marks, streak: streakSettings)
         if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: key) }
     }
 
+    private var isLoading = false
+
     private func load() {
-        guard let data = defaults.data(forKey: key), let s = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        isLoading = true
+        defer { isLoading = false }
+        guard let key, let data = defaults.data(forKey: key), let s = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         habits = s.habits
         marks = s.marks
         streakSettings = s.streak
