@@ -111,7 +111,7 @@ public struct TodayScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Цель недели: (line.title). (line.text)")
+            .accessibilityLabel("Цель недели: \(line.title). \(line.text)")
             .accessibilityHint("Открыть цели")
         }
     }
