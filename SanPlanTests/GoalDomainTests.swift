@@ -82,3 +82,19 @@ final class GoalDomainTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(GoalProgressKind.self, from: json), .money(target: 300_000, savingsGoalId: nil))
     }
 }
+
+final class GoalFactsTests: XCTestCase {
+    func testSphereFacts() {
+        var window: (String, String)?
+        let ctx = GoalContext(
+            trainingCompleted: { from, to in window = (from, to); return 7 },
+            spending: { _, _ in (total: 125_000, topCategory: "Еда", topAmount: 54_000) }
+        )
+        XCTAssertEqual(GoalEngine.sphereFacts(sphereId: "health", today: "2026-11-12", context: ctx), ["Тренировок за 30 дней: 7"])
+        XCTAssertEqual(window?.0, "2026-10-14")
+        XCTAssertEqual(GoalEngine.sphereFacts(sphereId: "money", today: "2026-11-12", context: ctx),
+                       ["Потрачено за 30 дней: 125\u{00A0}000 ₸", "Больше всего — Еда: 54\u{00A0}000 ₸"])
+        XCTAssertTrue(GoalEngine.sphereFacts(sphereId: "money", today: "2026-11-12", context: .empty).isEmpty)
+        XCTAssertTrue(GoalEngine.sphereFacts(sphereId: "rest", today: "2026-11-12", context: ctx).isEmpty)
+    }
+}

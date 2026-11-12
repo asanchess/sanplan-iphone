@@ -402,11 +402,12 @@ struct SpheresSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
                     if let latest = sorted.last, !latest.ratings.isEmpty {
-                        SphereRadar(spheres: goals.spheres, ratings: latest.ratings)
+                        SphereRadar(spheres: goals.spheres, ratings: latest.ratings,
+                                    previous: sorted.count >= 2 ? sorted[sorted.count - 2].ratings : nil)
                             .frame(height: 260)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(radarLabel(latest))
-                        Text("Оценки недели с \(GoalText.dateLabel(latest.weekStart))").font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                        Text(radarCaption(latest)).font(.footnote).foregroundColor(DS.Colors.textSecondary)
                     } else {
                         EmptyState(title: "Оценок пока нет", message: "Радар строится из недельных оценок сфер в итогах недели.", icon: "chart.pie")
                     }
@@ -449,6 +450,12 @@ struct SpheresSheet: View {
         return "\(r)"
     }
 
+    private func radarCaption(_ latest: WeekReview) -> String {
+        var text = "Сплошная линия — неделя с \(GoalText.dateLabel(latest.weekStart))"
+        if sorted.count >= 2 { text += ", пунктир — с \(GoalText.dateLabel(sorted[sorted.count - 2].weekStart))" }
+        return text
+    }
+
     private func radarLabel(_ week: WeekReview) -> String {
         goals.spheres.compactMap { s in week.ratings[s.id].map { "\(s.title) \($0)" } }.joined(separator: ", ")
     }
@@ -457,6 +464,8 @@ struct SpheresSheet: View {
 struct SphereRadar: View {
     let spheres: [GoalSphere]
     let ratings: [String: Int]
+    /// Прошлая неделя для сравнения: пунктиром.
+    var previous: [String: Int]? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -472,6 +481,10 @@ struct SphereRadar: View {
                     Double(ratings[spheres[i].id] ?? 0) / 10
                 }
                 .fill(DS.Colors.accent.opacity(0.25))
+                if let previous {
+                    polygon(n: n, center: center, radius: radius) { i in Double(previous[spheres[i].id] ?? 0) / 10 }
+                        .stroke(DS.Colors.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                }
                 polygon(n: n, center: center, radius: radius) { i in
                     Double(ratings[spheres[i].id] ?? 0) / 10
                 }
@@ -517,6 +530,7 @@ struct SphereFactsSheet: View {
     private var sphereHabits: [Habit] {
         habits.activeHabits.filter { $0.sphere == sphere.id || $0.sphere == sphere.title }
     }
+    private var facts: [String] { GoalEngine.sphereFacts(sphereId: sphere.id, today: today, context: goals.context) }
     private var history: [(String, Int)] {
         weekRatings.suffix(8).compactMap { w in w.ratings[sphere.id].map { (w.weekStart, $0) } }
     }
@@ -533,6 +547,11 @@ struct SphereFactsSheet: View {
                             Text("\(value)").font(.body.monospacedDigit())
                         }
                         .accessibilityElement(children: .combine)
+                    }
+                }
+                if !facts.isEmpty {
+                    Section("За 30 дней") {
+                        ForEach(facts, id: \.self) { Text($0) }
                     }
                 }
                 Section("Цели") {

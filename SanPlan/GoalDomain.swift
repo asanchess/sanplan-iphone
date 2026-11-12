@@ -112,17 +112,21 @@ public struct GoalContext {
     public var trainingCompleted: (_ from: String, _ to: String) -> Int?
     public var bestWeight: (String) -> Double?
     public var habitCompletion: (_ habitId: String, _ from: String, _ to: String) -> (done: Int, total: Int)?
+    /// Траты за период (целые тенге) и самая большая категория; nil — данных нет.
+    public var spending: (_ from: String, _ to: String) -> (total: Int, topCategory: String?, topAmount: Int)?
 
     public init(
         savedAmount: @escaping (String) -> Int? = { _ in nil },
         trainingCompleted: @escaping (String, String) -> Int? = { _, _ in nil },
         bestWeight: @escaping (String) -> Double? = { _ in nil },
-        habitCompletion: @escaping (String, String, String) -> (done: Int, total: Int)? = { _, _, _ in nil }
+        habitCompletion: @escaping (String, String, String) -> (done: Int, total: Int)? = { _, _, _ in nil },
+        spending: @escaping (String, String) -> (total: Int, topCategory: String?, topAmount: Int)? = { _, _ in nil }
     ) {
         self.savedAmount = savedAmount
         self.trainingCompleted = trainingCompleted
         self.bestWeight = bestWeight
         self.habitCompletion = habitCompletion
+        self.spending = spending
     }
 
     public static let empty = GoalContext()
@@ -193,6 +197,27 @@ public enum GoalEngine {
     public static func isOverdue(_ goal: Goal, today: String, progress: GoalProgress) -> Bool {
         guard let due = goal.dueDay, !goal.archived, !progress.achieved else { return false }
         return due < today
+    }
+
+    /// Окно фактов сферы, дней.
+    public static let factsWindowDays = 30
+
+    /// Факты сферы из сводок соседей за последние 30 дней. Сейчас: «health» — тренировки, «money» — траты.
+    /// Нет данных у соседа — строки нет (а не «0»).
+    public static func sphereFacts(sphereId: String, today: String, context: GoalContext) -> [String] {
+        let from = PlanDomain.addDays(dateStr: today, days: -(factsWindowDays - 1))
+        var lines: [String] = []
+        switch sphereId {
+        case "health":
+            if let n = context.trainingCompleted(from, today) { lines.append("Тренировок за 30 дней: \(n)") }
+        case "money":
+            if let s = context.spending(from, today) {
+                lines.append("Потрачено за 30 дней: \(grouped(s.total)) ₸")
+                if let c = s.topCategory, s.topAmount > 0 { lines.append("Больше всего — \(c): \(grouped(s.topAmount)) ₸") }
+            }
+        default: break
+        }
+        return lines
     }
 
     /// Цели сферы (без архивных); `nil` — цели без сферы.
