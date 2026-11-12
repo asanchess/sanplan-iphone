@@ -97,6 +97,7 @@ public struct FinanceScreen: View {
                     if !store.state.records.isEmpty {
                         VStack(spacing: DS.Metrics.spacing12) {
                             CleanHeader(snapshot: snapshot) { showBreakdown = true }
+                            CanSpendTodayCard(result: store.canSpendToday(on: todayString))
                             Picker("Раздел", selection: $tab) {
                                 ForEach(FinanceTab.allCases) { Text($0.title).tag($0) }
                             }
