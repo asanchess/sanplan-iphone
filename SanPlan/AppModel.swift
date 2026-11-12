@@ -66,6 +66,12 @@ public final class AppModel: ObservableObject {
                 let habits = HabitStore.shared
                 guard let habit = habits.habits.first(where: { $0.id == id }) else { return nil }
                 return HabitEngine.completion(habit, from: from, to: to, marks: habits.marks[id] ?? [:], context: habits.context)
+            },
+            spending: { from, to in
+                let period = finance.periodSummary(from: from, to: to)
+                guard period.count > 0 else { return nil }
+                let top = period.byCategory.max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }
+                return (total: Int(period.spent), topCategory: top?.key, topAmount: Int(top?.value ?? 0))
             }
         )
         if screenshots { GoalStore.shared.switchOwner(to: .device) }
