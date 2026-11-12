@@ -13,6 +13,9 @@ public final class HabitStore: ObservableObject {
     /// Сводки соседей; их подставляет корневой экран / координатор.
     public var context: HabitContext = .empty
 
+    /// Общий экземпляр: им пользуются экран «Планы» и корневая модель (сброс при выходе, сводки для «Сегодня»).
+    public static let shared = HabitStore()
+
     private let defaults: UserDefaults
     private let key: String
 

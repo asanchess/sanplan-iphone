@@ -159,3 +159,22 @@ final class HabitStoreTests: XCTestCase {
         XCTAssertTrue(store.marks.isEmpty)
     }
 }
+
+final class HabitTextTests: XCTestCase {
+    func testScheduleAndRuleLabels() {
+        XCTAssertEqual(HabitText.schedule(.everyDay), "Каждый день")
+        XCTAssertEqual(HabitText.schedule(.onWeekdays([5, 1, 3])), "Пн, Ср, Пт")
+        XCTAssertEqual(HabitText.schedule(.timesPerWeek(3)), "3 раза в неделю")
+        XCTAssertEqual(HabitText.times(1), "1 раз")
+        XCTAssertEqual(HabitText.times(12), "12 раз")
+        XCTAssertEqual(HabitText.times(22), "22 раза")
+        XCTAssertEqual(HabitText.rule(.training), "тренировка")
+        XCTAssertEqual(HabitText.rule(.noSpend(category: "Такси")), "нет трат: Такси")
+        XCTAssertEqual(HabitText.rule(.noSpend()), "нет трат")
+    }
+
+    func testStreakLabelHiddenAtZero() {
+        XCTAssertNil(HabitText.streak(HabitStreak(count: 0, unit: .days)))
+        XCTAssertEqual(HabitText.streak(HabitStreak(count: 5, unit: .weeks)), "серия 5 нед.")
+    }
+}
