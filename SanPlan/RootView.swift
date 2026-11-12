@@ -223,7 +223,8 @@ public struct RootView: View {
                     dictation: model.dictation,
                     workouts: model.workouts,
                     showSettings: $showSettingsSheet,
-                    onOpenWorkout: { selectedTab = .workout }
+                    onOpenWorkout: { selectedTab = .workout },
+                    streakSources: model.streakSources
                 )
                 .keyboardDismissBar()
             }
