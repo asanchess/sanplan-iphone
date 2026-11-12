@@ -18,7 +18,9 @@ public struct TodayScreen: View {
     var dictation: SpeechDictation? = nil
     /// Grows when the day-review reminder is tapped (ReviewNotifications); opens the day review.
     var reviewRequest: Int = 0
-    @StateObject private var review = ReviewStore()
+    /// Owned by AppModel so Plans (spheres) sees the same week ratings.
+    @ObservedObject var review: ReviewStore
+    @ObservedObject private var goals = GoalStore.shared
     @State private var reviewSheet: ReviewSheet?
     @State private var isShowingAlarms = false
 
@@ -65,7 +67,7 @@ public struct TodayScreen: View {
             case .day:
                 DayReviewSheet(review: review, day: reviewDay, sources: reviewSources, moveOpen: { await moveOpenToTomorrow($0) }, inputs: inputs, dictation: dictation)
             case .week:
-                WeekReviewSheet(review: review, day: reviewDay, sources: reviewSources, spheres: ReviewSphere.defaults)
+                WeekReviewSheet(review: review, day: reviewDay, sources: reviewSources, spheres: goals.spheres.map { ReviewSphere(id: $0.id, title: $0.title) })
             case .history:
                 ReviewHistorySheet(review: review)
             }

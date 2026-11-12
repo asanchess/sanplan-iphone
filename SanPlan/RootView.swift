@@ -209,7 +209,8 @@ public struct RootView: View {
                     inputs: model.inputs,
                     appStreak: { [model] day in model.appStreak(today: day) },
                     dictation: model.dictation,
-                    reviewRequest: reviewNotifications.dayReviewRequests
+                    reviewRequest: reviewNotifications.dayReviewRequests,
+                    review: model.reviews
                 )
                 .captureButton(action: openCapture)
             }
@@ -224,7 +225,9 @@ public struct RootView: View {
                     workouts: model.workouts,
                     showSettings: $showSettingsSheet,
                     onOpenWorkout: { selectedTab = .workout },
-                    streakSources: model.streakSources
+                    streakSources: model.streakSources,
+                    savingsOptions: model.finance.savingsGoals.map { GoalSavingsOption(id: $0.id, title: $0.title) },
+                    weekRatings: model.reviews.file.weeks.values.sorted { $0.weekStart < $1.weekStart }
                 )
                 .keyboardDismissBar()
             }
