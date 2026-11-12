@@ -8,6 +8,9 @@ public struct PlanScreen: View {
     @ObservedObject public var workouts: WorkoutStore
     @Binding public var showSettings: Bool
     @ObservedObject private var habits = HabitStore.shared
+    @ObservedObject private var goals = GoalStore.shared
+    private let savingsOptions: [GoalSavingsOption]
+    private let weekRatings: [WeekReview]
     private let onOpenWorkout: () -> Void
     private let streakSources: [StreakEngine.ActivitySource]
 
@@ -21,6 +24,7 @@ public struct PlanScreen: View {
         case week = "Неделя"
         case upcoming = "Все"
         case habits = "Привычки"
+        case goals = "Цели"
         public var id: String { rawValue }
     }
 
@@ -32,7 +36,9 @@ public struct PlanScreen: View {
         workouts: WorkoutStore,
         showSettings: Binding<Bool>,
         onOpenWorkout: @escaping () -> Void = {},
-        streakSources: [StreakEngine.ActivitySource] = []
+        streakSources: [StreakEngine.ActivitySource] = [],
+        savingsOptions: [GoalSavingsOption] = [],
+        weekRatings: [WeekReview] = []
     ) {
         self.store = store
         self.recorder = recorder
@@ -42,6 +48,8 @@ public struct PlanScreen: View {
         self._showSettings = showSettings
         self.onOpenWorkout = onOpenWorkout
         self.streakSources = streakSources
+        self.savingsOptions = savingsOptions
+        self.weekRatings = weekRatings
     }
 
     public var body: some View {
@@ -106,6 +114,9 @@ public struct PlanScreen: View {
                             upcomingList
                         case .habits:
                             HabitsSection(habits: habits, today: PlanDomain.today(timeZone: store.timeZone), streakSources: streakSources)
+                        case .goals:
+                            GoalsSection(goals: goals, habits: habits, today: PlanDomain.today(timeZone: store.timeZone),
+                                         savings: savingsOptions, weekRatings: weekRatings)
                         }
                     }
                     .padding(.horizontal, DS.Metrics.screenGutter)
