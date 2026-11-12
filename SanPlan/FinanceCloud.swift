@@ -48,20 +48,20 @@ public struct FinanceFingerprint: Equatable {
 }
 
 public enum FinanceCloud {
-    public static let budgetID = "f-budget"
-    public static let rulesID = "f-rules"
-    public static let batchesID = "f-batches"
+    public static let budgetID = "f-meta-budget"
+    public static let rulesID = "f-meta-rules"
+    public static let batchesID = "f-meta-batches"
 
     /// `f-<localId>`, если id подходит серверу и не совпадает со служебным; иначе `f-x` + 40 hex от SHA-256.
     public static func collectionID(forLocal id: String) -> String {
-        let reserved = ["budget", "rules", "batches"].contains(id)
+        let reserved = id.hasPrefix("meta-")
         let plain = "f-" + id
         let allowed = id.unicodeScalars.allSatisfy { ($0.value < 128) && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-") }
-        if !reserved, allowed, plain.count <= 64 { return plain }
+        if !reserved, allowed, plain.count >= 8, plain.count <= 64 { return plain }
         return hashedID(id)
     }
 
-    static func importID(_ id: String) -> String { collectionID(forLocal: "imp-" + id) }
+    static func importID(_ id: String) -> String { hashedID("import:" + id) }
 
     static func hashedID(_ id: String) -> String {
         let digest = SHA256.hash(data: Data(id.utf8))
