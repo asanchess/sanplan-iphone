@@ -9,6 +9,8 @@ public struct TodayScreen: View {
     @Binding var showSettings: Bool
     /// Notes feed the week summary and the streak; nil until the root view passes them.
     var notes: NotesStore? = nil
+    /// Grows when the day-review reminder is tapped (ReviewNotifications); opens the day review.
+    var reviewRequest: Int = 0
     @StateObject private var review = ReviewStore()
     @State private var reviewSheet: ReviewSheet?
     @State private var isShowingAlarms = false
@@ -41,6 +43,7 @@ public struct TodayScreen: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
+        .onChange(of: reviewRequest) { _, _ in reviewSheet = .day }
         .sheet(isPresented: $isShowingAlarms) {
             AlarmsScreen(store: plans)
         }
