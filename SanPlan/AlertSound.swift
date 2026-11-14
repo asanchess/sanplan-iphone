@@ -68,6 +68,49 @@ public enum AlertSoundSync {
     }
 }
 
+/// Громкость сигнала: AlarmKit не меняет её при воспроизведении, поэтому ступень выбирает файл
+/// (`имя.m4a` для 100 %, `имя-v60.m4a`, `-v35`, `-v20`). Нет варианта — играет полный файл.
+public enum AlertSoundVolume {
+    public static let steps: [Int] = [100, 60, 35, 20]
+
+    /// Приводит значение к ближайшей ступени; пусто и 0 — полная громкость.
+    public static func normalized(_ percent: Int?) -> Int {
+        guard let percent, percent > 0 else { return 100 }
+        return steps.min { abs($0 - percent) < abs($1 - percent) } ?? 100
+    }
+
+    /// Суффикс `-vNN` встроенных и своих вариантов.
+    public static func suffix(_ percent: Int) -> String { percent >= 100 ? "" : "-v\(percent)" }
+
+    /// Имена файлов по убыванию предпочтения: вариант ступени (то же расширение, затем m4a — так сохраняет экспорт), затем полный файл.
+    public static func candidates(base: String, percent: Int) -> [String] {
+        let percent = normalized(percent)
+        let url = URL(fileURLWithPath: base)
+        let stem = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+        guard percent < 100 else { return [base] }
+        let same = "\(stem)\(suffix(percent)).\(ext)", m4a = "\(stem)\(suffix(percent)).m4a"
+        return (same == m4a ? [same] : [same, m4a]) + [base]
+    }
+
+    /// Первый существующий файл из `candidates`; `nil` — ни одного нет.
+    public static func fileName(base: String, percent: Int, exists: (String) -> Bool) -> String? {
+        candidates(base: base, percent: percent).first(where: exists)
+    }
+
+    /// Это вариант громкости (`…-v60.m4a`), а не отдельный тон.
+    public static func isVariant(_ fileName: String) -> Bool {
+        let stem = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent
+        return steps.contains { $0 < 100 && stem.hasSuffix("-v\($0)") }
+    }
+
+    public static func decide(localPercent: Int, localAt: Int64, remotePercent: Int?, remoteAt: Int64) -> AlertSoundSync.Action {
+        guard let remotePercent else { return localPercent == 100 ? .none : .push }
+        let remote = normalized(remotePercent)
+        if remote == localPercent { return .none }
+        return remoteAt > localAt ? .apply(String(remote)) : .push
+    }
+}
+
 public enum AlertSoundImport {
     public enum Plan: Equatable {
         case copy
@@ -99,9 +142,12 @@ public enum AlertSoundLibrary {
     /// Имена встроенных тонов по порядку (из списка имён файлов бандла).
     public static func builtinNames(in fileNames: [String]) -> [String] {
         fileNames
-            .filter { $0.hasPrefix(builtinPrefix) && builtinExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }
+            .filter { $0.hasPrefix(builtinPrefix) && builtinExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) && !AlertSoundVolume.isVariant($0) }
             .sorted()
     }
+
+    /// Русские названия наших тонов (по части имени после номера).
+    static let russianTitles = ["kalimba": "Калимба", "piano": "Фортепиано", "savepoint": "Точка сохранения"]
 
     /// «arna-tone-02-morning-bell.caf» → «Morning bell»; без имени после номера — «Тон 2».
     public static func title(forBuiltin fileName: String) -> String {
@@ -110,6 +156,7 @@ public enum AlertSoundLibrary {
         var digits = ""
         while let first = body.first, first.isNumber { digits.append(first); body.removeFirst() }
         body = body.trimmingCharacters(in: CharacterSet(charactersIn: "-_ ")).replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
+        if let russian = russianTitles[body.lowercased()] { return russian }
         guard let first = body.first else { return "Тон \(Int(digits) ?? 1)" }
         return first.uppercased() + body.dropFirst()
     }
@@ -131,6 +178,15 @@ public enum AlertSoundLibrary {
     }
 
     public static func customURL(_ name: String) -> URL { customDirectory().appendingPathComponent(name) }
+
+    /// Файл, который надо отдать AlarmKit при выбранной ступени; `nil` — системный тон (файла нет совсем).
+    public static func playableName(_ choice: AlertSoundChoice, percent: Int) -> String? {
+        switch choice {
+        case .system: return nil
+        case .builtin(let name): return AlertSoundVolume.fileName(base: name, percent: percent) { builtinURL($0) != nil }
+        case .custom(let name): return AlertSoundVolume.fileName(base: name, percent: percent) { FileManager.default.fileExists(atPath: customURL($0).path) }
+        }
+    }
 
     public static func choiceIsPlayable(_ choice: AlertSoundChoice) -> AlertSoundChoice {
         choice.resolved(

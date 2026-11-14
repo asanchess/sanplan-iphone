@@ -61,4 +61,33 @@ final class AlertSoundTests: XCTestCase {
         let stored = defaults.string(forKey: AlertSoundSettings.restKey)
         XCTAssertEqual(stored, "builtin:arna-tone-01-pulse.caf")
     }
+
+    func testVolumeStepsPickFileWithFallbackToFullFile() {
+        XCTAssertEqual(AlertSoundVolume.normalized(nil), 100)
+        XCTAssertEqual(AlertSoundVolume.normalized(0), 100)
+        XCTAssertEqual(AlertSoundVolume.normalized(50), 60)
+        XCTAssertEqual(AlertSoundVolume.normalized(10), 20)
+        XCTAssertEqual(AlertSoundVolume.candidates(base: "arna-tone-01-kalimba.m4a", percent: 100), ["arna-tone-01-kalimba.m4a"])
+        XCTAssertEqual(AlertSoundVolume.candidates(base: "arna-tone-01-kalimba.m4a", percent: 35), ["arna-tone-01-kalimba-v35.m4a", "arna-tone-01-kalimba.m4a"])
+        XCTAssertEqual(AlertSoundVolume.candidates(base: "custom-ab.mp3", percent: 60), ["custom-ab-v60.mp3", "custom-ab-v60.m4a", "custom-ab.mp3"])
+        let all: Set<String> = ["a.m4a", "a-v60.m4a"]
+        XCTAssertEqual(AlertSoundVolume.fileName(base: "a.m4a", percent: 60, exists: all.contains), "a-v60.m4a")
+        XCTAssertEqual(AlertSoundVolume.fileName(base: "a.m4a", percent: 20, exists: all.contains), "a.m4a")
+        XCTAssertNil(AlertSoundVolume.fileName(base: "b.m4a", percent: 20, exists: all.contains))
+    }
+
+    func testVariantsAreNotListedAndTitlesAreRussian() {
+        let files = ["arna-tone-01-kalimba.m4a", "arna-tone-01-kalimba-v60.m4a", "arna-tone-01-kalimba-v35.m4a", "arna-tone-01-kalimba-v20.m4a", "arna-tone-02-piano.m4a", "arna-tone-02-piano-v20.m4a", "arna-tone-03-savepoint.m4a"]
+        XCTAssertEqual(AlertSoundLibrary.builtinNames(in: files), ["arna-tone-01-kalimba.m4a", "arna-tone-02-piano.m4a", "arna-tone-03-savepoint.m4a"])
+        XCTAssertEqual(AlertSoundLibrary.title(forBuiltin: "arna-tone-01-kalimba.m4a"), "Калимба")
+        XCTAssertEqual(AlertSoundLibrary.title(forBuiltin: "arna-tone-02-piano.m4a"), "Фортепиано")
+        XCTAssertEqual(AlertSoundLibrary.title(forBuiltin: "arna-tone-03-savepoint.m4a"), "Точка сохранения")
+    }
+
+    func testVolumeSyncNewestWins() {
+        XCTAssertEqual(AlertSoundVolume.decide(localPercent: 100, localAt: 0, remotePercent: nil, remoteAt: 0), .none)
+        XCTAssertEqual(AlertSoundVolume.decide(localPercent: 35, localAt: 5, remotePercent: nil, remoteAt: 9), .push)
+        XCTAssertEqual(AlertSoundVolume.decide(localPercent: 100, localAt: 5, remotePercent: 60, remoteAt: 9), .apply("60"))
+        XCTAssertEqual(AlertSoundVolume.decide(localPercent: 100, localAt: 9, remotePercent: 60, remoteAt: 5), .push)
+    }
 }

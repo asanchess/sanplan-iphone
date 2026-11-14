@@ -15,16 +15,15 @@ import UniformTypeIdentifiers
 final class AlertSoundPreview: ObservableObject {
     private var player: AVAudioPlayer?
 
-    func play(_ choice: AlertSoundChoice) {
+    /// Играет выбранную ступень громкости; нет варианта — полный файл.
+    func play(_ choice: AlertSoundChoice, percent: Int = 100) {
         stop()
-        switch choice {
-        case .system:
-            AudioServicesPlaySystemSound(1005)
-        case .builtin(let name):
-            if let url = AlertSoundLibrary.builtinURL(name) { play(url) }
-        case .custom(let name):
-            play(AlertSoundLibrary.customURL(name))
+        guard let name = AlertSoundLibrary.playableName(choice, percent: percent) else {
+            if case .system = choice { AudioServicesPlaySystemSound(1005) }
+            return
         }
+        if case .custom = choice { play(AlertSoundLibrary.customURL(name)) }
+        else if let url = AlertSoundLibrary.builtinURL(name) { play(url) }
     }
 
     private func play(_ url: URL) {
@@ -75,8 +74,35 @@ enum AlertSoundImporter {
         return name
     }
 
+    /// Делает копию своего файла с усилением ступени тем же экспортом (`custom-<id>-v60.m4a`); для 100 % ничего не нужно.
+    static func ensureVariant(of name: String, percent: Int) async {
+        let percent = AlertSoundVolume.normalized(percent)
+        guard percent < 100 else { return }
+        let manager = FileManager.default
+        let candidates = AlertSoundVolume.candidates(base: name, percent: percent).dropLast()
+        if candidates.contains(where: { manager.fileExists(atPath: AlertSoundLibrary.customURL($0).path) }) { return }
+        let target = AlertSoundLibrary.customURL(candidates.last ?? name)
+        let asset = AVURLAsset(url: AlertSoundLibrary.customURL(name))
+        guard let tracks = try? await asset.loadTracks(withMediaType: .audio), let track = tracks.first,
+              let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { return }
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        parameters.setVolume(Float(percent) / 100, at: .zero)
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [parameters]
+        export.audioMix = mix
+        try? await export.export(to: target, as: .m4a)
+    }
+
+    /// Удаляет файл и его варианты громкости.
     static func delete(_ name: String) {
-        try? FileManager.default.removeItem(at: AlertSoundLibrary.customURL(name))
+        let stem = URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent
+        let directory = AlertSoundLibrary.customDirectory()
+        for file in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
+            let fileStem = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
+            if file == name || fileStem == stem || (fileStem.hasPrefix(stem + "-v") && AlertSoundVolume.isVariant(file)) {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
+            }
+        }
     }
 }
 
@@ -85,12 +111,17 @@ public struct AlertSoundRow: View {
     let title: String
     let choice: AlertSoundChoice
     let onSelect: (AlertSoundChoice) -> Void
+    let volume: Int
+    let onVolume: ((Int) -> Void)?
     @State private var showing = false
 
-    public init(title: String, choice: AlertSoundChoice, onSelect: @escaping (AlertSoundChoice) -> Void) {
+    /// `onVolume == nil` — строка «Громкость сигнала» не показывается.
+    public init(title: String, choice: AlertSoundChoice, onSelect: @escaping (AlertSoundChoice) -> Void, volume: Int = 100, onVolume: ((Int) -> Void)? = nil) {
         self.title = title
         self.choice = choice
         self.onSelect = onSelect
+        self.volume = volume
+        self.onVolume = onVolume
     }
 
     public var body: some View {
@@ -107,7 +138,7 @@ public struct AlertSoundRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .sheet(isPresented: $showing) {
-            AlertSoundSheet(title: title, choice: choice, onSelect: onSelect)
+            AlertSoundSheet(title: title, choice: choice, onSelect: onSelect, volume: volume, onVolume: onVolume)
         }
     }
 }
@@ -116,17 +147,21 @@ struct AlertSoundSheet: View {
     let title: String
     let choice: AlertSoundChoice
     let onSelect: (AlertSoundChoice) -> Void
+    let onVolume: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @StateObject private var preview = AlertSoundPreview()
     @State private var selected: AlertSoundChoice
+    @State private var percent: Int
     @State private var importing = false
     @State private var message: String?
 
-    init(title: String, choice: AlertSoundChoice, onSelect: @escaping (AlertSoundChoice) -> Void) {
+    init(title: String, choice: AlertSoundChoice, onSelect: @escaping (AlertSoundChoice) -> Void, volume: Int, onVolume: ((Int) -> Void)?) {
         self.title = title
         self.choice = choice
         self.onSelect = onSelect
+        self.onVolume = onVolume
         _selected = State(initialValue: choice)
+        _percent = State(initialValue: AlertSoundVolume.normalized(volume))
     }
 
     static func name(of playable: AlertSoundChoice, requested: AlertSoundChoice) -> String {
@@ -153,6 +188,7 @@ struct AlertSoundSheet: View {
                         Label("Свой файл…", systemImage: "folder")
                     }
                 }
+                if onVolume != nil { volumeSection }
                 if let message {
                     Section { Text(message).font(.footnote).foregroundColor(DS.Colors.textSecondary) }
                 }
@@ -176,7 +212,7 @@ struct AlertSoundSheet: View {
         Button {
             selected = value
             onSelect(value)
-            preview.play(value)
+            play(value)
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -190,6 +226,37 @@ struct AlertSoundSheet: View {
         .buttonStyle(.plain)
     }
 
+    private var isSystem: Bool { if case .system = selected { return true } else { return false } }
+
+    private var volumeSection: some View {
+        Section {
+            Picker("Громкость сигнала", selection: Binding(get: { percent }, set: setVolume)) {
+                ForEach(AlertSoundVolume.steps, id: \.self) { Text("\($0) %").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(isSystem)
+            if isSystem {
+                Text("Громкость системного тона задаёт телефон.").font(.footnote).foregroundColor(DS.Colors.textSecondary)
+            }
+        } header: { Text("Громкость сигнала") }
+    }
+
+    private func setVolume(_ value: Int) {
+        percent = value
+        onVolume?(value)
+        Task {
+            if case .custom(let name) = selected { await AlertSoundImporter.ensureVariant(of: name, percent: value) }
+            preview.play(selected, percent: value)
+        }
+    }
+
+    private func play(_ value: AlertSoundChoice) {
+        Task {
+            if case .custom(let name) = value { await AlertSoundImporter.ensureVariant(of: name, percent: percent) }
+            preview.play(value, percent: percent)
+        }
+    }
+
     private func handleImport(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else { return }
         Task {
@@ -200,7 +267,8 @@ struct AlertSoundSheet: View {
                 selected = value
                 onSelect(value)
                 message = nil
-                preview.play(value)
+                await AlertSoundImporter.ensureVariant(of: name, percent: percent)
+                preview.play(value, percent: percent)
             } catch {
                 message = error.localizedDescription
             }

@@ -278,7 +278,7 @@ struct WorkoutDefaultsSection: View {
                 }
             }
             Card {
-                AlertSoundRow(title: "Звук конца отдыха", choice: sounds.rest, onSelect: sounds.setRest)
+                AlertSoundRow(title: "Звук конца отдыха", choice: sounds.rest, onSelect: sounds.setRest, volume: sounds.restVolume, onVolume: sounds.setRestVolume)
             }
             WorkoutHealthRow(store: store, health: WorkoutHealthExport.shared)
         }
