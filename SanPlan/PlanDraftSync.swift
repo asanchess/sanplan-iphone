@@ -3,11 +3,7 @@ import Foundation
 
 /// Неотправленные черновики планов, общие для всех устройств: одна запись `s-plan-drafts` в коллекции `settings`.
 /// Формат тот же, что у веба (src/plan-drafts-sync.mjs): `{kind:"planDrafts", drafts:[…]}`.
-public struct PlanDraftsPayload: Codable, Equatable, @unchecked Sendable {
-    public var kind: String
-    public var drafts: [PlanItem]
-    public init(drafts: [PlanItem]) { self.kind = "planDrafts"; self.drafts = drafts }
-}
+/// Payload type: SettingsPayload.swift (`kind` "planDrafts", field `drafts`).
 
 public enum PlanDraftCloud {
     public static let recordID = "s-plan-drafts"
@@ -22,7 +18,7 @@ public enum PlanDraftCloud {
 /// Связывает черновики `PlanStore` с коллекцией `settings`: новейшее побеждает, очистка тоже передаётся.
 @MainActor
 public final class PlanDraftSync {
-    private let collection: VaultCollection<PlanDraftsPayload>
+    private let collection: VaultCollection<SettingsPayload>
     private let getDrafts: () -> [PlanItem]
     private let setDrafts: ([PlanItem]) -> Void
     private let defaults: UserDefaults
@@ -37,7 +33,7 @@ public final class PlanDraftSync {
     private var stopped = false
 
     public init(
-        collection: VaultCollection<PlanDraftsPayload>,
+        collection: VaultCollection<SettingsPayload>,
         account: String,
         defaults: UserDefaults = .standard,
         debounce: Duration = .milliseconds(600),
@@ -54,7 +50,7 @@ public final class PlanDraftSync {
         self.setDrafts = setDrafts
     }
 
-    private var record: VaultItem<PlanDraftsPayload>? {
+    private var record: VaultItem<SettingsPayload>? {
         guard let item = collection.item(PlanDraftCloud.recordID), item.data?.kind == "planDrafts" else { return nil }
         return item
     }
@@ -106,7 +102,7 @@ public final class PlanDraftSync {
 
     private func push(_ drafts: [PlanItem]) {
         lastSynced = drafts
-        collection.put(PlanDraftCloud.recordID, PlanDraftsPayload(drafts: drafts))
+        collection.put(PlanDraftCloud.recordID, SettingsPayload(drafts: drafts))
     }
 
     private func remoteChanged() {

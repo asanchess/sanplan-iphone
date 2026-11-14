@@ -20,7 +20,7 @@ public final class AppModel: ObservableObject {
     public let reviewsVault = VaultCollection<ReviewDayRecord>(collection: "reviews", policy: .copy, idPrefix: "r")
     public let habitsVault = VaultCollection<HabitPayload>(collection: "habits", policy: .newest, idPrefix: "h")
     public let goalsVault = VaultCollection<GoalPayload>(collection: "goals", policy: .newest, idPrefix: "g")
-    public let settingsVault = VaultCollection<PlanDraftsPayload>(collection: "settings", policy: .newest, idPrefix: "s")
+    public let settingsVault = VaultCollection<SettingsPayload>(collection: "settings", policy: .newest, idPrefix: "s")
     /// Day and week reviews; shared by «Сегодня» and the spheres screen in Plans.
     public let reviews = ReviewStore()
 

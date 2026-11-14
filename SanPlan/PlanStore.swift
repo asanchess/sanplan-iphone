@@ -469,7 +469,7 @@ public final class PlanStore: ObservableObject {
     }
 
     /// Черновики следуют за аккаунтом через зашифрованную коллекцию `settings` (запись `s-plan-drafts`).
-    public func attachDrafts(collection: VaultCollection<PlanDraftsPayload>, account: String) {
+    public func attachDrafts(collection: VaultCollection<SettingsPayload>, account: String) {
         detachDrafts()
         let sync = PlanDraftSync(
             collection: collection,
