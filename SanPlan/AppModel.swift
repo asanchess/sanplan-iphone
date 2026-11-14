@@ -20,6 +20,7 @@ public final class AppModel: ObservableObject {
     public let reviewsVault = VaultCollection<ReviewDayRecord>(collection: "reviews", policy: .copy, idPrefix: "r")
     public let habitsVault = VaultCollection<HabitPayload>(collection: "habits", policy: .newest, idPrefix: "h")
     public let goalsVault = VaultCollection<GoalPayload>(collection: "goals", policy: .newest, idPrefix: "g")
+    public let settingsVault = VaultCollection<PlanDraftsPayload>(collection: "settings", policy: .newest, idPrefix: "s")
     /// Day and week reviews; shared by «Сегодня» and the spheres screen in Plans.
     public let reviews = ReviewStore()
 
@@ -105,6 +106,8 @@ public final class AppModel: ObservableObject {
                 HabitStore.shared.attach(collection: self.habitsVault)
                 self.goalsVault.attach(account: account, key: key, transport: HTTPVaultTransport(client: auth.client))
                 GoalStore.shared.attach(collection: self.goalsVault)
+                self.settingsVault.attach(account: account, key: key, transport: HTTPVaultTransport(client: auth.client))
+                self.plans.attachDrafts(collection: self.settingsVault, account: account)
                 self.finance.attach(collection: self.financeVault)
                 self.workouts.attachVault(self.trainingVault, account: account)
             }
@@ -184,6 +187,8 @@ public final class AppModel: ObservableObject {
         habitsVault.detach()
         GoalStore.shared.detach()
         goalsVault.detach()
+        plans.detachDrafts()
+        settingsVault.detach()
     }
 
     /// Days with a real action in every section (DOMAINS.md §2), for the app streak; habit marks are added by HabitStore.
@@ -220,6 +225,7 @@ public final class AppModel: ObservableObject {
             reviewsVault.syncNow()
             habitsVault.syncNow()
             goalsVault.syncNow()
+            settingsVault.syncNow()
         }
     }
 }
