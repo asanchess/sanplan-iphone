@@ -7,7 +7,7 @@ final class PlanDraftSyncTests: XCTestCase {
     }
 
     func testRecordIDIsValidForTheVault() {
-        XCTAssertTrue(VaultCollection<PlanDraftsPayload>.isValidID(PlanDraftCloud.recordID))
+        XCTAssertTrue(VaultCollection<SettingsPayload>.isValidID(PlanDraftCloud.recordID))
     }
 
     func testFirstRunKeepsEverythingAndCloudWinsForSameID() {
@@ -27,17 +27,17 @@ final class PlanDraftSyncTests: XCTestCase {
 
     func testPayloadReadsTheWebFormat() throws {
         let json = #"{"kind":"planDrafts","drafts":[{"id":"d1","kind":"event","title":"Встреча","date":"2026-11-14","time":"10:00","durationMinutes":30,"timeZone":"Asia/Qyzylorda"}]}"#
-        let payload = try JSONDecoder().decode(PlanDraftsPayload.self, from: Data(json.utf8))
+        let payload = try JSONDecoder().decode(SettingsPayload.self, from: Data(json.utf8))
         XCTAssertEqual(payload.kind, "planDrafts")
-        XCTAssertEqual(payload.drafts.first?.title, "Встреча")
-        let back = try JSONDecoder().decode(PlanDraftsPayload.self, from: JSONEncoder().encode(payload))
+        XCTAssertEqual(payload.drafts?.first?.title, "Встреча")
+        let back = try JSONDecoder().decode(SettingsPayload.self, from: JSONEncoder().encode(payload))
         XCTAssertEqual(back, payload)
     }
 
     func testEmptyListIsAValidClearingPayload() throws {
-        let data = try JSONEncoder().encode(PlanDraftsPayload(drafts: []))
-        let back = try JSONDecoder().decode(PlanDraftsPayload.self, from: data)
+        let data = try JSONEncoder().encode(SettingsPayload(drafts: []))
+        let back = try JSONDecoder().decode(SettingsPayload.self, from: data)
         XCTAssertEqual(back.kind, "planDrafts")
-        XCTAssertTrue(back.drafts.isEmpty)
+        XCTAssertEqual(back.drafts, [])
     }
 }
