@@ -235,8 +235,8 @@ final class WorkoutVaultTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(WorkoutVaultEntry.self, from: json).active?.session.recordId, "REC-1")
         let items: [String: VaultItem<WorkoutVaultEntry>] = [WorkoutVaultMigration.activeID: remote(session(), at: 5)]
         XCTAssertTrue(WorkoutVaultMigration.recordItems(items).isEmpty, "идущая тренировка не попадает в историю")
-        let sound = try JSONDecoder().decode(WorkoutSettingsPayload.self, from: Data(#"{"kind":"training","restSound":false}"#.utf8))
-        XCTAssertEqual(sound, WorkoutSettingsPayload(restSound: false))
+        let sound = try JSONDecoder().decode(SettingsPayload.self, from: Data(#"{"kind":"training","restSound":false}"#.utf8))
+        XCTAssertEqual(sound, SettingsPayload(restSound: false))
     }
 
     func testActiveSyncDecisions() {

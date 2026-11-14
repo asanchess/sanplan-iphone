@@ -43,16 +43,6 @@ public struct WorkoutActivePayload: Codable, Equatable, Sendable {
     }
 }
 
-/// Общие настройки тренировки (`s-training` в коллекции `settings`). Громкость и Apple Health остаются на устройстве.
-public struct WorkoutSettingsPayload: Codable, Equatable, Sendable {
-    public var kind: String = "training"
-    public var restSound: Bool
-
-    public init(restSound: Bool) {
-        self.restSound = restSound
-    }
-}
-
 /// Запись коллекции `training`: тренировка (как раньше, без поля `kind`), программа (`kind: "program"`) или идущая тренировка (`kind: "active"`).
 /// Незнакомый вид записи читается как `.unknown` и игнорируется, чтобы новая версия не ломала старую.
 public enum WorkoutVaultEntry: Codable, Equatable, Sendable {
