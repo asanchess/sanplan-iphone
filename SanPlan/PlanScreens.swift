@@ -15,6 +15,8 @@ public struct PlanScreen: View {
     private let streakSources: [StreakEngine.ActivitySource]
     /// Bumped by «Сегодня» to open the goals view.
     private let goalsRequest: Int
+    /// Bumped by «Сегодня» to open the habits view.
+    private let habitsRequest: Int
 
     @State private var viewMode: ViewMode = .day
     @State private var section: PlansSection = PlansSection.stored()
@@ -40,7 +42,8 @@ public struct PlanScreen: View {
         streakSources: [StreakEngine.ActivitySource] = [],
         savingsOptions: [GoalSavingsOption] = [],
         weekRatings: [WeekReview] = [],
-        goalsRequest: Int = 0
+        goalsRequest: Int = 0,
+        habitsRequest: Int = 0
     ) {
         self.store = store
         self.recorder = recorder
@@ -53,11 +56,13 @@ public struct PlanScreen: View {
         self.savingsOptions = savingsOptions
         self.weekRatings = weekRatings
         self.goalsRequest = goalsRequest
+        self.habitsRequest = habitsRequest
     }
 
     public var body: some View {
         planBody
             .onChange(of: goalsRequest) { _, _ in section = .goals }
+            .onChange(of: habitsRequest) { _, _ in section = .habits }
             .onChange(of: section) { _, next in next.store() }
     }
 
