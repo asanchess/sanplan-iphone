@@ -40,3 +40,17 @@ final class PlanSoundWatcher {
             .store(in: &bag)
     }
 }
+
+/// Пересборка расписания после смены звука. Пока планы аккаунта не прочитаны, список пуст не потому что планов нет:
+/// пересборка сняла бы все будильники. После загрузки плановый `onPlansChanged` пересоберёт их сам (звук уже сменился).
+@MainActor
+struct PlanAlarmResync {
+    let alarms: AlarmCoordinator
+    let plansLoaded: () -> Bool
+    let plans: () -> [NativePlan]
+
+    func soundChanged() async {
+        guard plansLoaded() else { return }
+        await alarms.syncAlarms(plans: plans())
+    }
+}

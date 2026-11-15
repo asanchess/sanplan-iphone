@@ -54,4 +54,30 @@ final class PlanAlarmSoundTests: XCTestCase {
         XCTAssertEqual(service.systemIDs.count, 1, "no double alarm")
         XCTAssertEqual(defaults.string(forKey: PlanAlarmSound.appliedKey), "")
     }
+
+    @MainActor
+    func testSoundChangeBeforePlansAreLoadedDoesNotTouchAlarms() async {
+        let defaults = freshDefaults()
+        let service = FakeAlarmService()
+        let coordinator = AlarmCoordinator(service: service, userDefaults: defaults)
+        let fire = Date().addingTimeInterval(7200)
+        let day = DateFormatter(); day.dateFormat = "yyyy-MM-dd"; day.timeZone = TimeZone(secondsFromGMT: 0)
+        let clock = DateFormatter(); clock.dateFormat = "HH:mm:ss"; clock.timeZone = TimeZone(secondsFromGMT: 0)
+        let plan = NativePlan(id: "plan-guard-1", title: "Звук", date: day.string(from: fire), time: clock.string(from: fire), reminderOffsets: [0], timeZone: "UTC")
+        await coordinator.syncAlarms(plans: [plan])
+        let id = service.systemIDs.first!
+        defaults.set("arna-tone-01-pulse.caf", forKey: PlanAlarmSound.appliedKey)
+
+        var loaded = false
+        let resync = PlanAlarmResync(alarms: coordinator, plansLoaded: { loaded }, plans: { loaded ? [plan] : [] })
+        await resync.soundChanged()
+        XCTAssertNil(service.cancelCallCount[id], "plans not loaded yet: the alarm stays")
+        XCTAssertEqual(service.systemIDs.count, 1)
+
+        loaded = true
+        await resync.soundChanged()
+        XCTAssertEqual(service.cancelCallCount[id], 1)
+        XCTAssertEqual(service.scheduleCallCount[id], 2)
+        XCTAssertEqual(service.systemIDs.count, 1)
+    }
 }

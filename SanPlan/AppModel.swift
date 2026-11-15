@@ -135,7 +135,8 @@ public final class AppModel: ObservableObject {
             }
         }
         let planStore = self.plans
-        planSoundWatcher = PlanSoundWatcher { Task { await alarms.syncAlarms(plans: planStore.plans.map { $0.toNativePlan() }) } }
+        let resync = PlanAlarmResync(alarms: alarms, plansLoaded: { planStore.hasLoadedPlans }, plans: { planStore.plans.map { $0.toNativePlan() } })
+        planSoundWatcher = PlanSoundWatcher { Task { await resync.soundChanged() } }
         #if DEBUG
         if screenshots { seedScreenshotNotes() }
         #endif
