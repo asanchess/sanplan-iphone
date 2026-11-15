@@ -191,7 +191,7 @@ public struct TodayScreen: View {
             switch CanSpendLine.make(spend: finance.canSpendToday(on: reviewDay), gap: finance.canSpendGap(on: reviewDay), hasData: !finance.state.records.isEmpty) {
             case .amount(let amount, let basis):
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Можно потратить сегодня: (ReviewFormat.tenge(amount * 100))")
+                    Text(CanSpendLine.title(amount: amount))
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(DS.Colors.textPrimary)
                     Text(basis)
