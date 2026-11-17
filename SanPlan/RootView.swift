@@ -110,6 +110,7 @@ public struct RootView: View {
             if let screen = ScreenshotRoute.screen, screen.hasPrefix("profile") { showSettingsSheet = true }
             RecentlyDeleted.shared.register(HabitStore.shared)
             RecentlyDeleted.shared.register(GoalStore.shared)
+            RecentlyDeleted.shared.register(model.notes)
             seedScreenshotWorkout()
             openPendingAlarmText()
             if !isScreenshotSignedInMode {
@@ -270,7 +271,7 @@ public struct RootView: View {
             selectedTab = tab
         }
         .sheet(isPresented: $showProgress) {
-            ProgressScreen(plans: model.plans, finance: model.finance, workouts: model.workouts) { tab in selectedTab = tab }
+            ProgressScreen(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes)
         }
         .sheet(isPresented: $showCapture) {
             CaptureSheet(
