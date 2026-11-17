@@ -11,7 +11,7 @@ final class ARNAUITests: XCTestCase {
     private var app: XCUIApplication!
 
     private enum Labels {
-        static let moneyComposer = "Например: потратил 2500 на обед"
+        static let moneyComposer = "Новая операция"
         static let plansComposer = "Что запланировать?"
         static let hideKeyboard = "Скрыть клавиатуру"
     }
@@ -115,8 +115,9 @@ final class ARNAUITests: XCTestCase {
                       "Typed text did not reach the money field; value: \(value(of: field))")
         hideKeyboardIfNeeded()
 
-        let parse = button("Разобрать")
-        scrollTo(parse)
+        // «Добавить» in the bottom bar reads the phrase into drafts.
+        let parse = app.buttons["money-add"]
+        XCTAssertTrue(parse.waitForExistence(timeout: 5), "Money «Добавить» button missing")
         parse.tap()
 
         // Parsing may wait for the server before falling back to the phone's own rules.
@@ -413,12 +414,12 @@ final class ARNAUITests: XCTestCase {
     @MainActor
     private func assertMoneyVisible(file: StaticString = #filePath, line: UInt = #line) {
         let shown = waitUntil(10) {
-            self.app.buttons["statement-import"].exists || self.app.buttons["clean-header"].exists
+            self.app.buttons["statement-import"].exists || self.app.buttons["can-spend-today"].exists
         }
-        XCTAssertTrue(shown, "Money screen not shown (no statement import, no «Чистыми» header)", file: file, line: line)
+        XCTAssertTrue(shown, "Money screen not shown (no statement import, no «Можно потратить сегодня»)", file: file, line: line)
         XCTAssertTrue(text("Деньги").exists, "Money heading missing", file: file, line: line)
-        XCTAssertTrue(exactButton("Добавить запись").exists, "Money «+» button missing", file: file, line: line)
-        if app.buttons["clean-header"].exists {
+        XCTAssertTrue(app.buttons["money-add"].exists, "Money «Добавить» (the section's «+») missing", file: file, line: line)
+        if app.buttons["can-spend-today"].exists {
             for tab in ["Обзор", "План", "Операции"] {
                 XCTAssertTrue(exactButton(tab).exists, "Money tab «\(tab)» missing", file: file, line: line)
             }
@@ -515,34 +516,18 @@ final class ARNAUITests: XCTestCase {
         if segment.waitForExistence(timeout: 3) { segment.tap() }
     }
 
-    /// The operations feed is collapsed by default; opens it unless it is open already.
+    /// Round 6: the feed is the «Операции» tab itself, always open; waits for its search field.
     @MainActor
     private func expandOperationsFeed(file: StaticString = #filePath, line: UInt = #line) {
-        let toggle = app.buttons["operations-feed-toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Operations feed row missing", file: file, line: line)
-        if !app.textFields["operations-search"].exists {
-            scrollTo(toggle, file: file, line: line)
-            toggle.tap()
-        }
         XCTAssertTrue(app.textFields["operations-search"].waitForExistence(timeout: 5),
-                      "Operations feed did not open", file: file, line: line)
+                      "Operations feed is not shown", file: file, line: line)
     }
 
-    /// Opens the Money composer from the empty state, the «+» button or an unfinished draft.
+    /// Round 6: the Money composer is the bottom bar «Новая операция», always on screen.
     @MainActor
     private func openMoneyComposer(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let field = composerField(Labels.moneyComposer)
-        if field.waitForExistence(timeout: 2) { return field }
-
-        let first = app.buttons["money-first-record"]
-        let another = exactButton("Добавить запись")
-        let resume = button("Продолжить черновик")
-        XCTAssertTrue(waitUntil(5) { first.exists || another.exists || resume.exists },
-                      "No way to open the money composer", file: file, line: line)
-        let opener = first.exists ? first : (another.exists ? another : resume)
-        scrollTo(opener, file: file, line: line)
-        opener.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Money composer field did not appear", file: file, line: line)
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Money composer field «Новая операция» missing", file: file, line: line)
         return field
     }
 
