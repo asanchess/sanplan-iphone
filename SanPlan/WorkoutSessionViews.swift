@@ -14,23 +14,28 @@ struct WorkoutIndexRef: Identifiable, Equatable {
 
 // MARK: - Running workout
 
-/// The workout in progress: the timer, the set at hand with its weight and reps, and every exercise with its sets,
-/// each of which can be ticked, corrected, removed or jumped to.
+/// The workout in progress. Only the exercise at hand is large: the timer, its name, the main button and its sets.
+/// Every other exercise, and editing them, lives in the «Все упражнения» panel. «Завершить» stays at the top;
+/// before the first set is ticked it is «Закрыть без сохранения».
 struct ActiveWorkoutView: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
     @State private var isConfirmingFinish = false
+    @State private var showsAllExercises = false
     @State private var editingSet: WorkoutSetRef?
     @State private var editingExercise: WorkoutIndexRef?
     @State private var replacingExercise: WorkoutIndexRef?
     @State private var isAddingExercise = false
 
-    private var current: SessionExercise { session.exercises[session.exerciseIndex] }
+    private var doneSets: Int { session.exercises.reduce(0) { $0 + $1.doneCount } }
+    private var plannedSets: Int { session.exercises.reduce(0) { $0 + $1.rests.count } }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
+            VStack(alignment: .leading, spacing: 18) {
+                topBar
+
                 if let warning = store.restAlarm.warningMessage {
                     ErrorBanner(message: warning)
                 }
@@ -40,8 +45,7 @@ struct ActiveWorkoutView: View {
 
                 WorkoutTimerCard(store: store, session: session)
 
-                // During a rest its controls (+30 s, pause, skip) come right under the timer, above the
-                // set's numbers; under the shared bottom bar they had dropped below the fold.
+                // During a rest its controls (+30 s, pause, skip) come right under the timer, above the set's numbers.
                 if session.phase == .resting || session.phase == .paused || session.phase == .alerting {
                     WorkoutActionButtons(store: store, session: session)
                     CurrentSetCard(store: store, session: session)
@@ -50,47 +54,36 @@ struct ActiveWorkoutView: View {
                     WorkoutActionButtons(store: store, session: session)
                 }
 
-                SectionHeader("Упражнения")
-                ForEach(session.exercises.indices, id: \.self) { index in
-                    ExerciseSetsCard(
-                        store: store,
-                        session: session,
-                        index: index,
-                        onEditSet: { editingSet = WorkoutSetRef(exercise: index, set: $0) },
-                        onEditTarget: { editingExercise = WorkoutIndexRef(index: index) },
-                        onReplace: { replacingExercise = WorkoutIndexRef(index: index) }
-                    )
-                }
+                ExerciseSetsCard(
+                    store: store,
+                    session: session,
+                    index: session.exerciseIndex,
+                    onEditSet: { editingSet = WorkoutSetRef(exercise: session.exerciseIndex, set: $0) },
+                    onEditTarget: { editingExercise = WorkoutIndexRef(index: session.exerciseIndex) },
+                    onReplace: { replacingExercise = WorkoutIndexRef(index: session.exerciseIndex) },
+                    showsName: false
+                )
 
-                PillButton("Добавить упражнение", icon: "plus", style: .secondary) {
-                    isAddingExercise = true
-                }
-
-                Button("Завершить досрочно") {
-                    isConfirmingFinish = true
-                }
-                .font(.footnote)
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
-                .confirmationDialog(
-                    "Завершить тренировку досрочно?",
-                    isPresented: $isConfirmingFinish,
-                    titleVisibility: .visible
-                ) {
-                    Button("Завершить", role: .destructive) {
-                        store.dispatch(command: .finish())
-                    }
-                    Button("Продолжить тренировку", role: .cancel) {}
-                } message: {
-                    Text("Отмеченные подходы сохранятся в истории, остальные — нет.")
-                }
+                allExercisesPanel
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
             .padding(.top, DS.Metrics.spacing8)
-            .padding(.bottom, 96)
+            .padding(.bottom, 108)
         }
         .sensoryFeedback(trigger: session.phase) { old, new in
             WorkoutHaptics.feedback(from: old, to: new)
+        }
+        .confirmationDialog(
+            "Завершить тренировку?",
+            isPresented: $isConfirmingFinish,
+            titleVisibility: .visible
+        ) {
+            Button("Завершить и сохранить") {
+                store.dispatch(command: .finish())
+            }
+            Button("Продолжить тренировку", role: .cancel) {}
+        } message: {
+            Text("Отмеченные подходы сохранятся в истории, остальные — нет.")
         }
         .sheet(item: $editingSet) { ref in
             SetEditorSheet(store: store, ref: ref)
@@ -114,6 +107,98 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    /// «Вся тренировка: 12:40» and the finish button, always on top.
+    private var topBar: some View {
+        HStack(spacing: DS.Metrics.spacing12) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let now = max(session.lastNow, Int64(context.date.timeIntervalSince1970 * 1000))
+                let total = WorkoutDomain.totalElapsedSeconds(state: session, now: now)
+                Text("Вся тренировка: \(total.map(WorkoutFormat.clock) ?? "—")")
+                    .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                    .monospacedDigit()
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityLabel("Идёт тренировка: \(total.map(WorkoutFormat.duration) ?? "—")")
+            }
+            Spacer(minLength: 0)
+            finishButton
+        }
+    }
+
+    /// Nothing ticked yet: closing keeps nothing, and «Отменить» at the bottom brings it back.
+    /// Something ticked: finishing asks first and saves the ticked sets.
+    private var finishButton: some View {
+        let title = doneSets == 0 ? "Закрыть без сохранения" : "Завершить"
+        return Button {
+            if doneSets == 0 {
+                store.discardWorkout()
+            } else {
+                isConfirmingFinish = true
+            }
+        } label: {
+            Text(title)
+                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 14)
+                .frame(minHeight: DS.Metrics.minHitTarget)
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DS.Colors.hairline, lineWidth: 1.5))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("workout-finish")
+    }
+
+    /// The other exercises, folded by default: each opens to its sets and its menu (target, replace, move, delete, go to it).
+    private var allExercisesPanel: some View {
+        VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
+            Button {
+                withAnimation(.snappy) { showsAllExercises.toggle() }
+            } label: {
+                HStack {
+                    TrainingKicker(text: "Все упражнения")
+                    Text("\(doneSets)/\(plannedSets)")
+                        .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
+                        .monospacedDigit()
+                        .foregroundColor(DS.Colors.textSecondary)
+                    Spacer()
+                    Image(systemName: showsAllExercises ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(DS.Colors.textSecondary)
+                }
+                .frame(minHeight: DS.Metrics.minHitTarget)
+                .padding(.horizontal, 16)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.Colors.surface))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Все упражнения: \(session.exercises.count), подходов сделано \(doneSets) из \(plannedSets)")
+            .accessibilityHint(showsAllExercises ? "Свернуть" : "Развернуть")
+
+            if showsAllExercises {
+                ForEach(session.exercises.indices, id: \.self) { index in
+                    if index != session.exerciseIndex {
+                        ExerciseSetsCard(
+                            store: store,
+                            session: session,
+                            index: index,
+                            onEditSet: { editingSet = WorkoutSetRef(exercise: index, set: $0) },
+                            onEditTarget: { editingExercise = WorkoutIndexRef(index: index) },
+                            onReplace: { replacingExercise = WorkoutIndexRef(index: index) },
+                            startsExpanded: false
+                        )
+                    }
+                }
+                PillButton("Добавить упражнение", icon: "plus", style: .secondary) {
+                    isAddingExercise = true
+                }
+            }
+        }
+    }
+
     /// A new exercise with the builder's defaults and last time's results from the history.
     private func newSessionExercise(_ name: String) -> SessionExercise? {
         let defaults = WorkoutProgram.defaults(of: store.program)
@@ -128,109 +213,8 @@ struct ActiveWorkoutView: View {
     }
 }
 
-/// The phase, the set in progress and both clocks: the whole workout and the set or rest.
-struct WorkoutTimerCard: View {
-    @ObservedObject var store: WorkoutStore
-    let session: WorkoutSessionState
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let now = max(session.lastNow, Int64(context.date.timeIntervalSince1970 * 1000))
-            let remaining = (try? WorkoutDomain.remainingSeconds(state: session, now: now)) ?? 0
-            let elapsed = WorkoutDomain.elapsedWorkSeconds(state: session, now: now)
-            let total = WorkoutDomain.totalElapsedSeconds(state: session, now: now)
-            let exercise = session.exercises[session.exerciseIndex]
-
-            Card {
-                VStack(spacing: DS.Metrics.spacing8) {
-                    HStack {
-                        Label(total.map(WorkoutFormat.clock) ?? "—", systemImage: "stopwatch")
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .accessibilityLabel("Идёт тренировка: \(total.map(WorkoutFormat.duration) ?? "—")")
-                        Spacer()
-                        Text(setHeader(exercise))
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundColor(DS.Colors.textSecondary)
-                    }
-                    Text(phaseTitle(session.phase))
-                        .font(.title3.weight(.semibold))
-                        .foregroundColor(phaseColor(session.phase))
-                    Text(exercise.name)
-                        .font(.headline)
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .multilineTextAlignment(.center)
-                    ZStack(alignment: .bottom) {
-                        ARNAProgressMark(
-                            progress: WorkoutProgress.fraction(session, remainingSeconds: remaining),
-                            tint: session.phase == .alerting ? DS.Colors.positive : DS.Colors.accent,
-                            track: DS.Colors.textSecondary.opacity(0.18)
-                        )
-                        .frame(width: 220, height: 166)
-                        Text(timerText(seconds: elapsed ?? remaining, hasStopwatch: elapsed != nil))
-                            .font(.system(size: 48, weight: .light, design: .rounded).monospacedDigit())
-                            .foregroundColor(DS.Colors.textPrimary)
-                            .contentTransition(.numericText(countsDown: elapsed == nil))
-                            .animation(.snappy, value: elapsed ?? remaining)
-                            .padding(.bottom, DS.Metrics.spacing4)
-                    }
-                    .frame(maxWidth: .infinity)
-                    if elapsed != nil {
-                        Text(session.phase == .alerting ? "Следующий подход уже идёт" : "Время подхода")
-                            .font(.caption)
-                            .foregroundColor(DS.Colors.textSecondary)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .onChange(of: context.date) { _, _ in
-                if session.phase == .preparing || session.phase == .resting,
-                   let deadline = session.deadline, now >= deadline {
-                    store.dispatch(command: .tick(), now: now)
-                }
-            }
-        }
-    }
-
-    /// «Подход 2 из 4». Once the rest has run out the clock already counts the next set, so the header names that one.
-    private func setHeader(_ exercise: SessionExercise) -> String {
-        guard session.phase == .alerting, let next = WorkoutDomain.nextSet(session) else {
-            return "Подход \(session.setIndex + 1) из \(exercise.rests.count)"
-        }
-        guard next.exercise == session.exerciseIndex else {
-            return "Далее: \(session.exercises[next.exercise].baseName)"
-        }
-        return "Подход \(next.set + 1) из \(exercise.rests.count)"
-    }
-
-    private func timerText(seconds: Int, hasStopwatch: Bool) -> String {
-        if session.phase == .working && !hasStopwatch { return "—:—" }
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
-
-    private func phaseTitle(_ phase: WorkoutPhase) -> String {
-        switch phase {
-        case .preparing: return "Подготовка"
-        case .working: return "Рабочий подход"
-        case .resting: return "Отдых"
-        case .paused: return "Отдых на паузе"
-        case .alerting: return "Отдых окончен"
-        case .complete: return "Завершено"
-        }
-    }
-
-    private func phaseColor(_ phase: WorkoutPhase) -> Color {
-        switch phase {
-        case .alerting: return DS.Colors.positive
-        case .paused: return DS.Colors.warning
-        case .resting: return DS.Colors.accent
-        default: return DS.Colors.textPrimary
-        }
-    }
-}
-
-/// Weight and reps of the set at hand: today's target before it, what was done during the rest after it.
-/// Prefilled from last time or the plan; the steppers correct it.
+/// The exercise at hand, large: its name, last time, the progression hint and the weight and reps of the current set.
+/// Today's target before the set, what was done during the rest after it. The steppers correct it.
 struct CurrentSetCard: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
@@ -240,24 +224,29 @@ struct CurrentSetCard: View {
         let set = session.setIndex
         let exercise = session.exercises[index]
         let after = session.phase == .resting || session.phase == .paused || session.phase == .alerting
-        Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
-                Text(after ? "Подход \(set + 1): сколько сделали" : "Подход \(set + 1): цель")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(DS.Colors.textPrimary)
-                SetValueSteppers(store: store, exercise: index, set: set)
-                if let last = lastTimeText(exercise) {
-                    Text("В прошлый раз: \(last)")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-                if exercise.progressed == true {
-                    Label(progressionText(exercise), systemImage: "arrow.up.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(DS.Colors.positive)
-                }
+        VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
+            Text(exercise.name)
+                .font(DS.Fonts.text(22, .heavy, relativeTo: .title2))
+                .foregroundColor(DS.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let last = lastTimeText(exercise) {
+                Text("В прошлый раз: \(last)")
+                    .font(DS.Fonts.text(16, .medium, relativeTo: .subheadline))
+                    .monospacedDigit()
+                    .foregroundColor(DS.Colors.textSecondary)
             }
+            if exercise.progressed == true {
+                Label(progressionText(exercise), systemImage: "arrow.up.right")
+                    .font(DS.Fonts.text(14, .semibold, relativeTo: .footnote))
+                    .foregroundColor(DS.Colors.positive)
+            }
+            TrainingKicker(text: after ? "Подход \(set + 1): сколько сделали" : "Подход \(set + 1): цель")
+                .padding(.top, DS.Metrics.spacing4)
+            SetValueSteppers(store: store, exercise: index, set: set)
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).fill(DS.Colors.surface))
     }
 
     private func lastTimeText(_ exercise: SessionExercise) -> String? {
