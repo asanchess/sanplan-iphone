@@ -115,10 +115,7 @@ public struct FinanceScreen: View {
 
                     if !store.state.records.isEmpty {
                         VStack(spacing: DS.Metrics.spacing12) {
-                            Picker("Раздел", selection: $tab) {
-                                ForEach(FinanceTab.allCases) { Text($0.title).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
+                            ArnaSegmented("Раздел денег", selection: $tab, options: FinanceTab.allCases.map { ($0, $0.title) })
                         }
                         .padding(.horizontal, DS.Metrics.screenGutter)
                         .padding(.bottom, DS.Metrics.spacing12)
@@ -245,8 +242,8 @@ public struct FinanceScreen: View {
                 record: record,
                 onSave: { edit in
                     do {
-                        try store.replaceState(with: StatementImport.edit(record.id, edit, in: store.state), today: todayString)
-                        statusMessage = "Запись обновлена."
+                        try store.replaceStateUndoable(with: StatementImport.edit(record.id, edit, in: store.state), today: todayString, message: "Запись обновлена")
+                        statusMessage = nil
                     } catch {
                         errorMessage = error.localizedDescription
                     }
