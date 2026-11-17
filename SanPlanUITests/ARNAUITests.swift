@@ -223,7 +223,8 @@ final class ARNAUITests: XCTestCase {
             startNow.tap()
         }
         XCTAssertTrue(text("Рабочий подход").waitForExistence(timeout: 15), "Working set did not start")
-        XCTAssertTrue(exactButton("Завершить досрочно").exists)
+        // Nothing is ticked yet, so the finish button on top closes without saving.
+        XCTAssertEqual(workoutFinishButton().label, "Закрыть без сохранения", "Top finish button should close without saving before any set")
 
         let startRest = button("Подход сделан, отдых")
         if !startRest.waitForExistence(timeout: 3) {
@@ -288,11 +289,17 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Добавить подход")).firstMatch.exists, "Add-set control missing")
         XCTAssertTrue(button("Подход сделан, отдых").exists, "«Подход сделан, отдых» missing")
 
+        // Nothing ticked: the top button closes without saving. Tick the set by starting the rest, then it finishes with a question.
+        XCTAssertEqual(workoutFinishButton().label, "Закрыть без сохранения", "Top finish button should close without saving before any set")
+        button("Подход сделан, отдых").tap()
+        dismissSystemAlertIfPresent(timeout: 5) // AlarmKit asks on the first rest.
+        XCTAssertTrue(text("Отдых").waitForExistence(timeout: 5), "Rest phase did not start")
+
         // The finish dialog opens and can be cancelled without changing the workout.
-        let finish = exactButton("Завершить досрочно")
-        XCTAssertTrue(finish.exists)
+        let finish = workoutFinishButton()
+        XCTAssertTrue(waitUntil(5) { finish.label == "Завершить" }, "Top finish button did not switch to «Завершить» after a set")
         finish.tap()
-        let confirm = exactButton("Завершить")
+        let confirm = exactButton("Завершить и сохранить")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Finish confirmation did not appear")
         // iOS 26 shows the dialog as a popover without the cancel button; a tap outside cancels it.
         let keepGoing = exactButton("Продолжить тренировку")
@@ -301,8 +308,8 @@ final class ARNAUITests: XCTestCase {
         } else {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         }
-        XCTAssertTrue(waitUntil(5) { !self.exactButton("Завершить").exists }, "The finish dialog did not close")
-        XCTAssertTrue(text("Рабочий подход").exists, "Cancelling the dialog changed the workout")
+        XCTAssertTrue(waitUntil(5) { !self.exactButton("Завершить и сохранить").exists }, "The finish dialog did not close")
+        XCTAssertTrue(text("Отдых").exists, "Cancelling the dialog changed the workout")
     }
 
     // MARK: - 8. Settings
@@ -430,7 +437,7 @@ final class ARNAUITests: XCTestCase {
         let shown = waitUntil(10) {
             self.button("Добавить упражнение").exists
                 || self.exactButton("Изменить").exists
-                || self.exactButton("Завершить досрочно").exists
+                || self.app.buttons["workout-finish"].exists
                 || self.text("Тренировка завершена").exists
         }
         XCTAssertTrue(shown, "Workout screen not shown (no builder, program, active or finished workout)", file: file, line: line)
@@ -652,18 +659,30 @@ final class ARNAUITests: XCTestCase {
 
     @MainActor
     private func finishWorkoutEarly() {
-        let finishEarly = exactButton("Завершить досрочно")
-        XCTAssertTrue(finishEarly.waitForExistence(timeout: 5))
-        finishEarly.tap()
-        let confirm = exactButton("Завершить")
+        let finish = workoutFinishButton()
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertEqual(finish.label, "Завершить", "A ticked set should make the top button «Завершить»")
+        finish.tap()
+        let confirm = exactButton("Завершить и сохранить")
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Finish confirmation did not appear")
         confirm.tap()
+    }
+
+    /// «Завершить» on top of a running workout; «Закрыть без сохранения» until a set is ticked.
+    @MainActor
+    private func workoutFinishButton() -> XCUIElement {
+        app.buttons["workout-finish"]
     }
 
     /// A workout left running by an earlier failed test would hide the program; end it first.
     @MainActor
     private func endLeftoverWorkoutIfNeeded() {
-        if exactButton("Завершить досрочно").exists {
+        let finish = workoutFinishButton()
+        if finish.exists {
+            if finish.label == "Закрыть без сохранения" {
+                finish.tap()
+                return
+            }
             finishWorkoutEarly()
         }
         // A finished summary closes with «Готово», or «Закрыть без сохранения» when nothing was ticked.

@@ -330,26 +330,26 @@ struct WorkoutActionButtons: View {
     var body: some View {
         VStack(spacing: DS.Metrics.spacing12) {
             primary
-            HStack(spacing: DS.Metrics.spacing16) {
+            HStack(spacing: DS.Metrics.spacing12) {
                 if session.phase == .resting {
-                    CircleIconButton(icon: "pause.fill", accessibilityLabel: "Пауза") {
+                    TrainingOutlineButton(title: "Пауза", icon: "pause.fill") {
                         store.dispatch(command: .pause())
                     }
-                    CircleIconButton(icon: "goforward.30", accessibilityLabel: "Добавить 30 секунд") {
+                    TrainingOutlineButton(title: "+30 сек", accessibilityTitle: "Добавить 30 секунд") {
                         store.dispatch(command: .adjust(seconds: 30))
                     }
-                    CircleIconButton(icon: "goforward.60", accessibilityLabel: "Добавить 60 секунд") {
+                    TrainingOutlineButton(title: "+60 сек", accessibilityTitle: "Добавить 60 секунд") {
                         store.dispatch(command: .adjust(seconds: 60))
                     }
                 } else if session.phase == .paused {
-                    CircleIconButton(icon: "goforward.30", accessibilityLabel: "Добавить 30 секунд") {
+                    TrainingOutlineButton(title: "+30 сек", accessibilityTitle: "Добавить 30 секунд") {
                         store.dispatch(command: .adjust(seconds: 30))
                     }
-                    CircleIconButton(icon: "forward.end.fill", accessibilityLabel: "Пропустить отдых") {
+                    TrainingOutlineButton(title: "Пропустить", icon: "forward.end.fill", accessibilityTitle: "Пропустить отдых") {
                         store.dispatch(command: .skipRest())
                     }
                 } else if session.phase == .alerting {
-                    CircleIconButton(icon: "arrow.counterclockwise", accessibilityLabel: "Повторить отдых") {
+                    TrainingOutlineButton(title: "Ещё отдых", icon: "arrow.counterclockwise", accessibilityTitle: "Повторить отдых") {
                         store.dispatch(command: .repeatRest())
                     }
                 }
@@ -363,7 +363,7 @@ struct WorkoutActionButtons: View {
         switch session.phase {
         case .preparing:
             VStack(spacing: DS.Metrics.spacing12) {
-                PillButton("Начать сейчас", icon: "play.fill") {
+                TrainingMainButton(title: "Начать сейчас", icon: "play.fill") {
                     store.dispatch(command: .startNow())
                 }
                 if !last {
@@ -376,7 +376,7 @@ struct WorkoutActionButtons: View {
             if last {
                 finishButton
             } else {
-                PillButton("Подход сделан, отдых", icon: "bed.double.fill") {
+                TrainingMainButton(title: "Подход сделан, отдых", icon: "bed.double.fill") {
                     store.dispatch(command: .startRest())
                 }
             }
@@ -385,7 +385,7 @@ struct WorkoutActionButtons: View {
                 store.dispatch(command: .skipRest())
             }
         case .paused:
-            PillButton("Продолжить", icon: "play.fill") {
+            TrainingMainButton(title: "Продолжить", icon: "play.fill") {
                 store.dispatch(command: .resume())
             }
         case .alerting:
@@ -393,7 +393,7 @@ struct WorkoutActionButtons: View {
                 finishButton
             } else {
                 VStack(spacing: DS.Metrics.spacing12) {
-                    PillButton("Начать подход", icon: "play.fill") {
+                    TrainingMainButton(title: "Начать подход", icon: "play.fill") {
                         store.dispatch(command: .acknowledge())
                     }
                     // For a set already done while the alert was showing.
@@ -409,13 +409,14 @@ struct WorkoutActionButtons: View {
 
     /// The last set: nothing follows it, so the button says the workout ends and counts the set as done.
     private var finishButton: some View {
-        PillButton("Подход сделан, завершить", icon: "checkmark") {
+        TrainingMainButton(title: "Подход сделан, завершить", icon: "checkmark") {
             store.dispatch(command: .finishSet())
         }
     }
 }
 
 /// One exercise and its sets. A tap on the circle ticks a set or takes the tick back; a tap on the row opens it.
+/// Folded (in «Все упражнения») it shows the name, the target and the count; a tap on the head opens the sets.
 struct ExerciseSetsCard: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
@@ -423,34 +424,63 @@ struct ExerciseSetsCard: View {
     let onEditSet: (Int) -> Void
     let onEditTarget: () -> Void
     let onReplace: () -> Void
+    /// False for the exercise at hand, whose name is already large above.
+    var showsName: Bool = true
+    var startsExpanded: Bool = true
+
+    @State private var expandedOverride: Bool? = nil
+    @Environment(\.sectionAccent) private var accent
 
     private var exercise: SessionExercise { session.exercises[index] }
     private var isRunning: Bool { session.phase != .complete }
+    private var isExpanded: Bool { expandedOverride ?? startsExpanded }
 
     var body: some View {
         let isCurrent = isRunning && index == session.exerciseIndex
-        Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
-                HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
+            HStack(alignment: .center, spacing: DS.Metrics.spacing12) {
+                Text("\(index + 1)")
+                    .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
+                    .foregroundColor(accent)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(TrainingPalette.badge))
+                    .accessibilityHidden(true)
+                Button {
+                    withAnimation(.snappy) { expandedOverride = !isExpanded }
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.baseName)
-                            .font(.headline)
-                            .foregroundColor(isCurrent ? DS.Colors.accent : DS.Colors.textPrimary)
+                        if showsName {
+                            Text(exercise.baseName)
+                                .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
+                                .foregroundColor(isCurrent ? accent : DS.Colors.textPrimary)
+                                .multilineTextAlignment(.leading)
+                        } else {
+                            TrainingKicker(text: "Подходы")
+                        }
                         Text(targetText)
-                            .font(.caption.monospacedDigit())
+                            .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                            .monospacedDigit()
                             .foregroundColor(DS.Colors.textSecondary)
+                            .multilineTextAlignment(.leading)
                         if let best = store.bestWeight(exercise: exercise.baseName) {
                             Text("Рекорд: \(WorkoutFormat.kilograms(best))")
-                                .font(.caption.monospacedDigit())
+                                .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                                .monospacedDigit()
                                 .foregroundColor(DS.Colors.textSecondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(exercise.doneCount)/\(exercise.rests.count)")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundColor(DS.Colors.textSecondary)
-                    menu
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(isExpanded ? "Свернуть подходы" : "Показать подходы")
+                Text("\(exercise.doneCount)/\(exercise.rests.count)")
+                    .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                    .monospacedDigit()
+                    .foregroundColor(DS.Colors.textSecondary)
+                menu
+            }
+            if isExpanded {
                 ForEach(exercise.rests.indices, id: \.self) { set in
                     setRow(set, isCurrent: isCurrent && set == session.setIndex)
                 }
@@ -458,14 +488,18 @@ struct ExerciseSetsCard: View {
                     store.editSession("Подход добавлен") { try WorkoutSessionEdit.addSet($0, exercise: index) }
                 } label: {
                     Label("Подход", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
+                        .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                         .frame(minHeight: DS.Metrics.minHitTarget)
                 }
                 .accessibilityLabel("Добавить подход: \(exercise.baseName)")
-                .foregroundColor(DS.Colors.accent)
+                .foregroundColor(accent)
                 .disabled(exercise.rests.count >= 100)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.Colors.surface))
     }
 
     private var targetText: String {
@@ -552,7 +586,7 @@ struct ExerciseSetsCard: View {
                 HStack {
                     Text("Подход \(set + 1)")
                         .font(.subheadline.weight(isCurrent ? .semibold : .regular))
-                        .foregroundColor(isCurrent ? DS.Colors.accent : DS.Colors.textPrimary)
+                        .foregroundColor(isCurrent ? accent : DS.Colors.textPrimary)
                     Spacer()
                     Text(text)
                         .font(.subheadline.monospacedDigit())
@@ -595,7 +629,7 @@ struct SetEditorSheet: View {
                                     }
                                 }
                             ))
-                            .tint(DS.Colors.controlTint)
+                            .tint(DS.Colors.workout)
                             if session.phase != .complete {
                                 PillButton("Перейти к этому подходу", icon: "arrow.right.circle", style: .secondary) {
                                     store.editSession("Переход к подходу") {
@@ -692,7 +726,7 @@ struct ExerciseTargetSheet: View {
                                     store.editSession(nil) { try WorkoutSessionEdit.updateExercise($0, index: index, bodyweight: value) }
                                 }
                             ))
-                            .tint(DS.Colors.controlTint)
+                            .tint(DS.Colors.workout)
                             Text("Меняется только эта тренировка. В конце можно сохранить изменения в план.")
                                 .font(.caption)
                                 .foregroundColor(DS.Colors.textSecondary)
@@ -748,10 +782,12 @@ struct WorkoutSummaryView: View {
                 VStack(spacing: DS.Metrics.spacing8) {
                     Image(systemName: done == planned ? "checkmark.circle.fill" : "flag.checkered")
                         .font(.system(size: 48))
-                        .foregroundColor(done == 0 ? DS.Colors.textSecondary : DS.Colors.positive)
+                        .foregroundColor(done == 0 ? DS.Colors.textSecondary : DS.Colors.workout)
                     Text("Тренировка завершена")
-                        .font(.title.weight(.light))
+                        .font(DS.Fonts.display(26, relativeTo: .title))
                         .foregroundColor(DS.Colors.textPrimary)
+                        .shadow(color: DS.Colors.ink, radius: 0, x: 3, y: 3)
+                        .multilineTextAlignment(.center)
                     Text(done == planned ? "Все подходы сделаны." : "\(done) из \(planned) подходов.")
                         .font(.subheadline)
                         .foregroundColor(DS.Colors.textSecondary)
@@ -844,28 +880,35 @@ struct WorkoutStatTile: View {
     let value: String
     var detail: String? = nil
     var detailColor: Color = DS.Colors.textSecondary
+    @Environment(\.sectionAccent) private var accent
 
+    /// The canvas stat tile: accent kicker, Dela value, a short note.
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption)
-                .foregroundColor(DS.Colors.textSecondary)
-            Text(value)
-                .font(.headline.monospacedDigit())
-                .foregroundColor(DS.Colors.textPrimary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased())
+                .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
+                .tracking(0.8)
+                .foregroundColor(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            Text(value)
+                .font(DS.Fonts.display(24, relativeTo: .title2))
+                .monospacedDigit()
+                .foregroundColor(DS.Colors.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             if let detail {
                 Text(detail)
-                    .font(.caption2.monospacedDigit())
+                    .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
+                    .monospacedDigit()
                     .foregroundColor(detailColor)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.7)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DS.Metrics.spacing12)
-        .background(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius).fill(DS.Colors.surface))
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).fill(DS.Colors.surface))
         .accessibilityElement(children: .combine)
     }
 }
@@ -873,6 +916,7 @@ struct WorkoutStatTile: View {
 /// «Отменить» for the last change, at the bottom of the workout section for five seconds.
 struct WorkoutUndoToast: View {
     @ObservedObject var store: WorkoutStore
+    @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         ZStack {
@@ -887,7 +931,7 @@ struct WorkoutUndoToast: View {
                         store.undoLast()
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(DS.Colors.accent)
+                    .foregroundColor(accent)
                     .frame(minHeight: DS.Metrics.minHitTarget)
                 }
                 .padding(.horizontal, DS.Metrics.spacing16)
