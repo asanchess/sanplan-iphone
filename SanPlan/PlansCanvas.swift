@@ -346,6 +346,8 @@ struct PlansHabitTile: View {
     let model: PlansHabitTileModel
     let onTick: () -> Void
     let onEdit: (() -> Void)?
+    /// Marks the whole norm at once (was the swipe on the old row).
+    var onComplete: (() -> Void)? = nil
 
     var body: some View {
         Button(action: onTick) {
@@ -384,6 +386,9 @@ struct PlansHabitTile: View {
         .buttonStyle(PressScaleStyle())
         .disabled(model.isAuto)
         .contextMenu {
+            if let onComplete, !model.isFull, !model.isAuto {
+                Button("Готово", systemImage: "checkmark", action: onComplete)
+            }
             if let onEdit {
                 Button("Изменить", systemImage: "pencil", action: onEdit)
             }
@@ -394,6 +399,7 @@ struct PlansHabitTile: View {
         .accessibilityHint(model.isAuto ? "Отмечается само" : "Отметить")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Отметить") { if !model.isAuto { onTick() } }
+        .accessibilityAction(named: "Готово") { if !model.isFull && !model.isAuto { onComplete?() } }
         .accessibilityAction(named: "Изменить") { onEdit?() }
         .sensoryFeedback(trigger: model.count) { (old: Int, new: Int) -> SensoryFeedback? in
             guard new > old else { return nil }
