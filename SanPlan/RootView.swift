@@ -89,7 +89,10 @@ public struct RootView: View {
             }
         }
         .sheet(isPresented: $showSettingsSheet) {
-            SettingsView()
+            SettingsView(onOpenProgress: {
+                showSettingsSheet = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showProgress = true }
+            }, plans: model.plans)
                 .environmentObject(onboarding)
         }
         .alert("Будильник", isPresented: Binding(
@@ -409,6 +412,8 @@ private struct CaptureButton: ViewModifier {
     let action: () -> Void
     @State private var keyboardVisible = false
     @Environment(\.tabIsActive) private var tabIsActive
+    /// Round 6: the «+» takes the section colour (owner: «+ в цвет раздела»).
+    @Environment(\.sectionAccent) private var accent
 
     func body(content: Content) -> some View {
         content
@@ -417,9 +422,9 @@ private struct CaptureButton: ViewModifier {
                     Button(action: action) {
                         Image(systemName: "plus")
                             .font(.title2.weight(.semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(DS.Colors.ink)
                             .frame(width: 56, height: 56)
-                            .background(DS.Colors.accentDeep, in: Circle())
+                            .background(accent, in: Circle())
                             .overlay(Circle().stroke(DS.Colors.ink, lineWidth: 2))
                             .background(Circle().fill(DS.Colors.ink).offset(x: 4, y: 4))
                     }

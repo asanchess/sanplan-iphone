@@ -319,7 +319,7 @@ public struct ProfileAvatarButton: View {
 
     public var body: some View {
         Button(action: action) {
-            Image("PetThink")
+            Image(MascotWardrobe.shared.heroImage(.think))
                 .resizable()
                 .scaledToFit()
                 .frame(height: 76)
