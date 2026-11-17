@@ -137,6 +137,8 @@ final class MascotWardrobe: ObservableObject {
     @Published private(set) var skinID: String
     /// Total counted weeks last reported by a screen that can count them (Profile, Progress).
     @Published private(set) var countedWeeks: Int
+    /// False until some screen has counted the weeks at least once: then the profile shows no week numbers.
+    @Published private(set) var isCounted: Bool
 
     private let defaults: UserDefaults
     /// Screenshot demo data lives in memory only.
@@ -147,10 +149,12 @@ final class MascotWardrobe: ObservableObject {
         if ScreenshotRoute.demoData {
             persists = false
             countedWeeks = 15
+            isCounted = true
             skinID = "naruto"
         } else {
             persists = true
             countedWeeks = defaults.integer(forKey: Self.weeksKey)
+            isCounted = defaults.object(forKey: Self.weeksKey) != nil
             skinID = defaults.string(forKey: Self.skinKey) ?? MascotArcs.baseSkin
         }
         if !openSkins.contains(skinID) { skinID = MascotArcs.baseSkin }
@@ -174,7 +178,12 @@ final class MascotWardrobe: ObservableObject {
 
     /// A screen that counted the weeks reports them; arcs never close again once open.
     func update(countedWeeks weeks: Int) {
-        guard persists, weeks > countedWeeks else { return }
+        guard persists else { return }
+        isCounted = true
+        guard weeks > countedWeeks else {
+            if defaults.object(forKey: Self.weeksKey) == nil { defaults.set(countedWeeks, forKey: Self.weeksKey) }
+            return
+        }
         countedWeeks = weeks
         defaults.set(weeks, forKey: Self.weeksKey)
     }
