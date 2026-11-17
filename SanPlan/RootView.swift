@@ -262,6 +262,13 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .tint(DS.Colors.accent)
         .onChange(of: reviewNotifications.dayReviewRequests) { _, _ in selectedTab = .today }
+        // Round 6: an exact place asked for by Progress/Today/Summary: switch the tab, close sheets; the section shows the place.
+        .onReceive(DeepLinks.shared.$pending) { link in
+            guard let link, let tab = MainTab(rawValue: link.tabRawValue) else { return }
+            showProgress = false
+            showSettingsSheet = false
+            selectedTab = tab
+        }
         .sheet(isPresented: $showProgress) {
             ProgressScreen(plans: model.plans, finance: model.finance, workouts: model.workouts) { tab in selectedTab = tab }
         }
