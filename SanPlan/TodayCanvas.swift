@@ -292,11 +292,24 @@ struct TodaySectionTitle: View {
     let title: String
     var link: String? = nil
     var linkAction: (() -> Void)? = nil
+    /// A small icon button before the link, e.g. the alarms bell next to «Все планы».
+    var icon: (name: String, label: String, action: () -> Void)? = nil
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             SectionHeader(title)
+            if let icon {
+                Button(action: icon.action) {
+                    Image(systemName: icon.name)
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(DS.Colors.textSecondary)
+                .accessibilityLabel(icon.label)
+            }
             if let link, let linkAction {
                 Button(link, action: linkAction)
                     .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
