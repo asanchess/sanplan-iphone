@@ -316,7 +316,12 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(gear.waitForExistence(timeout: 5))
         gear.tap()
 
-        XCTAssertTrue(text("Учетная запись").waitForExistence(timeout: 10), "Settings sheet did not open")
+        // Round 6: the profile lists settings by section; «Тренировка» holds the workout defaults.
+        XCTAssertTrue(text("Электронная почта").waitForExistence(timeout: 10), "Profile sheet did not open")
+        let workoutSettings = app.buttons["profile-settings-workout"]
+        scrollTo(workoutSettings)
+        workoutSettings.tap()
+
         let restBetweenExercises = text("Отдых между упражнениями")
         scrollTo(restBetweenExercises)
         XCTAssertTrue(text("Подходов").exists, "Default sets row missing")
@@ -325,10 +330,14 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(exactButton("Меньше: Подходов").exists)
         XCTAssertTrue(text("Применяется к новым упражнениям. Уже добавленные не меняются.").exists)
 
+        let back = exactButton("Назад")
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+
         let close = exactButton("Закрыть профиль")
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
-        XCTAssertTrue(waitUntil(5) { !self.text("Учетная запись").exists }, "Settings sheet did not close")
+        XCTAssertTrue(waitUntil(5) { !self.text("Электронная почта").exists }, "Profile sheet did not close")
     }
 
     // MARK: - 10. Notes and the shared «+»

@@ -277,10 +277,13 @@ final class RecentlyDeleted: ObservableObject {
 struct RecentlyDeletedScreen: View {
     @ObservedObject var store = RecentlyDeleted.shared
     @State private var purgeTarget: DeletedItem?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                ProfileHeader(kicker: "Профиль", title: "Недавно удалённые", backLabel: "Назад") { dismiss() }
+                    .padding(.bottom, 8)
                 Text("Здесь лежит удалённое за последние \(RecentlyDeleted.keepDays) дней. Потом оно стирается само.")
                     .font(DS.Fonts.text(15, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
@@ -311,13 +314,15 @@ struct RecentlyDeletedScreen: View {
                         Button("Вернуть", systemImage: "arrow.uturn.backward") { store.restore(item) }
                         Button("Удалить навсегда", systemImage: "trash", role: .destructive) { purgeTarget = item }
                     }
+                    .accessibilityAction(named: "Удалить навсегда") { purgeTarget = item }
                 }
             }
-            .padding(DS.Metrics.screenGutter)
+            .padding(.horizontal, DS.Metrics.screenGutter)
+            .padding(.top, 18)
+            .padding(.bottom, 24)
         }
         .background(DS.Colors.canvas.ignoresSafeArea())
-        .navigationTitle("Недавно удалённые")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Удалить навсегда?", isPresented: Binding(get: { purgeTarget != nil }, set: { if !$0 { purgeTarget = nil } }), titleVisibility: .visible) {
             Button("Удалить навсегда", role: .destructive) { if let item = purgeTarget { store.purge(item) } }
             Button("Отмена", role: .cancel) {}

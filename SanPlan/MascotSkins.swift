@@ -72,7 +72,7 @@ enum MascotArcs {
         return Set(all.prefix(index + 1).flatMap { $0.skins.map(\.id) })
     }
 
-    /// Total counted weeks (Mon–Sun, the current one included once it qualifies), looking back at most `maxWeeks`.
+    /// Total counted weeks (Mon–Sun, finished weeks only, as in «Прогресс»), looking back at most `maxWeeks`.
     @MainActor
     static func countedWeeks(plans: PlanStore, records: [WorkoutRecord], today: String, maxWeeks: Int = 104) -> Int {
         var calendar = Calendar(identifier: .gregorian)
@@ -85,7 +85,7 @@ enum MascotArcs {
         guard let now = formatter.date(from: today),
               let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return 0 }
         var counted = 0
-        for back in 0..<maxWeeks {
+        for back in 1...max(maxWeeks, 1) {
             guard let start = calendar.date(byAdding: .day, value: -7 * back, to: weekStart) else { continue }
             let from = formatter.string(from: start)
             let to = PlanDomain.addDays(dateStr: from, days: 6)

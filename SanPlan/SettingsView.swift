@@ -14,7 +14,6 @@ public struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authService: AuthService
     @EnvironmentObject private var workouts: WorkoutStore
-    @EnvironmentObject private var onboarding: OnboardingModel
 
     @ObservedObject private var wardrobe = MascotWardrobe.shared
     @ObservedObject private var deleted = RecentlyDeleted.shared
@@ -24,7 +23,7 @@ public struct SettingsView: View {
     private let onOpenProgress: (() -> Void)?
     private let plans: PlanStore?
 
-    /// - onOpenProgress: «Открыть прогресс» in the arc card; hidden when nil.
+    /// - onOpenProgress: «Открыть прогресс» in the arc card; hidden when nil. RootView closes this sheet in it.
     /// - plans: lets the profile count arc weeks itself (with the workouts from the environment).
     public init(onOpenProgress: (() -> Void)? = nil, plans: PlanStore? = nil) {
         self.onOpenProgress = onOpenProgress
@@ -104,7 +103,7 @@ public struct SettingsView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if wardrobe.isCounted {
-                    Text("Неделя \(min(weeks + 1, MascotArcs.weeksPerArc)) из \(MascotArcs.weeksPerArc) · засчитано \(weeks)")
+                    Text("Засчитано недель: \(weeks) из \(MascotArcs.weeksPerArc)")
                         .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                         .opacity(0.9)
                     GeometryReader { proxy in
@@ -125,7 +124,6 @@ public struct SettingsView: View {
                 }
                 if let onOpenProgress {
                     Button {
-                        dismiss()
                         onOpenProgress()
                     } label: {
                         Text("Открыть прогресс")
