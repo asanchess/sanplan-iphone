@@ -105,6 +105,9 @@ public struct RootView: View {
         }
         .task {
             if let tab = screenshotTab { selectedTab = tab }
+            // Round 6: sheets that a screenshot route opens straight away (sections handle their own sub-screens).
+            if ScreenshotRoute.is("progress") { showProgress = true }
+            if let screen = ScreenshotRoute.screen, screen.hasPrefix("profile") { showSettingsSheet = true }
             RecentlyDeleted.shared.register(HabitStore.shared)
             RecentlyDeleted.shared.register(GoalStore.shared)
             seedScreenshotWorkout()
