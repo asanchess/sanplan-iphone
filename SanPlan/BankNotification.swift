@@ -23,11 +23,13 @@ public enum BankNotification {
     public static func read(app: String, text raw: String, time: String) -> Reading {
         let text = raw.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
         let lower = text.lowercased()
-        if matches(secretPattern, lower) || (declinedWords + promoWords).contains(where: { lower.contains($0) }) { return .ignore }
+        if matches(secretPattern, lower) || declinedWords.contains(where: { lower.contains($0) }) || hasWord(promoWords, lower) {
+            return .ignore
+        }
         let bank = BankFeed.knownBank(in: app) ?? BankFeed.knownBank(in: text)
         var found = Self.operation(in: lower)
         guard let amount = tengeAmount(in: text) else {
-            return found != nil && BankFeed.isForeignCurrency(text) ? .review(bank: bank) : .ignore
+            return found != nil ? .review(bank: bank) : .ignore
         }
         if amount.sign == "+" { found = .income(transfer: lower.contains("перевод")) }
         guard let operation = found, let bank else { return .review(bank: bank) }
@@ -47,24 +49,27 @@ public enum BankNotification {
     // MARK: - Words
 
     /// A one-time code or a password: such a notification is dropped whole, amount or not.
-    static let secretPattern = #"(?<![а-яёa-z])(код|code|парол|password|otp|cvv|cvc)"#
+    /// «QR-коду» and «кодекс» are not codes.
+    static let secretPattern = #"(?<![а-яёa-z-])(код(?!екс)|code(?![a-z])|парол|password|otp|cvv|cvc)"#
     static let declinedWords = ["отклон", "недостаточно", "отказ", "не прошл", "не выполн", "неуспеш", "не удалось"]
     /// Adverts mention amounts too («рассрочка на покупки от 50 000 ₸»). Bonuses are not here: a purchase notification
     /// may name the bonuses it earned.
-    static let promoWords = ["скидк", "акция", "акции", "акцию", "рассрочк", "розыгрыш", "выгодн", "предлагаем", "успейте",
-                             "только до", "дарим"]
+    static let promoWords = ["скидк", "акци", "рассрочк", "розыгрыш", "выгодн", "предлагаем", "успейте", "только до", "дарим"]
     /// «Пополнение» alone is also a phone top-up, which is a payment, so it is not here.
-    static let incomeWords = ["вы получили", "получен перевод", "входящий перевод", "перевод получен", "зачислен", "поступлен",
-                              "поступил", "возврат", "пополнена", "пополнен на", "пополнение карты", "пополнение счет",
-                              "пополнение счёт", "пополнение gold", "зарплат"]
+    static let incomeWords = ["вы получили", "получен перевод", "входящий перевод", "перевод получен", "перевод от",
+                              "вам перевели", "вам отправили", "зачислен", "поступлен", "поступил", "возврат", "отмена",
+                              "пополнена", "пополнен на", "пополнение карты", "пополнение счет", "пополнение счёт",
+                              "пополнение gold", "зарплат"]
     static let cashWords = ["снятие", "снятия", "сняли", "наличн", "банкомат", "atm"]
-    static let transferWords = ["перевод", "вы перевели", "отправили"]
+    /// Only a transfer that says it went out. «Перевод 5 000 ₸» alone could be either way and waits for the owner.
+    static let transferWords = ["вы перевели", "вы отправили", "перевод на", "перевод отправлен", "отправлен", "перевели"]
     static let purchaseWords = ["покупка", "оплат", "списан", "платеж", "платёж", "погашени", "purchase", "payment"]
 
     static func operation(in lower: String) -> Operation? {
         if incomeWords.contains(where: { lower.contains($0) }) { return .income(transfer: lower.contains("перевод")) }
-        if cashWords.contains(where: { lower.contains($0) }) { return .cash }
+        if hasWord(cashWords, lower) { return .cash }
         if transferWords.contains(where: { lower.contains($0) }) { return .transferOut }
+        if lower.contains("перевод") { return nil }
         if purchaseWords.contains(where: { lower.contains($0) }) { return .purchase }
         return nil
     }
@@ -103,7 +108,7 @@ public enum BankNotification {
 
     private static func isBalance(before index: String.Index, in text: String) -> Bool {
         var window = String(text[..<index].suffix(30)).lowercased()
-        if let cut = window.lastIndex(where: { ".;!\n|".contains($0) }) {
+        if let cut = window.lastIndex(where: { ".,;!\n|".contains($0) }) {
             window = String(window[window.index(after: cut)...])
         }
         return balanceWords.contains(where: { window.contains($0) })
@@ -139,6 +144,11 @@ public enum BankNotification {
             text = String(text.dropFirst(preposition.count)).trimmingCharacters(in: edges)
         }
         return String(text.prefix(60))
+    }
+
+    /// A word starting with one of the stems: «акци» is not inside «транзакция», «atm» not inside «katmandu».
+    static func hasWord(_ stems: [String], _ lower: String) -> Bool {
+        stems.contains { stem in matches("(?<![а-яёa-z])" + NSRegularExpression.escapedPattern(for: stem), lower) }
     }
 
     private static func matches(_ pattern: String, _ text: String) -> Bool {

@@ -128,6 +128,7 @@ public final class FinanceStore: ObservableObject {
             refreshSummary(today: FinanceText.today())
         }
         takeInBankFeed(today: FinanceText.today())
+        Task { await takeInStatements(today: FinanceText.today()) }
     }
 
     // MARK: - Payments from Wallet
@@ -193,18 +194,49 @@ public final class FinanceStore: ObservableObject {
     /// The last statement that came through «Поделиться» and could not be loaded, for the «Деньги» screen to show.
     @Published public private(set) var sharedStatementProblem: String?
     private var takingStatements = false
+    /// A statement arrived while others were being read: read again at the end.
+    private var moreStatements = false
 
     /// Loads statements shared to A-san, the same way as the import in «Деньги» but without the preview: operations an
     /// earlier statement already has are left out, and Apple Pay payments and notifications give way to the lines.
     /// Each load can be undone. Ready under the same rule as `takeInBankFeed`. Returns how many statements were loaded.
     @discardableResult
     public func takeInStatements(today: String) async -> Int {
-        let ready = storage == .cloud ? collection?.hasSynced == true : owner == .device
-        guard !takingStatements, owner != .none, !isUnavailable, ready else { return 0 }
-        let files = bankStatementInbox.pending()
-        guard !files.isEmpty else { return 0 }
+        if takingStatements {
+            moreStatements = true
+            return 0
+        }
         takingStatements = true
         defer { takingStatements = false }
+        var loaded: [String] = []
+        repeat {
+            moreStatements = false
+            guard let more = await takeInStatementsOnce(today: today) else { break }
+            loaded += more
+        } while moreStatements
+        if !loaded.isEmpty {
+            let ids = loaded
+            let message = ids.count == 1 ? "Выписка загружена" : "Загружено выписок: \(ids.count)"
+            UndoCenter.shared.show(message) { [weak self] in
+                guard let self else { return }
+                var next = self.state
+                for id in ids { next = (try? StatementImport.deleteImport(id, from: next)) ?? next }
+                try? self.replaceState(with: next, today: today)
+            }
+        }
+        return loaded.count
+    }
+
+    private var statementsReady: Bool {
+        let ready = storage == .cloud ? collection?.hasSynced == true : owner == .device
+        return owner != .none && !isUnavailable && ready
+    }
+
+    /// One pass over the inbox: the ids of the statements loaded, or nil when money cannot take them now.
+    private func takeInStatementsOnce(today: String) async -> [String]? {
+        guard statementsReady else { return nil }
+        let files = bankStatementInbox.pending()
+        guard !files.isEmpty else { return [] }
         let rules = state.merchantCategories
         let startedFor = owner
         let read: [SharedStatement] = await Task.detached(priority: .userInitiated) {
@@ -220,29 +252,33 @@ public final class FinanceStore: ObservableObject {
             }
         }.value
         // The account may have changed while the files were read: they wait for the next look.
-        guard owner == startedFor, !isUnavailable else { return 0 }
-        var loaded = 0
+        guard owner == startedFor, statementsReady else { return nil }
+        var loaded: [String] = []
         for item in read {
             switch item.outcome {
             case .success(let preview):
+                let next: FinanceState
                 do {
-                    let next = try StatementImport.apply(preview, to: state, importId: item.importId,
-                                                         fileName: BankStatementInbox.originalName(item.url), today: today)
-                    try updateState(next, today: today)
-                    loaded += 1
-                    sharedStatementProblem = nil
-                    let added = next.records.filter { $0.importId == item.importId }.count
-                    let importId = item.importId
-                    UndoCenter.shared.show("Выписка \(preview.statement.bank.rawValue) загружена: \(MoneyFormat.operations(added))") { [weak self] in
-                        guard let self else { return }
-                        try? self.replaceState(with: StatementImport.deleteImport(importId, from: self.state), today: today)
-                    }
+                    next = try StatementImport.apply(preview, to: state, importId: item.importId,
+                                                     fileName: BankStatementInbox.originalName(item.url), today: today)
                 } catch StatementError.alreadyImported {
                     // Shared twice: nothing new, nothing to say.
+                    bankStatementInbox.remove(item.url)
+                    continue
+                } catch {
+                    // It never fits (too many records, say): say why and let the next statement through.
+                    sharedStatementProblem = error.localizedDescription
+                    bankStatementInbox.remove(item.url)
+                    continue
+                }
+                do {
+                    try updateState(next, today: today)
                 } catch {
                     // Money could not be saved now: the statement waits for the next time.
                     return loaded
                 }
+                loaded.append(item.importId)
+                sharedStatementProblem = nil
             case .failure(let error):
                 sharedStatementProblem = error.localizedDescription
             }

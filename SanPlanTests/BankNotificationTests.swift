@@ -57,6 +57,22 @@ final class BankNotificationTests: XCTestCase {
         XCTAssertEqual(plus.operation, "Пополнение")
     }
 
+    func testTheDirectionOfATransfer() throws {
+        XCTAssertEqual(try XCTUnwrap(tap("Kaspi.kz", "Перевод от Т. Тестов: 5 000 ₸")).kind, "income")
+        XCTAssertEqual(try XCTUnwrap(tap("Kaspi.kz", "Вам отправили 5 000 ₸")).kind, "income")
+        XCTAssertEqual(try XCTUnwrap(tap("Kaspi.kz", "Отмена покупки 1 500 ₸ Тест")).kind, "income")
+        XCTAssertNil(try XCTUnwrap(tap("Kaspi.kz", "Вы перевели 5 000 ₸ Т. Тестову")).kind)
+        XCTAssertEqual(BankNotification.read(app: "Kaspi.kz", text: "Перевод 5 000 ₸", time: today), .review(bank: "Kaspi"))
+    }
+
+    func testWordsInsideOtherWordsDoNotDecide() throws {
+        XCTAssertNotNil(tap("Homebank", "Транзакция: покупка 2 000 ₸ в Тест"))
+        XCTAssertNotNil(tap("Kaspi.kz", "Оплата по QR-коду 1 500 ₸ Тест"))
+        XCTAssertEqual(try XCTUnwrap(tap("Kaspi.kz", "Покупка 3 000 ₸ KATMANDU CAFE")).operation, "Покупка")
+        XCTAssertEqual(BankFeed.amountMinor(try XCTUnwrap(tap("Kaspi.kz", "Доступно: 9 000 ₸, покупка 1 500 ₸ в Тест")).amount), 150_000)
+        XCTAssertEqual(BankNotification.read(app: "Kaspi.kz", text: "Покупка в Тест", time: today), .review(bank: "Kaspi"))
+    }
+
     func testAmountsTheBalanceAndACardNumber() throws {
         XCTAssertEqual(BankFeed.amountMinor(try XCTUnwrap(tap("Kaspi.kz", "Доступно 9 000 ₸. Покупка 1 500 ₸ в Тест")).amount), 150_000)
         XCTAssertEqual(BankFeed.amountMinor(try XCTUnwrap(tap("Homebank", "Покупка 12\u{00A0}345,50 ₸ в ТОО Тест")).amount), 1_234_550)
@@ -90,8 +106,23 @@ final class BankNotificationTests: XCTestCase {
 
         let wallet2 = BankFeed.Tap(amount: "₸1 200", merchant: "Тестовая кофейня", card: "Kaspi Gold", time: "2025-11-03T15:00")
         let note2 = tap("Kaspi.kz", "Покупка 1 200 ₸ в TEST COFFEE", time: "2025-11-03T15:01")
-        state = try taking([note2, wallet2], into: state)
-        XCTAssertEqual(state.records.filter { $0.amountMinor == 120_000 }.count, 2)
+        state = try taking([note2], into: state)
+        XCTAssertEqual(state.records.filter { $0.amountMinor == 120_000 }.count, 2, "A QR payment later in the day is not the morning's twin")
+        XCTAssertEqual(try BankFeed.ingest(wallet2, into: state, today: today).outcome, .duplicate)
+    }
+
+    func testATwinAcrossMidnightIsOne() throws {
+        let wallet = BankFeed.Tap(amount: "₸1 200", merchant: "Тест", card: "Kaspi Gold", time: "2025-11-03T23:59")
+        let state = try taking([wallet, tap("Kaspi.kz", "Покупка 1 200 ₸ в Тест", time: "2025-11-04T00:01")])
+        XCTAssertEqual(state.records.filter { $0.amountMinor == 120_000 }.count, 1)
+    }
+
+    func testTheSortStaysWhenTheOwnerChangesTheCategory() throws {
+        var state = try taking([BankFeed.Tap(amount: "₸2 500", merchant: "MAGNUM", card: "Kaspi Gold", time: "2025-11-03T12:10")])
+        state.records[0].category = "Переводы"
+        state = try importing(StatementImportTests.kaspiText, id: "k", into: state)
+        XCTAssertFalse(state.records.contains { BankFeed.isFeedRecord($0) }, "Still the purchase line's payment")
+        XCTAssertEqual(state.records.first { $0.amountMinor == 250_000 }?.category, "Переводы")
     }
 
     func testIncomeTransferAndCashTakeTheirOwnStatementLines() throws {

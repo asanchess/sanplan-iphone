@@ -60,6 +60,8 @@ public enum BankFeed {
     public static let importPrefix = "feed-"
     /// Shown as the «file» of a feed import in the list of statements.
     public static let source = "Apple Pay"
+    /// The «file» of a feed import that began with a bank notification.
+    public static let notificationsSource = "Уведомления банка"
     /// A payment inside a statement's period that the statement does not have: often a declined payment, which the
     /// Wallet trigger reports too.
     public static let missingNote = "Нет в выписке"
@@ -167,6 +169,54 @@ public enum BankFeed {
 
     static let notificationMark = "n"
 
+    /// «p0905»: the sort of a feed record and its minute of the day, kept at the end of its id, so neither depends on a
+    /// category the owner may change later. The letters are never hex digits; «9999» is a payment with no clock.
+    static func idTail(_ sort: Sort, minute: String) -> String {
+        let letter: String
+        switch sort {
+        case .purchase: letter = "p"
+        case .cash: letter = "k"
+        case .transferOut: letter = "o"
+        case .income: letter = "i"
+        }
+        var clock = 9999
+        if minute.count >= 16, let h = Int(minute.dropFirst(11).prefix(2)), let m = Int(minute.dropFirst(14).prefix(2)) {
+            clock = h * 60 + m
+        }
+        return letter + String(format: "%04d", clock)
+    }
+
+    /// The sort and minute of the day a feed record's id ends with; nil for records made before ids had them.
+    static func tail(ofRecordId id: String) -> (sort: Sort, clock: Int?)? {
+        guard isFeed(id), id.count > 5 else { return nil }
+        let end = id.suffix(5)
+        guard let letter = end.first, let clock = Int(end.dropFirst()) else { return nil }
+        let sort: Sort
+        switch letter {
+        case "p": sort = .purchase
+        case "k": sort = .cash
+        case "o": sort = .transferOut
+        case "i": sort = .income
+        default: return nil
+        }
+        return (sort, clock == 9999 ? nil : clock)
+    }
+
+    static func sort(ofTap tap: Tap) -> Sort {
+        if tap.isIncome { return .income }
+        switch tap.operation {
+        case "Снятие": return .cash
+        case "Перевод": return .transferOut
+        default: return .purchase
+        }
+    }
+
+    /// Minutes since 1970 of a feed record, when its id has the clock.
+    static func minuteOf(_ r: FinanceRecord) -> Int? {
+        guard let day = dayNumber(r.date), let clock = tail(ofRecordId: r.id)?.clock else { return nil }
+        return day * 1440 + clock
+    }
+
     static func isNotificationRecord(_ id: String) -> Bool {
         guard isFeed(id), let dash = id.lastIndex(of: "-") else { return false }
         return id[id.index(after: dash)...].hasPrefix(notificationMark)
@@ -210,9 +260,10 @@ public enum BankFeed {
         let merchant = tap.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let kind = tap.isIncome ? "income" : "expense"
         let operation = tap.operation ?? "Покупка"
-        let id = tap.fromNotification
+        let tail = idTail(sort(ofTap: tap), minute: when.minute)
+        let id = (tap.fromNotification
             ? notificationRecordId(bank: bankName, minute: when.minute, kind: kind, amount: amount, merchant: merchant)
-            : recordId(bank: bankName, minute: when.minute, amount: amount, merchant: merchant)
+            : recordId(bank: bankName, minute: when.minute, amount: amount, merchant: merchant)) + tail
 
         let replacedEarlier = (next.imports ?? []).contains { item in (item.mergedManual ?? []).contains { $0.id == id } }
         if next.records.contains(where: { $0.id == id }) || replacedEarlier {
@@ -246,7 +297,8 @@ public enum BankFeed {
         if let index = imports.firstIndex(where: { $0.id == feedId }) {
             imports[index].count += 1
         } else {
-            imports.append(FinanceImport(id: feedId, bank: bankName, fileName: source, periodStart: when.day, periodEnd: when.day, importedAt: today, count: 1))
+            let label = tap.fromNotification ? notificationsSource : source
+            imports.append(FinanceImport(id: feedId, bank: bankName, fileName: label, periodStart: when.day, periodEnd: when.day, importedAt: today, count: 1))
         }
         next.imports = imports
         next.records.append(record)
@@ -255,15 +307,18 @@ public enum BankFeed {
     }
 
     /// The same purchase already came the other way: an Apple Pay payment and the bank's notification about it.
-    /// Of that bank, day, amount and sort, the other way has more than this way, so this one is its double. Two equal
-    /// coffees paid both ways stay two. At worst a purchase waits for the statement, which has every line.
+    /// Of that bank, amount and sort within ten minutes, the other way has more than this way, so this one is its
+    /// double. Two equal coffees paid both ways stay two; a QR payment of the same sum later in the day stays too.
+    static let twinMinutes = 10
+
     static func cameOtherWay(_ record: FinanceRecord, in state: FinanceState) -> Bool {
-        guard sort(of: record) == .purchase, let slug = bankSlug(ofRecordId: record.id) else { return false }
+        guard sort(of: record) == .purchase, let slug = bankSlug(ofRecordId: record.id), let at = minuteOf(record) else { return false }
         let mine = isNotificationRecord(record.id)
         let kept = state.records + (state.imports ?? []).flatMap { $0.mergedManual ?? [] }
         let same = kept.filter { r in
-            isFeedRecord(r) && bankSlug(ofRecordId: r.id) == slug && r.date == record.date
-                && r.amountMinor == record.amountMinor && sort(of: r) == .purchase
+            guard isFeedRecord(r), bankSlug(ofRecordId: r.id) == slug, r.amountMinor == record.amountMinor,
+                  sort(of: r) == .purchase, let m = minuteOf(r) else { return false }
+            return abs(m - at) <= twinMinutes
         }
         let otherWay = same.filter { isNotificationRecord($0.id) != mine }.count
         return otherWay > same.count - otherWay
@@ -296,6 +351,7 @@ public enum BankFeed {
     }
 
     static func sort(of r: FinanceRecord) -> Sort? {
+        if isFeedRecord(r), ["income", "expense"].contains(r.kind), let tail = tail(ofRecordId: r.id) { return tail.sort }
         switch r.kind {
         case "income": return .income
         case "expense":
