@@ -173,6 +173,11 @@ final class HalykReportTests: XCTestCase {
         XCTAssertEqual(s.transactions.map(\.date), ["2025-11-04", "2025-11-02"])
         XCTAssertEqual(s.transactions.map(\.amountMinor), [10_000_000, -420_000])
         XCTAssertEqual(s.transactions.map(\.account), ["0003", "0001"])
+        XCTAssertEqual(s.transactions.first?.operation, "Перевод", "The name tells a transfer when the category is elsewhere")
+        XCTAssertEqual(s.transactions.first?.details, "Дана Серикова")
+
+        let unspaced = text.replacingOccurrences(of: "-4 200 ₸", with: "-4200 ₸")
+        XCTAssertEqual(try BankStatementParser.parse(unspaced).transactions.last?.amountMinor, -420_000)
     }
 
     func testReadsTheReportFromAPDFWithTwoLineCells() throws {

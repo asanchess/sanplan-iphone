@@ -288,7 +288,7 @@ public enum BankStatementParser {
         let flatText = flat(text)
         let starts = regex(#"(\d{4})-(\d{2})-"#).matches(in: text, range: NSRange(text.startIndex..., in: text))
         let account = regex(#"(?:\d{4,6}\*{2,}|KZ\*+|\*{2,})(\d{4})(?!\d)"#)
-        let signedAmount = regex(#"([+\-]) ?(\d{1,3}(?: \d{3})*(?:[.,]\d{1,2})?) ?(?:₸|KZT|тг)(?![\p{L}])"#)
+        let signedAmount = regex(#"([+\-]) ?(\d+(?: \d{3})*(?:[.,]\d{1,2})?) ?(?:₸|KZT|тг)(?![\p{L}])"#)
         let kind = regex(#"(?<![\p{L}])(Расход|Доход)(?![\p{L}])"#)
         let cells = regex(#"^(.+?) (\d{4}|-) (.+)$"#)
         var transactions: [ParsedStatement.Transaction] = []
@@ -314,7 +314,8 @@ public enum BankStatementParser {
                     bankCategory = c[1]
                     name = c[3]
                 } else {
-                    name = between
+                    // Cells line by line: the lone MCC dash of a transfer may lead what is left of the name.
+                    name = between.hasPrefix("- ") ? String(between.dropFirst(2)) : between
                 }
             }
             let suffix = match(account, row)?[1]
@@ -355,7 +356,9 @@ public enum BankStatementParser {
         }
         if details.isEmpty { details = name.isEmpty ? category : name }
         let operation: String
-        if lower.contains("перевод") { operation = "Перевод" }
+        // Without the category (cells line by line), the name still tells a transfer.
+        let transferName = name.hasPrefix("Поступление на сч") || name.hasPrefix("Исходящий перевод")
+        if lower.contains("перевод") || transferName { operation = "Перевод" }
         else if lower.contains("зарплат") { operation = "Зарплата" }
         else if lower.contains("налич") { operation = "Снятие наличных" }
         else if lower.contains("пополн") { operation = "Пополнение" }
