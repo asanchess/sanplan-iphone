@@ -120,6 +120,8 @@ struct AccountDataSection: View {
         // A session that merely expired keeps its alarms: a missed alarm is the worse failure.
         if authService.phase == .signedOut {
             await alarmCoordinator.deleteAllOwnAlarms()
+            // Apple Pay payments not yet taken in must not go to the next account; an expired session keeps them.
+            BankFeedInbox.standard().clear()
         }
         onSignedOut()
     }
@@ -143,6 +145,8 @@ struct AccountDataSection: View {
         do {
             try await AccountDataAPI.delete(client: authService.client)
             await alarmCoordinator.deleteAllOwnAlarms()
+            // Apple Pay payments waiting on the phone belonged to the deleted account.
+            BankFeedInbox.standard().clear()
             authService.signedOutLocally()
             onDeleted()
         } catch {

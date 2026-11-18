@@ -23,18 +23,22 @@ public enum BankFeed {
 
     public enum Outcome: Equatable {
         case added(recordId: String)
-        /// The same payment again, or a statement of that bank already holds it.
+        /// A statement of that bank already has it (the trigger came late): kept with that statement, not shown twice.
+        case inStatement(recordId: String)
+        /// The same payment again.
         case duplicate
     }
 
     public enum TapError: LocalizedError, Equatable {
         case amount
         case time
+        case currency
 
         public var errorDescription: String? {
             switch self {
             case .amount: return "Не удалось понять сумму оплаты."
             case .time: return "Не удалось понять дату оплаты."
+            case .currency: return "Оплата не в тенге: запишите её в «Деньгах» вручную."
             }
         }
     }
@@ -68,6 +72,13 @@ public enum BankFeed {
               let cents = Int64(fraction.padding(toLength: 2, withPad: "0", startingAt: 0)) else { return nil }
         let value = units * 100 + cents
         return value > 0 && value <= FinanceConstants.maxAmountMinor ? value : nil
+    }
+
+    /// «$4.99», «4,99 EUR»: a payment in another currency, which no tenge statement line would match.
+    public static func isForeignCurrency(_ raw: String) -> Bool {
+        let lower = raw.lowercased()
+        if lower.contains(where: { "$€£₽¥".contains($0) }) { return true }
+        return ["usd", "eur", "rub", "gbp", "cny", "aed"].contains { lower.contains($0) }
     }
 
     /// «2026-11-18T14:05:31+05:00» → day «2026-11-18» and minute «2026-11-18T14:05». «18.11.2026, 14:05» reads too.
@@ -123,9 +134,18 @@ public enum BankFeed {
         importPrefix + slug(bank) + "-" + day
     }
 
-    /// The same payment always gets the same id, so a repeated automation run adds nothing.
+    /// The same payment always gets the same id, so a repeated automation run adds nothing. The bank stays readable in
+    /// it («feed-kaspi-…»), so a payment given back as a hand-entered record still finds its bank's next statement.
     static func recordId(bank: String, minute: String, amount: Int64, merchant: String) -> String {
-        importPrefix + hash("\(bank)|\(minute)|\(amount)|\(MerchantCategories.key(merchant))")
+        importPrefix + slug(bank) + "-" + hash("\(bank)|\(minute)|\(amount)|\(MerchantCategories.key(merchant))")
+    }
+
+    /// «feed-kaspi-0123…» → «kaspi».
+    static func bankSlug(ofRecordId id: String) -> String? {
+        guard id.hasPrefix(importPrefix), let dash = id.lastIndex(of: "-") else { return nil }
+        let start = id.index(id.startIndex, offsetBy: importPrefix.count)
+        guard start < dash else { return nil }
+        return String(id[start..<dash])
     }
 
     static func slug(_ text: String) -> String {
@@ -150,6 +170,7 @@ public enum BankFeed {
     /// Adds one payment as an expense, unless it is already there: the same payment again, or a statement of its
     /// bank that covers the day and has it (the Wallet trigger can be hours late).
     public static func ingest(_ tap: Tap, into state: FinanceState, today: String) throws -> (state: FinanceState, outcome: Outcome) {
+        if isForeignCurrency(tap.amount) { throw TapError.currency }
         guard let amount = amountMinor(tap.amount) else { throw TapError.amount }
         guard let when = moment(tap.time) else { throw TapError.time }
         var next = try validateFinance(state)
@@ -161,10 +182,6 @@ public enum BankFeed {
         if next.records.contains(where: { $0.id == id }) || replacedEarlier {
             return (next, .duplicate)
         }
-        if statementHolds(bank: bankName, day: when.day, amount: amount, in: next) {
-            return (next, .duplicate)
-        }
-
         let feedId = feedImportId(bank: bankName, day: when.day)
         let title = merchant.isEmpty ? "Покупка" : merchant
         var record = FinanceRecord(
@@ -178,6 +195,14 @@ public enum BankFeed {
         record.importId = feedId
         record.merchant = merchant.isEmpty ? nil : String(merchant.prefix(FinanceConstants.maxTitleLen))
 
+        if let index = statementHolding(bank: bankName, day: when.day, amount: amount, in: next) {
+            // Kept with the statement like a replaced payment: counted there, given back if the statement is deleted.
+            record.importId = nil
+            next.imports?[index].mergedManual = (next.imports?[index].mergedManual ?? []) + [record]
+            let clean = try validateFinance(next)
+            return (clean, .inStatement(recordId: id))
+        }
+
         var imports = next.imports ?? []
         if let index = imports.firstIndex(where: { $0.id == feedId }) {
             imports[index].count += 1
@@ -190,21 +215,28 @@ public enum BankFeed {
         return (clean, .added(recordId: id))
     }
 
-    /// A statement of that bank covering the day has more lines of this amount (within a day) than payments it
-    /// already replaced: the payment is in it. Two equal coffees stay two once one of them was replaced.
-    static func statementHolds(bank: String, day: String, amount: Int64, in state: FinanceState) -> Bool {
-        guard let target = dayNumber(day) else { return false }
+    /// The statement of that bank that has this payment: it covers the day (or the day before its first, since the
+    /// bank may book a late payment the next day) and has more purchase lines of this amount within a day than
+    /// payments it already took. Two equal coffees stay two once one of them was taken.
+    static func statementHolding(bank: String, day: String, amount: Int64, in state: FinanceState) -> Int? {
+        guard let target = dayNumber(day) else { return nil }
         func near(_ r: FinanceRecord) -> Bool {
             guard r.kind == "expense", r.amountMinor == amount, let d = dayNumber(r.date) else { return false }
             return abs(d - target) <= 1
         }
-        for statement in state.imports ?? [] where !isFeed(statement.id) && statement.bank == bank {
-            guard let period = Self.span(of: statement, in: state), period.start <= day, day <= period.end else { continue }
-            let lines = state.records.filter { $0.importId == statement.id && near($0) }.count
-            let replaced = (statement.mergedManual ?? []).filter { isFeedRecord($0) && near($0) }.count
-            if lines > replaced { return true }
+        for (index, statement) in (state.imports ?? []).enumerated() where !isFeed(statement.id) && statement.bank == bank {
+            guard let days = Self.dayRange(of: statement, in: state), days.contains(target) else { continue }
+            let lines = state.records.filter { $0.importId == statement.id && isPurchaseLine($0) && near($0) }.count
+            let taken = (statement.mergedManual ?? []).filter { isFeedRecord($0) && near($0) }.count
+            if lines > taken { return index }
         }
-        return false
+        return nil
+    }
+
+    /// A statement line an Apple Pay payment can be: not a transfer, a cash withdrawal or a top-up.
+    static func isPurchaseLine(_ r: FinanceRecord) -> Bool {
+        r.kind == "expense" && r.excluded != true && r.pairedWith == nil
+            && !["Переводы", "Наличные", "Пополнения"].contains(r.category ?? "")
     }
 
     /// After a statement is applied: each Apple Pay payment of the same bank that the statement also has gives way to
@@ -215,25 +247,26 @@ public enum BankFeed {
         guard !isFeed(statementImportId),
               let statementIndex = state.imports?.firstIndex(where: { $0.id == statementImportId }),
               let statement = state.imports?[statementIndex],
-              let period = Self.span(of: statement, in: state) else { return 0 }
-        let feedIds = Set((state.imports ?? []).filter { isFeed($0.id) && $0.bank == statement.bank }.map(\.id))
-        guard !feedIds.isEmpty else { return 0 }
-
+              let period = Self.dayRange(of: statement, in: state) else { return 0 }
+        let statementSlug = slug(statement.bank)
         var used = Set<String>()
         var replaced: [FinanceRecord] = []
         for i in state.records.indices {
             let feed = state.records[i]
-            guard feed.kind == "expense", let importId = feed.importId, feedIds.contains(importId),
-                  let date = feed.date, period.start <= date, date <= period.end, let day = dayNumber(date) else { continue }
+            // A payment still in its feed import, or one a deleted statement gave back as a hand-entered record.
+            guard feed.kind == "expense", isFeedRecord(feed), feed.importId == nil || isFeed(feed.importId),
+                  bankSlug(ofRecordId: feed.id) == statementSlug,
+                  let day = dayNumber(feed.date), period.contains(day) else { continue }
             let candidates = state.records.indices.filter { j in
                 let r = state.records[j]
-                guard r.importId == statementImportId, r.kind == "expense", r.amountMinor == feed.amountMinor,
+                guard r.importId == statementImportId, isPurchaseLine(r), r.amountMinor == feed.amountMinor,
                       !used.contains(r.id), let d = dayNumber(r.date) else { return false }
                 return abs(d - day) <= 1
             }
             guard let j = candidates.min(by: { distance(state.records[$0], feed, day) < distance(state.records[$1], feed, day) }) else {
-                // The statement's last day may have been printed before the payment.
-                if date < period.end, feed.note == nil { state.records[i].note = missingNote }
+                // Not on the statement's last day (it may have been printed before the payment), nor on the day before
+                // its first (that payment belongs to the previous statement).
+                if day > period.lowerBound, day < period.upperBound, feed.note == nil { state.records[i].note = missingNote }
                 continue
             }
             used.insert(state.records[j].id)
@@ -257,6 +290,10 @@ public enum BankFeed {
             return copy
         }
         state.imports?[statementIndex].mergedManual = (statement.mergedManual ?? []) + kept
+        for index in (state.imports ?? []).indices {
+            guard let id = state.imports?[index].id, isFeed(id) else { continue }
+            state.imports?[index].count = state.records.filter { $0.importId == id }.count
+        }
         return replaced.count
     }
 
@@ -269,6 +306,13 @@ public enum BankFeed {
         let days = state.records.filter { $0.importId == statement.id }.compactMap(\.date)
         guard let first = days.min(), let last = days.max() else { return nil }
         return (first, last)
+    }
+
+    /// The days a statement speaks for: its period, and the day before it for payments the bank booked a day late.
+    static func dayRange(of statement: FinanceImport, in state: FinanceState) -> ClosedRange<Int>? {
+        guard let period = Self.span(of: statement, in: state),
+              let first = dayNumber(period.start), let last = dayNumber(period.end), first <= last else { return nil }
+        return (first - 1)...last
     }
 
     static func dayNumber(_ ymd: String?) -> Int? {

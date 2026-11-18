@@ -117,8 +117,15 @@ final class BankFeedTests: XCTestCase {
         let state = try importing(StatementImportTests.kaspiText, id: "k", into: FinanceState())
         // The Wallet trigger can come hours late, after the statement was loaded.
         let late = try BankFeed.ingest(tap("₸3 750,50", "MAGNUM", time: "2025-11-09T19:00"), into: state, today: today)
-        XCTAssertEqual(late.outcome, .duplicate)
+        guard case .inStatement(let lateId) = late.outcome else { return XCTFail("The statement has this payment") }
         XCTAssertEqual(late.state.records.count, state.records.count)
+        XCTAssertEqual(late.state.imports?.first { $0.id == "k" }?.mergedManual?.map(\.id), [lateId], "Kept with the statement")
+        // A second equal payment the same evening is not the statement's one line again.
+        let second = try BankFeed.ingest(tap("₸3 750,50", "MAGNUM", time: "2025-11-09T21:30"), into: late.state, today: today)
+        guard case .added = second.outcome else { return XCTFail("A second equal payment was lost") }
+        XCTAssertEqual(try BankFeed.ingest(tap("₸3 750,50", "MAGNUM", time: "2025-11-09T19:00"), into: second.state, today: today).outcome, .duplicate)
+        // Deleting the statement gives the late payment back.
+        XCTAssertNotNil(try StatementImport.deleteImport("k", from: late.state).records.first { $0.id == lateId })
         // Another bank's card, or a day after the statement, still counts.
         let halykCard = try BankFeed.ingest(tap("₸3 750,50", "MAGNUM", card: "Halyk", time: "2025-11-09T19:00"), into: state, today: today)
         XCTAssertNotEqual(halykCard.outcome, .duplicate)
@@ -166,6 +173,51 @@ final class BankFeedTests: XCTestCase {
         XCTAssertEqual(back.amountMinor, 250_000)
         XCTAssertEqual(back.date, "2025-11-03")
         XCTAssertEqual(try BankFeed.ingest(tap("₸2 500", "Magnum", time: "2025-11-03T12:10"), into: restored, today: today).outcome, .duplicate)
+    }
+
+    func testUndoThenTheSameStatementAgainLeavesNoDouble() throws {
+        // Booked a day after the payment, so the hand-entered merge suggestions alone would miss it.
+        var state = try taking([tap("1 200 ₸", "Yandex Go", time: "2025-11-04T23:55")])
+        state = try importing(StatementImportTests.kaspiText, id: "k", into: state)
+        state = try StatementImport.deleteImport("k", from: state)
+        XCTAssertEqual(expenses(state, amount: 120_000, date: "2025-11-04").count, 1, "Given back after the undo")
+        state = try importing(StatementImportTests.kaspiText, id: "k", into: state)
+        XCTAssertTrue(expenses(state, amount: 120_000, date: "2025-11-04").isEmpty)
+        XCTAssertEqual(expenses(state, amount: 120_000, date: "2025-11-05").map(\.id), ["k-2"])
+    }
+
+    func testATransferLineDoesNotSwallowAPayment() throws {
+        // The statement has «Перевод на свой счет» −30 000 on 10.11 and «Снятие» −20 000 on 08.11.
+        var state = try taking([
+            tap("₸30 000", "Тестовый магазин", time: "2025-11-10T12:00"),
+            tap("₸20 000", "Тестовый магазин", time: "2025-11-08T12:00"),
+        ])
+        state = try importing(StatementImportTests.kaspiText, id: "k", into: state)
+        let kept = state.records.filter { BankFeed.isFeed($0.importId) }
+        XCTAssertEqual(kept.map(\.amountMinor).sorted(), [2_000_000, 3_000_000])
+        XCTAssertTrue(kept.allSatisfy { $0.note == BankFeed.missingNote })
+        XCTAssertNil(state.records.first { $0.id == "k-5" }?.note)
+    }
+
+    func testAPaymentOnTheDayBeforeAStatementBookedOnItsFirstDayIsReplaced() throws {
+        var state = try taking([tap("₸4 000", "Тестовая кофейня", time: "2025-11-30T23:55")])
+        let line = FinanceRecord(id: "d-0", kind: "expense", title: "Тестовая кофейня", amountMinor: 400_000, date: "2025-12-01", category: "Кафе")
+        var withLine = line
+        withLine.importId = "d"
+        state.records.append(withLine)
+        state.imports = (state.imports ?? []) + [FinanceImport(id: "d", bank: "Kaspi", fileName: "d.pdf", periodStart: "2025-12-01", periodEnd: "2025-12-31", importedAt: today, count: 1)]
+        XCTAssertEqual(BankFeed.reconcile(&state, statementImportId: "d"), 1)
+        XCTAssertEqual(state.records.map(\.id), ["d-0"])
+    }
+
+    func testAPaymentInAnotherCurrencyIsRefused() {
+        XCTAssertTrue(BankFeed.isForeignCurrency("$4.99"))
+        XCTAssertTrue(BankFeed.isForeignCurrency("4,99 EUR"))
+        XCTAssertFalse(BankFeed.isForeignCurrency("₸1 500,00"))
+        XCTAssertFalse(BankFeed.isForeignCurrency("KZT 1,500.00"))
+        XCTAssertThrowsError(try BankFeed.ingest(tap("$4.99", "Тест", time: "2025-11-03T12:10"), into: FinanceState(), today: today)) {
+            XCTAssertEqual($0 as? BankFeed.TapError, .currency)
+        }
     }
 
     // MARK: - The inbox on the phone

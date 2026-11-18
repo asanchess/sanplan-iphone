@@ -404,7 +404,8 @@ public enum StatementImport {
     static func newRecords(_ preview: Preview, in state: FinanceState) -> [FinanceRecord] {
         let bank = preview.statement.bank.rawValue
         let account = preview.statement.account
-        let sameAccount = Set((state.imports ?? []).filter { $0.bank == bank && $0.account == account }.map(\.id))
+        // Apple Pay payments are not the statement's own lines: BankFeed.reconcile replaces them after this.
+        let sameAccount = Set((state.imports ?? []).filter { $0.bank == bank && $0.account == account && !BankFeed.isFeed($0.id) }.map(\.id))
         var seen: [String: Int] = [:]
         for record in state.records where record.importId.map({ sameAccount.contains($0) }) == true {
             seen[duplicateKey(record), default: 0] += 1

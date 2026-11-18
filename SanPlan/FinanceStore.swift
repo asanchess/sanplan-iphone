@@ -139,20 +139,27 @@ public final class FinanceStore: ObservableObject {
 
     /// Takes waiting Apple Pay payments into money. Only once the account's money lives in its encrypted collection
     /// (or in the test file), so a payment is never written to a phone file that a later move would replace.
-    /// Returns how many were added; repeats and payments a statement already has are dropped.
+    /// In the cloud, only after the collection's first sync, so a statement loaded on another device is seen first.
+    /// Returns how many were added; repeats are dropped and payments a statement already has are kept with it.
     @discardableResult
     public func takeInBankFeed(today: String) -> Int {
-        guard owner != .none, !isUnavailable, storage == .cloud || owner == .device else { return 0 }
+        let ready = storage == .cloud ? collection?.hasSynced == true : owner == .device
+        guard owner != .none, !isUnavailable, ready else { return 0 }
         let waiting = bankFeedInbox.pending()
         guard !waiting.isEmpty else { return 0 }
         var next = state
         var added = 0
+        var changed = false
         var handled: [URL] = []
         for item in waiting {
             do {
                 let result = try BankFeed.ingest(item.tap, into: next, today: today)
                 next = result.state
-                if case .added = result.outcome { added += 1 }
+                switch result.outcome {
+                case .added: added += 1; changed = true
+                case .inStatement: changed = true
+                case .duplicate: break
+                }
                 handled.append(item.url)
             } catch is BankFeed.TapError {
                 // A payment the action could not read never becomes readable.
@@ -162,7 +169,7 @@ public final class FinanceStore: ObservableObject {
             }
         }
         do {
-            if added > 0 { try updateState(next, today: today) }
+            if changed { try updateState(next, today: today) }
         } catch {
             return 0
         }
@@ -170,7 +177,7 @@ public final class FinanceStore: ObservableObject {
         return added
     }
 
-    /// Signing out leaves no payment waiting for the next account.
+    /// Signing out on purpose leaves no payment waiting for the next account. An expired session keeps them.
     public func discardBankFeed() {
         bankFeedInbox.clear()
     }

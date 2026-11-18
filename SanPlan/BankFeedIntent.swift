@@ -14,6 +14,7 @@ struct RecordWalletPaymentIntent: AppIntent {
     @Parameter(title: "Карта") var card: String?
 
     func perform() async throws -> some IntentResult {
+        if BankFeed.isForeignCurrency(amount) { throw BankFeed.TapError.currency }
         guard BankFeed.amountMinor(amount) != nil else { throw BankFeed.TapError.amount }
         let tap = BankFeed.Tap(amount: amount, merchant: merchant ?? "", card: card ?? "", time: BankFeed.localTime(Date()))
         try BankFeedInbox.standard().add(tap)

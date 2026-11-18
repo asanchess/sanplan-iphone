@@ -169,7 +169,6 @@ public final class AppModel: ObservableObject {
         vault.reset()
         liveSync.reset()
         plans.resetForSignOut()
-        finance.discardBankFeed()
         finance.switchOwner(to: .none)
         workouts.switchOwner(to: .none)
         HabitStore.shared.switchOwner(to: .none)
