@@ -249,10 +249,22 @@ public final class AppModel: ObservableObject {
         liveSync.stop()
     }
 
+    /// A PDF opened in A-san from «Поделиться» or «Файлы»: a bank statement to load (BankStatementInbox.swift).
+    public func openedFile(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "pdf" else { return }
+        do {
+            try finance.bankStatementInbox.add(fileAt: url)
+        } catch {
+            return
+        }
+        Task { await finance.takeInStatements(today: FinanceText.today()) }
+    }
+
     public func becameActive() {
         finance.reloadIfUnavailable()
         finance.retryMoveIfNeeded()
         finance.takeInBankFeed(today: FinanceText.today())
+        Task { await finance.takeInStatements(today: FinanceText.today()) }
         workouts.reloadIfUnavailable()
         workouts.reconcileClock()
         if case .signedIn = auth.phase {

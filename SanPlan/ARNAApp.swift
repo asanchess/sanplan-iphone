@@ -10,6 +10,7 @@ struct ARNAApp: App {
                 .environmentObject(model.auth)
                 .environmentObject(model.alarms)
                 .environmentObject(model.workouts)
+                .onOpenURL { url in model.openedFile(url) }
         }
     }
 }

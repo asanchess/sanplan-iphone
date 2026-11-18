@@ -12,13 +12,27 @@ public enum BankFeed {
         public var card: String
         /// Local time of the payment: «2026-11-18T14:05», or a date alone.
         public var time: String
+        /// «income» for money that came in; nil (an Apple Pay payment) is an expense.
+        public var kind: String?
+        /// The bank's word for it: «Покупка», «Снятие», «Перевод», «Пополнение». Nil is a purchase.
+        public var operation: String?
+        /// «notification» for a bank notification read by BankNotification; nil is the Wallet automation.
+        public var source: String?
 
-        public init(amount: String, merchant: String, card: String, time: String) {
+        public init(amount: String, merchant: String, card: String, time: String,
+                    kind: String? = nil, operation: String? = nil, source: String? = nil) {
             self.amount = amount
             self.merchant = merchant
             self.card = card
             self.time = time
+            self.kind = kind
+            self.operation = operation
+            self.source = source
         }
+
+        public static let notificationSource = "notification"
+        var isIncome: Bool { kind == "income" }
+        var fromNotification: Bool { source == Self.notificationSource }
     }
 
     public enum Outcome: Equatable {
@@ -109,23 +123,27 @@ public enum BankFeed {
 
     /// The bank a Wallet card belongs to, named as the statements name it, so a statement can find its payments.
     public static func bank(ofCard card: String) -> String {
-        let lower = card.lowercased()
-        let known: [(String, [String])] = [
-            ("Kaspi", ["kaspi", "каспи"]),
-            ("Halyk", ["halyk", "homebank", "халык", "народн"]),
-            ("Freedom", ["freedom", "фридом"]),
-            ("Jusan", ["jusan", "жусан"]),
-            ("БЦК", ["bcc", "centercredit", "центркредит"]),
-            ("Forte", ["forte", "форте"]),
-            ("Bereke", ["bereke", "береке"]),
-            ("Home Credit", ["home credit", "хоум кредит"]),
-        ]
-        for (name, words) in known where words.contains(where: { lower.contains($0) }) {
-            return name
-        }
+        if let name = knownBank(in: card) { return name }
         let trimmed = card.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? source : String(trimmed.prefix(40))
     }
+
+    /// The bank a card, an app («Kaspi.kz», «Homebank») or a text names, if it is one A-san knows.
+    public static func knownBank(in text: String) -> String? {
+        let lower = text.lowercased()
+        return knownBanks.first(where: { bank in bank.words.contains(where: { lower.contains($0) }) })?.name
+    }
+
+    static let knownBanks: [(name: String, words: [String])] = [
+        ("Kaspi", ["kaspi", "каспи"]),
+        ("Halyk", ["halyk", "homebank", "халык", "народн"]),
+        ("Freedom", ["freedom", "фридом"]),
+        ("Jusan", ["jusan", "жусан"]),
+        ("БЦК", ["bcc", "centercredit", "центркредит"]),
+        ("Forte", ["forte", "форте"]),
+        ("Bereke", ["bereke", "береке"]),
+        ("Home Credit", ["home credit", "хоум кредит"]),
+    ]
 
     // MARK: - Ids
 
@@ -138,6 +156,20 @@ public enum BankFeed {
     /// it («feed-kaspi-…»), so a payment given back as a hand-entered record still finds its bank's next statement.
     static func recordId(bank: String, minute: String, amount: Int64, merchant: String) -> String {
         importPrefix + slug(bank) + "-" + hash("\(bank)|\(minute)|\(amount)|\(MerchantCategories.key(merchant))")
+    }
+
+    /// A bank notification's record: «feed-kaspi-n…». The «n» (never a hex digit) tells it from an Apple Pay payment,
+    /// since the same purchase usually comes both ways.
+    static func notificationRecordId(bank: String, minute: String, kind: String, amount: Int64, merchant: String) -> String {
+        importPrefix + slug(bank) + "-" + notificationMark
+            + hash("\(bank)|\(minute)|\(kind)|\(amount)|\(MerchantCategories.key(merchant))")
+    }
+
+    static let notificationMark = "n"
+
+    static func isNotificationRecord(_ id: String) -> Bool {
+        guard isFeed(id), let dash = id.lastIndex(of: "-") else { return false }
+        return id[id.index(after: dash)...].hasPrefix(notificationMark)
     }
 
     /// «feed-kaspi-0123…» → «kaspi».
@@ -176,26 +208,33 @@ public enum BankFeed {
         var next = try validateFinance(state)
         let bankName = bank(ofCard: tap.card)
         let merchant = tap.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
-        let id = recordId(bank: bankName, minute: when.minute, amount: amount, merchant: merchant)
+        let kind = tap.isIncome ? "income" : "expense"
+        let operation = tap.operation ?? "Покупка"
+        let id = tap.fromNotification
+            ? notificationRecordId(bank: bankName, minute: when.minute, kind: kind, amount: amount, merchant: merchant)
+            : recordId(bank: bankName, minute: when.minute, amount: amount, merchant: merchant)
 
         let replacedEarlier = (next.imports ?? []).contains { item in (item.mergedManual ?? []).contains { $0.id == id } }
         if next.records.contains(where: { $0.id == id }) || replacedEarlier {
             return (next, .duplicate)
         }
         let feedId = feedImportId(bank: bankName, day: when.day)
-        let title = merchant.isEmpty ? "Покупка" : merchant
+        let title = merchant.isEmpty ? operation : merchant
         var record = FinanceRecord(
             id: id,
-            kind: "expense",
+            kind: kind,
             title: String(title.prefix(FinanceConstants.maxTitleLen)),
             amountMinor: amount,
             date: when.day,
-            category: MerchantCategories.category(operation: "Покупка", merchant: merchant, incoming: false, rules: next.merchantCategories)
+            category: MerchantCategories.category(operation: operation, merchant: merchant, incoming: tap.isIncome, rules: next.merchantCategories)
         )
         record.importId = feedId
         record.merchant = merchant.isEmpty ? nil : String(merchant.prefix(FinanceConstants.maxTitleLen))
 
-        if let index = statementHolding(bank: bankName, day: when.day, amount: amount, in: next) {
+        if cameOtherWay(record, in: next) {
+            return (next, .duplicate)
+        }
+        if let index = statementHolding(record, bank: bankName, in: next) {
             // Kept with the statement like a replaced payment: counted there, given back if the statement is deleted.
             record.importId = nil
             next.imports?[index].mergedManual = (next.imports?[index].mergedManual ?? []) + [record]
@@ -215,22 +254,65 @@ public enum BankFeed {
         return (clean, .added(recordId: id))
     }
 
+    /// The same purchase already came the other way: an Apple Pay payment and the bank's notification about it.
+    /// Of that bank, day, amount and sort, the other way has more than this way, so this one is its double. Two equal
+    /// coffees paid both ways stay two. At worst a purchase waits for the statement, which has every line.
+    static func cameOtherWay(_ record: FinanceRecord, in state: FinanceState) -> Bool {
+        guard sort(of: record) == .purchase, let slug = bankSlug(ofRecordId: record.id) else { return false }
+        let mine = isNotificationRecord(record.id)
+        let kept = state.records + (state.imports ?? []).flatMap { $0.mergedManual ?? [] }
+        let same = kept.filter { r in
+            isFeedRecord(r) && bankSlug(ofRecordId: r.id) == slug && r.date == record.date
+                && r.amountMinor == record.amountMinor && sort(of: r) == .purchase
+        }
+        let otherWay = same.filter { isNotificationRecord($0.id) != mine }.count
+        return otherWay > same.count - otherWay
+    }
+
     /// The statement of that bank that has this payment: it covers the day (or the day before its first, since the
-    /// bank may book a late payment the next day) and has more purchase lines of this amount within a day than
+    /// bank may book a late payment the next day) and has more lines of this amount and sort within a day than
     /// payments it already took. Two equal coffees stay two once one of them was taken.
-    static func statementHolding(bank: String, day: String, amount: Int64, in state: FinanceState) -> Int? {
-        guard let target = dayNumber(day) else { return nil }
+    static func statementHolding(_ record: FinanceRecord, bank: String, in state: FinanceState) -> Int? {
+        guard let target = dayNumber(record.date), let wanted = sort(of: record) else { return nil }
         func near(_ r: FinanceRecord) -> Bool {
-            guard r.kind == "expense", r.amountMinor == amount, let d = dayNumber(r.date) else { return false }
+            guard sort(of: r) == wanted, r.amountMinor == record.amountMinor, let d = dayNumber(r.date) else { return false }
             return abs(d - target) <= 1
         }
         for (index, statement) in (state.imports ?? []).enumerated() where !isFeed(statement.id) && statement.bank == bank {
             guard let days = Self.dayRange(of: statement, in: state), days.contains(target) else { continue }
-            let lines = state.records.filter { $0.importId == statement.id && isPurchaseLine($0) && near($0) }.count
+            let lines = state.records.filter { $0.importId == statement.id && canStandFor($0, wanted) && near($0) }.count
             let taken = (statement.mergedManual ?? []).filter { isFeedRecord($0) && near($0) }.count
             if lines > taken { return index }
         }
         return nil
+    }
+
+    /// What a payment or a statement line is, so a purchase never stands for a transfer of the same amount.
+    enum Sort: Equatable {
+        case purchase
+        case cash
+        case transferOut
+        case income
+    }
+
+    static func sort(of r: FinanceRecord) -> Sort? {
+        switch r.kind {
+        case "income": return .income
+        case "expense":
+            switch r.category ?? "" {
+            case "Наличные": return .cash
+            case "Переводы", "Пополнения": return .transferOut
+            default: return .purchase
+            }
+        default: return nil
+        }
+    }
+
+    /// A statement line that can take a payment's place: of the same sort, and for a purchase not one the statement
+    /// left out of the totals. A transfer between own accounts is left out and still is the one a notification told of.
+    static func canStandFor(_ line: FinanceRecord, _ wanted: Sort) -> Bool {
+        guard sort(of: line) == wanted else { return false }
+        return wanted == .purchase ? isPurchaseLine(line) : true
     }
 
     /// A statement line an Apple Pay payment can be: not a transfer, a cash withdrawal or a top-up.
@@ -254,12 +336,12 @@ public enum BankFeed {
         for i in state.records.indices {
             let feed = state.records[i]
             // A payment still in its feed import, or one a deleted statement gave back as a hand-entered record.
-            guard feed.kind == "expense", isFeedRecord(feed), feed.importId == nil || isFeed(feed.importId),
+            guard let wanted = sort(of: feed), isFeedRecord(feed), feed.importId == nil || isFeed(feed.importId),
                   bankSlug(ofRecordId: feed.id) == statementSlug,
                   let day = dayNumber(feed.date), period.contains(day) else { continue }
             let candidates = state.records.indices.filter { j in
                 let r = state.records[j]
-                guard r.importId == statementImportId, isPurchaseLine(r), r.amountMinor == feed.amountMinor,
+                guard r.importId == statementImportId, canStandFor(r, wanted), r.amountMinor == feed.amountMinor,
                       !used.contains(r.id), let d = dayNumber(r.date) else { return false }
                 return abs(d - day) <= 1
             }
@@ -271,7 +353,7 @@ public enum BankFeed {
             }
             used.insert(state.records[j].id)
             let automatic = MerchantCategories.category(operation: "Покупка", merchant: feed.merchant ?? "", incoming: false, rules: state.merchantCategories)
-            if let category = feed.category, category != automatic, category != "Без категории" {
+            if wanted == .purchase, let category = feed.category, category != automatic, category != "Без категории" {
                 state.records[j].category = category
             }
             if let note = feed.note, note != missingNote, state.records[j].note == nil {

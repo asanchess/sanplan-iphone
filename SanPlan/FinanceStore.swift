@@ -180,6 +180,75 @@ public final class FinanceStore: ObservableObject {
     /// Signing out on purpose leaves no payment waiting for the next account. An expired session keeps them.
     public func discardBankFeed() {
         bankFeedInbox.clear()
+        bankStatementInbox.clear()
+    }
+
+    // MARK: - Statements shared to A-san
+
+    /// Where shared PDF statements wait (BankStatementInbox.swift); the same folder as `BankStatementInbox.standard()`.
+    var bankStatementInbox: BankStatementInbox {
+        BankStatementInbox(folder: arnaDir.appendingPathComponent("bank-statement-inbox", isDirectory: true), fileManager: fileManager)
+    }
+
+    /// The last statement that came through «Поделиться» and could not be loaded, for the «Деньги» screen to show.
+    @Published public private(set) var sharedStatementProblem: String?
+    private var takingStatements = false
+
+    /// Loads statements shared to A-san, the same way as the import in «Деньги» but without the preview: operations an
+    /// earlier statement already has are left out, and Apple Pay payments and notifications give way to the lines.
+    /// Each load can be undone. Ready under the same rule as `takeInBankFeed`. Returns how many statements were loaded.
+    @discardableResult
+    public func takeInStatements(today: String) async -> Int {
+        let ready = storage == .cloud ? collection?.hasSynced == true : owner == .device
+        guard !takingStatements, owner != .none, !isUnavailable, ready else { return 0 }
+        let files = bankStatementInbox.pending()
+        guard !files.isEmpty else { return 0 }
+        takingStatements = true
+        defer { takingStatements = false }
+        let rules = state.merchantCategories
+        let startedFor = owner
+        let read: [SharedStatement] = await Task.detached(priority: .userInitiated) {
+            files.map { url -> SharedStatement in
+                let importId = "imp-" + String(UUID().uuidString.prefix(8)).lowercased()
+                do {
+                    let statement = try BankStatementParser.parse(try BankStatementParser.text(ofPDFAt: url))
+                    let preview = StatementImport.preview(statement, importId: importId, rules: rules)
+                    return SharedStatement(url: url, importId: importId, outcome: .success(preview))
+                } catch {
+                    return SharedStatement(url: url, importId: importId, outcome: .failure(error))
+                }
+            }
+        }.value
+        // The account may have changed while the files were read: they wait for the next look.
+        guard owner == startedFor, !isUnavailable else { return 0 }
+        var loaded = 0
+        for item in read {
+            switch item.outcome {
+            case .success(let preview):
+                do {
+                    let next = try StatementImport.apply(preview, to: state, importId: item.importId,
+                                                         fileName: BankStatementInbox.originalName(item.url), today: today)
+                    try updateState(next, today: today)
+                    loaded += 1
+                    sharedStatementProblem = nil
+                    let added = next.records.filter { $0.importId == item.importId }.count
+                    let importId = item.importId
+                    UndoCenter.shared.show("Выписка \(preview.statement.bank.rawValue) загружена: \(MoneyFormat.operations(added))") { [weak self] in
+                        guard let self else { return }
+                        try? self.replaceState(with: StatementImport.deleteImport(importId, from: self.state), today: today)
+                    }
+                } catch StatementError.alreadyImported {
+                    // Shared twice: nothing new, nothing to say.
+                } catch {
+                    // Money could not be saved now: the statement waits for the next time.
+                    return loaded
+                }
+            case .failure(let error):
+                sharedStatementProblem = error.localizedDescription
+            }
+            bankStatementInbox.remove(item.url)
+        }
+        return loaded
     }
 
     /// Steps of the move: upload (idempotent), wait for the server, compare, and only then delete the file.
@@ -431,3 +500,10 @@ extension FinanceStore {
     }
 }
 #endif
+
+/// A statement shared to A-san, read off the main thread (FinanceStore.takeInStatements).
+private struct SharedStatement {
+    let url: URL
+    let importId: String
+    let outcome: Result<StatementImport.Preview, Error>
+}
