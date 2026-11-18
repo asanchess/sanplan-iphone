@@ -1,0 +1,332 @@
+import Foundation
+
+/// Purchases that reach A-san one at a time, without a statement: an Apple Pay payment handed over by a Shortcuts
+/// automation (the Wallet «When I tap» trigger, see docs/finance/BANK-AUTO-IMPORT.md). Each becomes an expense of a
+/// feed import, one per bank and day, so the statement pipeline treats it like any imported operation, and a later
+/// statement of that bank replaces it with its own line. Nothing here touches the network.
+public enum BankFeed {
+    /// What the automation passes in, kept as text so an older inbox file always reads.
+    public struct Tap: Codable, Equatable {
+        public var amount: String
+        public var merchant: String
+        public var card: String
+        /// Local time of the payment: «2026-11-18T14:05», or a date alone.
+        public var time: String
+
+        public init(amount: String, merchant: String, card: String, time: String) {
+            self.amount = amount
+            self.merchant = merchant
+            self.card = card
+            self.time = time
+        }
+    }
+
+    public enum Outcome: Equatable {
+        case added(recordId: String)
+        /// The same payment again, or a statement of that bank already holds it.
+        case duplicate
+    }
+
+    public enum TapError: LocalizedError, Equatable {
+        case amount
+        case time
+
+        public var errorDescription: String? {
+            switch self {
+            case .amount: return "Не удалось понять сумму оплаты."
+            case .time: return "Не удалось понять дату оплаты."
+            }
+        }
+    }
+
+    public static let importPrefix = "feed-"
+    /// Shown as the «file» of a feed import in the list of statements.
+    public static let source = "Apple Pay"
+    /// A payment inside a statement's period that the statement does not have: often a declined payment, which the
+    /// Wallet trigger reports too.
+    public static let missingNote = "Нет в выписке"
+
+    public static func isFeed(_ importId: String?) -> Bool { importId?.hasPrefix(importPrefix) == true }
+
+    // MARK: - Reading what the automation passes
+
+    /// «₸1 500,00», «1 500 ₸», «KZT 1,500.00», «1.500,50» → minor units. A separator followed by one or two digits is
+    /// the decimal one; any other separator groups thousands.
+    public static func amountMinor(_ raw: String) -> Int64? {
+        let kept = String(raw.filter { $0.isASCII && ($0.isNumber || $0 == "," || $0 == ".") })
+        var whole = kept
+        var fraction = ""
+        if let last = kept.lastIndex(where: { $0 == "," || $0 == "." }) {
+            let tail = kept[kept.index(after: last)...]
+            if tail.count == 1 || tail.count == 2 {
+                whole = String(kept[..<last])
+                fraction = String(tail)
+            }
+        }
+        let digits = whole.filter { $0.isNumber }
+        guard !digits.isEmpty, digits.count <= 12, let units = Int64(digits),
+              let cents = Int64(fraction.padding(toLength: 2, withPad: "0", startingAt: 0)) else { return nil }
+        let value = units * 100 + cents
+        return value > 0 && value <= FinanceConstants.maxAmountMinor ? value : nil
+    }
+
+    /// «2026-11-18T14:05:31+05:00» → day «2026-11-18» and minute «2026-11-18T14:05». «18.11.2026, 14:05» reads too.
+    static func moment(_ raw: String) -> (day: String, minute: String)? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let day: String
+        if text.count >= 10, isValidDateString(String(text.prefix(10))) {
+            day = String(text.prefix(10))
+        } else if let first = text.split(whereSeparator: { $0 == " " || $0 == "," || $0 == "T" }).first,
+                  let iso = BankStatementParser.isoDate(String(first)) {
+            day = iso
+        } else {
+            return nil
+        }
+        guard let clock = text.range(of: #"\d{1,2}:\d{2}"#, options: .regularExpression) else { return (day, day) }
+        return (day, day + "T" + String(text[clock]))
+    }
+
+    /// The time the intent stamps on a payment, in the phone's own time zone.
+    public static func localTime(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return formatter.string(from: date)
+    }
+
+    /// The bank a Wallet card belongs to, named as the statements name it, so a statement can find its payments.
+    public static func bank(ofCard card: String) -> String {
+        let lower = card.lowercased()
+        let known: [(String, [String])] = [
+            ("Kaspi", ["kaspi", "каспи"]),
+            ("Halyk", ["halyk", "homebank", "халык", "народн"]),
+            ("Freedom", ["freedom", "фридом"]),
+            ("Jusan", ["jusan", "жусан"]),
+            ("БЦК", ["bcc", "centercredit", "центркредит"]),
+            ("Forte", ["forte", "форте"]),
+            ("Bereke", ["bereke", "береке"]),
+            ("Home Credit", ["home credit", "хоум кредит"]),
+        ]
+        for (name, words) in known where words.contains(where: { lower.contains($0) }) {
+            return name
+        }
+        let trimmed = card.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? source : String(trimmed.prefix(40))
+    }
+
+    // MARK: - Ids
+
+    /// One feed import per bank and day.
+    static func feedImportId(bank: String, day: String) -> String {
+        importPrefix + slug(bank) + "-" + day
+    }
+
+    /// The same payment always gets the same id, so a repeated automation run adds nothing.
+    static func recordId(bank: String, minute: String, amount: Int64, merchant: String) -> String {
+        importPrefix + hash("\(bank)|\(minute)|\(amount)|\(MerchantCategories.key(merchant))")
+    }
+
+    static func slug(_ text: String) -> String {
+        let ascii = String(text.lowercased().unicodeScalars
+            .filter { $0.isASCII && CharacterSet.alphanumerics.contains($0) }
+            .map { Character($0) })
+        return ascii.isEmpty ? String(hash(text).prefix(8)) : String(ascii.prefix(24))
+    }
+
+    /// FNV-1a, the same on every device and every launch (unlike `Hasher`).
+    static func hash(_ text: String) -> String {
+        var value: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            value ^= UInt64(byte)
+            value = value &* 0x0000_0100_0000_01b3
+        }
+        return String(format: "%016llx", value)
+    }
+
+    // MARK: - Into money
+
+    /// Adds one payment as an expense, unless it is already there: the same payment again, or a statement of its
+    /// bank that covers the day and has it (the Wallet trigger can be hours late).
+    public static func ingest(_ tap: Tap, into state: FinanceState, today: String) throws -> (state: FinanceState, outcome: Outcome) {
+        guard let amount = amountMinor(tap.amount) else { throw TapError.amount }
+        guard let when = moment(tap.time) else { throw TapError.time }
+        var next = try validateFinance(state)
+        let bankName = bank(ofCard: tap.card)
+        let merchant = tap.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = recordId(bank: bankName, minute: when.minute, amount: amount, merchant: merchant)
+
+        let replacedEarlier = (next.imports ?? []).contains { item in (item.mergedManual ?? []).contains { $0.id == id } }
+        if next.records.contains(where: { $0.id == id }) || replacedEarlier {
+            return (next, .duplicate)
+        }
+        if statementHolds(bank: bankName, day: when.day, amount: amount, in: next) {
+            return (next, .duplicate)
+        }
+
+        let feedId = feedImportId(bank: bankName, day: when.day)
+        let title = merchant.isEmpty ? "Покупка" : merchant
+        var record = FinanceRecord(
+            id: id,
+            kind: "expense",
+            title: String(title.prefix(FinanceConstants.maxTitleLen)),
+            amountMinor: amount,
+            date: when.day,
+            category: MerchantCategories.category(operation: "Покупка", merchant: merchant, incoming: false, rules: next.merchantCategories)
+        )
+        record.importId = feedId
+        record.merchant = merchant.isEmpty ? nil : String(merchant.prefix(FinanceConstants.maxTitleLen))
+
+        var imports = next.imports ?? []
+        if let index = imports.firstIndex(where: { $0.id == feedId }) {
+            imports[index].count += 1
+        } else {
+            imports.append(FinanceImport(id: feedId, bank: bankName, fileName: source, periodStart: when.day, periodEnd: when.day, importedAt: today, count: 1))
+        }
+        next.imports = imports
+        next.records.append(record)
+        let clean = try validateFinance(next)
+        return (clean, .added(recordId: id))
+    }
+
+    /// A statement of that bank covering the day has more lines of this amount (within a day) than payments it
+    /// already replaced: the payment is in it. Two equal coffees stay two once one of them was replaced.
+    static func statementHolds(bank: String, day: String, amount: Int64, in state: FinanceState) -> Bool {
+        guard let target = dayNumber(day) else { return false }
+        func near(_ r: FinanceRecord) -> Bool {
+            guard r.kind == "expense", r.amountMinor == amount, let d = dayNumber(r.date) else { return false }
+            return abs(d - target) <= 1
+        }
+        for statement in state.imports ?? [] where !isFeed(statement.id) && statement.bank == bank {
+            guard let period = Self.span(of: statement, in: state), period.start <= day, day <= period.end else { continue }
+            let lines = state.records.filter { $0.importId == statement.id && near($0) }.count
+            let replaced = (statement.mergedManual ?? []).filter { isFeedRecord($0) && near($0) }.count
+            if lines > replaced { return true }
+        }
+        return false
+    }
+
+    /// After a statement is applied: each Apple Pay payment of the same bank that the statement also has gives way to
+    /// the statement's line. The owner's category and note move over; the payment is kept with the statement, so
+    /// deleting the statement brings it back. A payment inside the period that the statement lacks gets a note.
+    @discardableResult
+    public static func reconcile(_ state: inout FinanceState, statementImportId: String) -> Int {
+        guard !isFeed(statementImportId),
+              let statementIndex = state.imports?.firstIndex(where: { $0.id == statementImportId }),
+              let statement = state.imports?[statementIndex],
+              let period = Self.span(of: statement, in: state) else { return 0 }
+        let feedIds = Set((state.imports ?? []).filter { isFeed($0.id) && $0.bank == statement.bank }.map(\.id))
+        guard !feedIds.isEmpty else { return 0 }
+
+        var used = Set<String>()
+        var replaced: [FinanceRecord] = []
+        for i in state.records.indices {
+            let feed = state.records[i]
+            guard feed.kind == "expense", let importId = feed.importId, feedIds.contains(importId),
+                  let date = feed.date, period.start <= date, date <= period.end, let day = dayNumber(date) else { continue }
+            let candidates = state.records.indices.filter { j in
+                let r = state.records[j]
+                guard r.importId == statementImportId, r.kind == "expense", r.amountMinor == feed.amountMinor,
+                      !used.contains(r.id), let d = dayNumber(r.date) else { return false }
+                return abs(d - day) <= 1
+            }
+            guard let j = candidates.min(by: { distance(state.records[$0], feed, day) < distance(state.records[$1], feed, day) }) else {
+                // The statement's last day may have been printed before the payment.
+                if date < period.end, feed.note == nil { state.records[i].note = missingNote }
+                continue
+            }
+            used.insert(state.records[j].id)
+            let automatic = MerchantCategories.category(operation: "Покупка", merchant: feed.merchant ?? "", incoming: false, rules: state.merchantCategories)
+            if let category = feed.category, category != automatic, category != "Без категории" {
+                state.records[j].category = category
+            }
+            if let note = feed.note, note != missingNote, state.records[j].note == nil {
+                state.records[j].note = note
+            }
+            replaced.append(feed)
+        }
+        guard !replaced.isEmpty else { return 0 }
+        let gone = Set(replaced.map(\.id))
+        state.records.removeAll { gone.contains($0.id) }
+        // Given back as hand-entered records if the statement is deleted; their ids still stop a repeated run.
+        let kept = replaced.map { record -> FinanceRecord in
+            var copy = record
+            copy.importId = nil
+            if copy.note == missingNote { copy.note = nil }
+            return copy
+        }
+        state.imports?[statementIndex].mergedManual = (statement.mergedManual ?? []) + kept
+        return replaced.count
+    }
+
+    /// A payment record made here, also after a statement replaced it.
+    static func isFeedRecord(_ r: FinanceRecord) -> Bool { r.id.hasPrefix(importPrefix) }
+
+    /// The statement's period, or the days of its lines when the bank printed none.
+    static func span(of statement: FinanceImport, in state: FinanceState) -> (start: String, end: String)? {
+        if let start = statement.periodStart, let end = statement.periodEnd { return (start, end) }
+        let days = state.records.filter { $0.importId == statement.id }.compactMap(\.date)
+        guard let first = days.min(), let last = days.max() else { return nil }
+        return (first, last)
+    }
+
+    static func dayNumber(_ ymd: String?) -> Int? {
+        guard let ymd, let (y, m, d) = parseYmd(ymd) else { return nil }
+        return daysSinceEpoch(year: y, month: m, day: d)
+    }
+
+    /// Lower is a better match: the same day first, then a shared word in the merchant («MAGNUM CASH&CARRY» and «Magnum»).
+    private static func distance(_ line: FinanceRecord, _ feed: FinanceRecord, _ day: Int) -> Int {
+        let gap = abs((dayNumber(line.date) ?? day) - day)
+        let a = Set(MerchantCategories.key(line.merchant ?? line.title).split(separator: " "))
+        let b = Set(MerchantCategories.key(feed.merchant ?? feed.title).split(separator: " "))
+        return gap * 2 + (a.isDisjoint(with: b) ? 1 : 0)
+    }
+}
+
+/// Payments the Shortcuts action handed over, waiting until money is open: one small file each, so a payment
+/// written while the app takes the folder in is never lost. On the phone only, protected like the money file.
+public struct BankFeedInbox {
+    public let folder: URL
+    private let fileManager: FileManager
+
+    public init(folder: URL, fileManager: FileManager = .default) {
+        self.folder = folder
+        self.fileManager = fileManager
+    }
+
+    /// The folder next to the money files, the same one `FinanceStore.bankFeedInbox` reads.
+    public static func standard(fileManager: FileManager = .default) -> BankFeedInbox {
+        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return BankFeedInbox(folder: appSupport.appendingPathComponent("ARNA", isDirectory: true)
+            .appendingPathComponent("bank-feed-inbox", isDirectory: true), fileManager: fileManager)
+    }
+
+    public func add(_ tap: BankFeed.Tap) throws {
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
+        let url = folder.appendingPathComponent(UUID().uuidString + ".json")
+        // Readable after the first unlock: the automation may run while the phone is locked again.
+        try JSONEncoder().encode(tap).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Waiting payments, oldest first. A file that cannot be read now (phone locked) is left for later.
+    public func pending() -> [(url: URL, tap: BankFeed.Tap)] {
+        guard let urls = try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return [] }
+        let items: [(url: URL, tap: BankFeed.Tap)] = urls.filter { $0.pathExtension == "json" }.compactMap { url in
+            guard let data = try? Data(contentsOf: url),
+                  let tap = try? JSONDecoder().decode(BankFeed.Tap.self, from: data) else { return nil }
+            return (url: url, tap: tap)
+        }
+        return items.sorted { $0.tap.time < $1.tap.time }
+    }
+
+    public func remove(_ urls: [URL]) {
+        for url in urls { try? fileManager.removeItem(at: url) }
+    }
+
+    public func clear() {
+        try? fileManager.removeItem(at: folder)
+    }
+}

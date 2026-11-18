@@ -169,6 +169,7 @@ public final class AppModel: ObservableObject {
         vault.reset()
         liveSync.reset()
         plans.resetForSignOut()
+        finance.discardBankFeed()
         finance.switchOwner(to: .none)
         workouts.switchOwner(to: .none)
         HabitStore.shared.switchOwner(to: .none)
@@ -250,6 +251,7 @@ public final class AppModel: ObservableObject {
     public func becameActive() {
         finance.reloadIfUnavailable()
         finance.retryMoveIfNeeded()
+        finance.takeInBankFeed(today: FinanceText.today())
         workouts.reloadIfUnavailable()
         workouts.reconcileClock()
         if case .signedIn = auth.phase {

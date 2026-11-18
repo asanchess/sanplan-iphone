@@ -127,6 +127,52 @@ public final class FinanceStore: ObservableObject {
             state = clean
             refreshSummary(today: FinanceText.today())
         }
+        takeInBankFeed(today: FinanceText.today())
+    }
+
+    // MARK: - Payments from Wallet
+
+    /// Where the Shortcuts action leaves Apple Pay payments (BankFeed.swift); the same folder as `BankFeedInbox.standard()`.
+    var bankFeedInbox: BankFeedInbox {
+        BankFeedInbox(folder: arnaDir.appendingPathComponent("bank-feed-inbox", isDirectory: true), fileManager: fileManager)
+    }
+
+    /// Takes waiting Apple Pay payments into money. Only once the account's money lives in its encrypted collection
+    /// (or in the test file), so a payment is never written to a phone file that a later move would replace.
+    /// Returns how many were added; repeats and payments a statement already has are dropped.
+    @discardableResult
+    public func takeInBankFeed(today: String) -> Int {
+        guard owner != .none, !isUnavailable, storage == .cloud || owner == .device else { return 0 }
+        let waiting = bankFeedInbox.pending()
+        guard !waiting.isEmpty else { return 0 }
+        var next = state
+        var added = 0
+        var handled: [URL] = []
+        for item in waiting {
+            do {
+                let result = try BankFeed.ingest(item.tap, into: next, today: today)
+                next = result.state
+                if case .added = result.outcome { added += 1 }
+                handled.append(item.url)
+            } catch is BankFeed.TapError {
+                // A payment the action could not read never becomes readable.
+                handled.append(item.url)
+            } catch {
+                return 0
+            }
+        }
+        do {
+            if added > 0 { try updateState(next, today: today) }
+        } catch {
+            return 0
+        }
+        bankFeedInbox.remove(handled)
+        return added
+    }
+
+    /// Signing out leaves no payment waiting for the next account.
+    public func discardBankFeed() {
+        bankFeedInbox.clear()
     }
 
     /// Steps of the move: upload (idempotent), wait for the server, compare, and only then delete the file.

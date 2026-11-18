@@ -392,6 +392,8 @@ public enum StatementImport {
             account: preview.statement.account
         ))
         next.imports = imports
+        // Apple Pay payments already taken in one by one give way to the statement's lines (BankFeed.swift).
+        BankFeed.reconcile(&next, statementImportId: importId)
         pairTransfersBetweenStatements(&next, importId: importId)
         rebuildBalance(&next)
         return try validateFinance(next)
