@@ -323,6 +323,11 @@ public struct RootView: View {
             showSettingsSheet = false
             selectedTab = tab
         }
+        // «Поделиться → A-san» on a bank PDF: the file goes to «Деньги → Операции», which reads it at once.
+        .onOpenURL { url in
+            guard url.isFileURL, StatementInbox.shared.receive(url) else { return }
+            DeepLinks.shared.open(.moneyOperations)
+        }
         .sheet(isPresented: $showProgress) {
             ProgressScreen(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes)
         }
