@@ -11,7 +11,7 @@ struct WorkoutBuilderView: View {
     @State private var renaming: RenameTarget?
     @State private var renameText = ""
     @State private var titleDraft = ""
-    /// Exercises start folded: number, name, one line of the target. A tap opens the steppers.
+    /// Exercises start folded: number, name and chevron. A tap opens the steppers.
     @State private var expanded: Set<String> = []
     /// The exercise being dragged (by ≡ or a long press on its head), how far, and the cards' frames.
     @State private var dragID: String?
@@ -264,19 +264,12 @@ struct WorkoutBuilderView: View {
                     .contentTransition(.numericText())
                     .accessibilityHidden(true)
                 HStack(spacing: DS.Metrics.spacing8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.name)
-                            .font(.headline)
-                            .foregroundColor(DS.Colors.textPrimary)
-                            .multilineTextAlignment(.leading)
-                        if !isOpen {
-                            Text(WorkoutFormat.exerciseSummary(exercise))
-                                .font(.footnote.monospacedDigit())
-                                .foregroundColor(DS.Colors.textSecondary)
-                                .transition(.opacity)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Folded: the number, the name and the chevron only (owner, 19.11); the target is read aloud.
+                    Text(exercise.name)
+                        .font(.headline)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.down")
                         .font(.footnote.weight(.bold))
                         .foregroundColor(DS.Colors.textSecondary)
