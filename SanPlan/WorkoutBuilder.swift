@@ -19,6 +19,18 @@ struct WorkoutBuilderView: View {
     @State private var cardFrames: [String: CGRect] = [:]
     @Environment(\.sectionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dayKey) private var dayKey
+
+    /// 1 = Monday … 7 = Sunday for a "yyyy-MM-dd" key.
+    private static func weekday(of key: String) -> Int {
+        let parser = DateFormatter()
+        parser.calendar = Calendar(identifier: .gregorian)
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(identifier: "UTC")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: key) else { return 1 }
+        return WorkoutProgram.weekday(of: date, timeZone: TimeZone(identifier: "UTC") ?? .current)
+    }
 
     private struct RenameTarget: Identifiable {
         let id: String
@@ -71,6 +83,9 @@ struct WorkoutBuilderView: View {
         .onChange(of: weekday) { _, _ in
             titleDraft = day?.title ?? ""
             expanded = []
+        }
+        .onChange(of: dayKey) { old, new in
+            weekday = DayTurn.follow(weekday: weekday, oldToday: Self.weekday(of: old), newToday: Self.weekday(of: new))
         }
         .sheet(isPresented: $showLibrary) {
             ExerciseLibrarySheet { name in

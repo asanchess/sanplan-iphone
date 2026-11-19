@@ -236,6 +236,7 @@ public struct RootView: View {
                     TabStage(isActive: tab == selectedTab) { screen(for: tab) }
                         .environment(\.sectionAccent, tab.accent)
                         .environment(\.shellBarInset, keyboardVisible ? 0 : tabBarHeight)
+                        .environment(\.dayKey, model.today)
                 }
             }
         }
