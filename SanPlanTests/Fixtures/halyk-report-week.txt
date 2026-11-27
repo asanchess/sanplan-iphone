@@ -129,8 +129,8 @@ MERCHANT 279
 Analytical report on the transactions of customer
 TESTOV ARMAN for the period from 21.11.2026 to 27.11.2026
 Expenses amount
-73 600 
+36 800 
 ₸
 Income amount
-212 340 
+106 170 
 ₸

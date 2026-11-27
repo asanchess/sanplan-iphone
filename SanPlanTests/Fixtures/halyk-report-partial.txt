@@ -160,8 +160,8 @@ Testova
 Analytical report on the transactions of customer
 TESTOV ARMAN for the period from 01.11.2026 to 19.11.2026
 Expenses amount
-53 040 
+26 520 
 ₸
 Income amount
-200 000 
+100 000 
 ₸
