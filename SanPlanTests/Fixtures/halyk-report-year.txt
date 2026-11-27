@@ -24,10 +24,10 @@ account
 400000******0002
 Supermarkets
 5411
-MERCHANT 001
--6 371 
+MERCHANT 023
+-3 040 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-11-
 24
 Expense
@@ -38,7 +38,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-29 261 
+106 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -51,7 +51,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-29 261 
+106 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -62,10 +62,10 @@ account
 400000******0002
 Cafes and restaurants
 5814
-MERCHANT 002
--9 412 
+MERCHANT 005
+-8 400 
 ₸
-MERCHANT 002
+MERCHANT 005
 2026-11-
 24
 Expense
@@ -75,7 +75,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-11-
@@ -87,7 +87,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--42 971 
+-22 000 
 ₸
 Outgoing transfer
 2026-11-
@@ -98,10 +98,10 @@ account
 400000******0002
 Cafes and restaurants
 5814
-MERCHANT 003
--241 
+MERCHANT 285
+-1 600 
 ₸
-MERCHANT 003
+MERCHANT 285
 2026-11-
 24
 Expense
@@ -110,10 +110,10 @@ account
 400000******0002
 Supermarkets
 5411
-MERCHANT 001
--714 
+MERCHANT 023
+-1 360 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-11-
 24
 Income
@@ -122,10 +122,10 @@ account
 KZ*0005
 Salary
 -
-АО "Финансовый центр"
-+19 357 
+АО "Работодатель"
++104 744 
 ₸
-АО "Финансовый центр"
+АО "Работодатель"
 2026-11-
 21
 Income
@@ -134,10 +134,10 @@ account
 400000******0003
 Refill
 -
-MERCHANT 006
-+392 
+MERCHANT 279
++712 
 ₸
-MERCHANT 006
+MERCHANT 279
 2026-11-
 21
 Income
@@ -146,10 +146,10 @@ account
 400000******0003
 Refill
 -
-MERCHANT 006
-+392 
+MERCHANT 279
++712 
 ₸
-MERCHANT 006
+MERCHANT 279
 2026-11-
 19
 Expense
@@ -160,7 +160,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-59 324 
+164 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -173,7 +173,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-59 324 
+164 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -186,7 +186,7 @@ Outgoing transfers
 -
 Transfer by phone number : Olga Ivanovna
 Sidorova
--62 921 
+-67 000 
 ₸
 Transfer by phone number : Olga
 Ivanovna Sidorova
@@ -199,10 +199,10 @@ account
 Clothing, Shoes,
 Accessories
 5651
-MERCHANT 004
--4 897 
+MERCHANT 276
+-12 040 
 ₸
-MERCHANT 004
+MERCHANT 276
 2026-11-
 14
 Income
@@ -212,7 +212,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Dana Petrova
-+6 886 
++2 100 
 ₸
 Credit to account : Dana
 Petrova
@@ -226,7 +226,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-5 434 
+10 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -239,7 +239,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-5 434 
+10 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -251,7 +251,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+25 986 
++100 000 
 ₸
 Credit to account : Aigul Testova
 2026-11-
@@ -263,7 +263,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--85 229 
+-26 742 
 ₸
 Outgoing transfer
 2026-11-
@@ -275,7 +275,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-11-
@@ -286,10 +286,10 @@ account
 400000******0002
 Supermarkets
 5411
-MERCHANT 005
--7 363 
+MERCHANT 278
+-15 316 
 ₸
-MERCHANT 005
+MERCHANT 278
 2026-11-
 12
 Expense
@@ -298,19 +298,19 @@ account
 400000******0003
 Entertainment
 5734
-MERCHANT 006
--8 712 
+MERCHANT 279
+-19 980 
 ₸
-MERCHANT 006
+MERCHANT 279
 This analytical report has been prepared solely for informational purposes based on data on the movement of funds on client products. The report is not an official document, is not intended for submission to government authorities and has no
 legal force.
 Analytical report on the transactions of customer
 TESTOV ARMAN for the period from 27.11.2025 to 27.11.2026
 Expenses amount
-966 688 
+1 031 012 
 ₸
 Income amount
-225 821 
+2 080 772 
 ₸
 <<PAGE>>
 2026-11-
@@ -323,7 +323,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-58 576 
+44 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -336,7 +336,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-58 576 
+44 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -349,7 +349,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-5 434 
+10 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -362,7 +362,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-5 434 
+10 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -375,7 +375,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-18 632 
+157 458 
 ₸
 Transfer between own cards
 2026-11-
@@ -388,7 +388,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-18 632 
+157 458 
 ₸
 Transfer between own cards
 2026-11-
@@ -399,10 +399,10 @@ account
 400000******0003
 Cafes and restaurants
 5814
-MERCHANT 007
--8 145 
+MERCHANT 277
+-3 790 
 ₸
-MERCHANT 007
+MERCHANT 277
 2026-11-
 06
 Expense
@@ -411,10 +411,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 008
--347 
+MERCHANT 009
+-1 000 
 ₸
-MERCHANT 008
+MERCHANT 009
 2026-11-
 06
 Expense
@@ -423,10 +423,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 009
--7 823 
+MERCHANT 281
+-19 500 
 ₸
-MERCHANT 009
+MERCHANT 281
 2026-11-
 05
 Expense
@@ -435,10 +435,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 010
--8 795 
+MERCHANT 288
+-2 230 
 ₸
-MERCHANT 010
+MERCHANT 288
 2026-11-
 05
 Income
@@ -448,7 +448,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+25 986 
++100 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -459,10 +459,10 @@ account
 400000******0003
 Cafes and restaurants
 5814
-MERCHANT 011
--3 795 
+MERCHANT 010
+-19 000 
 ₸
-MERCHANT 011
+MERCHANT 010
 2026-
 10-26
 Expense
@@ -472,7 +472,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--76 743 
+-40 400 
 ₸
 Outgoing transfer
 2026-
@@ -484,7 +484,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-
@@ -496,7 +496,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+23 344 
++80 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -507,10 +507,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 012
--1 835 
+MERCHANT 282
+-8 882 
 ₸
-MERCHANT 012
+MERCHANT 282
 2026-
 10-23
 Income
@@ -519,10 +519,10 @@ account
 KZ*0005
 Salary
 -
-АО "Финансовый центр"
-+513 796 
+АО "Работодатель"
++209 488 
 ₸
-АО "Финансовый центр"
+АО "Работодатель"
 2026-
 10-16
 Expense
@@ -531,10 +531,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 013
--6 391 
+MERCHANT 293
+-2 120 
 ₸
-MERCHANT 013
+MERCHANT 293
 2026-
 10-15
 Income
@@ -544,7 +544,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+8 977 
++12 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -555,10 +555,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--772 
+MERCHANT 023
+-700 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 10-12
 Expense
@@ -567,10 +567,10 @@ account
 400000******0003
 Entertainment
 5734
-MERCHANT 006
--87 142 
+MERCHANT 279
+-20 692 
 ₸
-MERCHANT 006
+MERCHANT 279
 2026-
 10-12
 Income
@@ -580,7 +580,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+25 986 
++100 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -591,10 +591,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 013
--483 
+MERCHANT 293
+-630 
 ₸
-MERCHANT 013
+MERCHANT 293
 2026-
 10-09
 Expense
@@ -603,10 +603,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 013
--261 
+MERCHANT 293
+-600 
 ₸
-MERCHANT 013
+MERCHANT 293
 2026-
 10-09
 Income
@@ -615,10 +615,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 014
-+261 
+MERCHANT 280
++600 
 ₸
-Refund : MERCHANT 013
+MERCHANT 280
 2026-
 10-09
 Income
@@ -626,7 +626,7 @@ Bonuses
 Bonuses
 -
 Accrual of bonuses
-+2 
++6 
 ₸
 Accrual of bonuses
 2026-
@@ -637,10 +637,10 @@ account
 KZ*0004
 Cafes and restaurants
 5814
-MERCHANT 015
--139 
+MERCHANT 286
+-1 200 
 ₸
-MERCHANT 015
+MERCHANT 286
 2026-
 10-09
 Expense
@@ -649,10 +649,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 016
--261 
+MERCHANT 075
+-900 
 ₸
-MERCHANT 016
+MERCHANT 075
 2026-
 10-08
 Income
@@ -660,7 +660,7 @@ Bonuses
 Bonuses
 -
 Accrual of bonuses
-+2 
++16 
 ₸
 Accrual of bonuses
 2026-
@@ -671,10 +671,10 @@ account
 KZ*0004
 Cafes and restaurants
 5814
-MERCHANT 017
--4 735 
+MERCHANT 290
+-3 400 
 ₸
-MERCHANT 017
+MERCHANT 290
 2026-
 10-08
 Expense
@@ -683,10 +683,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--668 
+MERCHANT 023
+-1 240 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 10-08
 Expense
@@ -695,10 +695,10 @@ account
 400000******0003
 Cafes and restaurants
 5812
-MERCHANT 018
--2 288 
+MERCHANT 292
+-3 800 
 ₸
-MERCHANT 018
+MERCHANT 292
 2026-
 10-07
 Expense
@@ -709,7 +709,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-88 523 
+30 000 
 ₸
 Transfer between own cards
 Date
@@ -736,7 +736,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-88 523 
+30 000 
 ₸
 Transfer between own cards
 2026-
@@ -747,10 +747,10 @@ account
 400000******0003
 Cafes and restaurants
 5812
-MERCHANT 019
--139 
+MERCHANT 294
+-1 200 
 ₸
-MERCHANT 019
+MERCHANT 294
 2026-
 10-07
 Expense
@@ -759,10 +759,10 @@ account
 KZ*0004
 Transport
 4131
-MERCHANT 020
--347 
+MERCHANT 274
+-1 000 
 ₸
-MERCHANT 020
+MERCHANT 274
 2026-
 10-07
 Expense
@@ -771,10 +771,10 @@ account
 400000******0003
 Supermarkets
 5441
-MERCHANT 021
--772 
+MERCHANT 031
+-700 
 ₸
-MERCHANT 021
+MERCHANT 031
 2026-
 10-07
 Expense
@@ -784,10 +784,10 @@ KZ*0004
 Utilities and
 communications
 4814
-MERCHANT 022
--261 
+MERCHANT 275
+-600 
 ₸
-MERCHANT 022
+MERCHANT 275
 2026-
 10-07
 Expense
@@ -797,10 +797,10 @@ KZ*0004
 Utilities and
 communications
 4814
-MERCHANT 022
--2 658 
+MERCHANT 275
+-17 000 
 ₸
-MERCHANT 022
+MERCHANT 275
 2026-
 10-07
 Expense
@@ -810,10 +810,10 @@ KZ*0004
 Utilities and
 communications
 4814
-MERCHANT 022
--391 
+MERCHANT 275
+-200 
 ₸
-MERCHANT 022
+MERCHANT 275
 2026-
 10-06
 Income
@@ -823,7 +823,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+25 986 
++100 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -834,10 +834,10 @@ account
 400000******0003
 Cafes and restaurants
 5812
-MERCHANT 023
--496 
+MERCHANT 289
+-1 800 
 ₸
-MERCHANT 023
+MERCHANT 289
 2026-
 10-06
 Expense
@@ -846,10 +846,10 @@ account
 400000******0003
 Cafes and restaurants
 5814
-MERCHANT 015
--139 
+MERCHANT 286
+-1 200 
 ₸
-MERCHANT 015
+MERCHANT 286
 2026-
 09-29
 Income
@@ -859,7 +859,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+39 195 
++40 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -871,7 +871,7 @@ KZ*0005
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-
@@ -883,7 +883,7 @@ KZ*0005
 Outgoing transfers
 -
 Outgoing transfer
--8 977 
+-12 000 
 ₸
 Outgoing transfer
 2026-
@@ -896,7 +896,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-2 596 
+16 000 
 ₸
 Transfer between own cards
 2026-
@@ -909,7 +909,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-2 596 
+16 000 
 ₸
 Transfer between own cards
 2026-
@@ -920,10 +920,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--772 
+MERCHANT 023
+-700 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-24
 Expense
@@ -932,10 +932,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 024
--3 649 
+MERCHANT 291
+-2 200 
 ₸
-MERCHANT 024
+MERCHANT 291
 2026-
 09-24
 Expense
@@ -944,10 +944,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 025
--496 
+MERCHANT 287
+-1 800 
 ₸
-MERCHANT 025
+MERCHANT 287
 2026-
 09-23
 Expense
@@ -956,10 +956,10 @@ account
 KZ*0004
 Furniture
 5200
-MERCHANT 026
--996 
+MERCHANT 297
+-800 
 ₸
-MERCHANT 026
+MERCHANT 297
 2026-
 09-23
 Income
@@ -979,7 +979,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--4 474 
+-5 000 
 ₸
 Outgoing transfer
 2026-
@@ -991,7 +991,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-
@@ -1002,10 +1002,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--4 986 
+MERCHANT 023
+-6 460 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-19
 Expense
@@ -1014,10 +1014,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 027
--261 
+MERCHANT 302
+-900 
 ₸
-MERCHANT 027
+MERCHANT 302
 2026-
 09-19
 Expense
@@ -1026,10 +1026,10 @@ account
 400000******0003
 Supermarkets
 5441
-MERCHANT 021
--772 
+MERCHANT 031
+-700 
 ₸
-MERCHANT 021
+MERCHANT 031
 2026-
 09-18
 Expense
@@ -1038,11 +1038,11 @@ account
 400000******0002
 Outgoing transfers
 -
-Transfer by phone number : Arnur Imambekov
--139 
+Transfer by phone number : Boris Petrov
+-1 200 
 ₸
-Transfer by phone number : Arnur
-Imambekov
+Transfer by phone number : Boris
+Petrov
 2026-
 09-18
 Expense
@@ -1051,10 +1051,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--772 
+MERCHANT 023
+-700 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-17
 Expense
@@ -1064,7 +1064,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--1 158 
+-13 000 
 ₸
 Outgoing transfer
 2026-
@@ -1076,7 +1076,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-
@@ -1087,10 +1087,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 016
--546 
+MERCHANT 075
+-1 100 
 ₸
-MERCHANT 016
+MERCHANT 075
 2026-
 09-17
 Expense
@@ -1099,10 +1099,10 @@ account
 400000******0003
 Cafes and restaurants
 5812
-MERCHANT 028
--86 624 
+MERCHANT 298
+-22 814 
 ₸
-MERCHANT 028
+MERCHANT 298
 2026-
 09-17
 Expense
@@ -1113,7 +1113,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-88 523 
+30 000 
 ₸
 Transfer between own cards
 2026-
@@ -1126,7 +1126,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-88 523 
+30 000 
 ₸
 Transfer between own cards
 Date
@@ -1153,10 +1153,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 012
--2 484 
+MERCHANT 282
+-4 220 
 ₸
-MERCHANT 012
+MERCHANT 282
 2026-
 09-14
 Expense
@@ -1165,10 +1165,10 @@ account
 400000******0003
 Cafes and restaurants
 5814
-MERCHANT 029
--6 481 
+MERCHANT 014
+-6 600 
 ₸
-MERCHANT 029
+MERCHANT 014
 2026-
 09-13
 Expense
@@ -1177,10 +1177,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 030
--862 
+MERCHANT 080
+-1 196 
 ₸
-MERCHANT 030
+MERCHANT 080
 2026-
 09-13
 Expense
@@ -1189,10 +1189,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--2 748 
+MERCHANT 023
+-4 580 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-12
 Expense
@@ -1201,10 +1201,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 009
--3 762 
+MERCHANT 281
+-3 100 
 ₸
-MERCHANT 009
+MERCHANT 281
 2026-
 09-12
 Expense
@@ -1213,10 +1213,10 @@ account
 400000******0003
 Entertainment
 5734
-MERCHANT 006
--87 142 
+MERCHANT 279
+-20 692 
 ₸
-MERCHANT 006
+MERCHANT 279
 2026-
 09-12
 Expense
@@ -1227,7 +1227,7 @@ Outgoing transfers
 -
 Transfer to card 
 *0006
--78 723 
+-20 400 
 ₸
 Transfer to card 
 *0006
@@ -1239,10 +1239,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--241 
+MERCHANT 023
+-1 600 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-11
 Income
@@ -1252,7 +1252,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+33 138 
++88 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -1263,10 +1263,10 @@ account
 400000******0003
 Cafes and restaurants
 5814
-MERCHANT 007
--3 863 
+MERCHANT 277
+-5 680 
 ₸
-MERCHANT 007
+MERCHANT 277
 2026-
 09-09
 Expense
@@ -1275,10 +1275,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--993 
+MERCHANT 023
+-1 400 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-09
 Expense
@@ -1287,10 +1287,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 031
--112 
+MERCHANT 283
+-1 680 
 ₸
-MERCHANT 031
+MERCHANT 283
 2026-
 09-09
 Expense
@@ -1299,10 +1299,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 001
--9 374 
+MERCHANT 023
+-2 320 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-
 09-08
 Expense
@@ -1311,10 +1311,10 @@ account
 400000******0003
 Cafes and restaurants
 5812
-MERCHANT 032
--415 
+MERCHANT 295
+-590 
 ₸
-MERCHANT 032
+MERCHANT 295
 2026-
 09-08
 Expense
@@ -1323,10 +1323,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 033
--4 594 
+MERCHANT 296
+-3 674 
 ₸
-MERCHANT 033
+MERCHANT 296
 2026-
 09-08
 Expense
@@ -1335,10 +1335,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 034
--261 
+MERCHANT 299
+-900 
 ₸
-MERCHANT 034
+MERCHANT 299
 2026-
 09-07
 Expense
@@ -1348,10 +1348,10 @@ account
 Utilities and
 communications
 4814
-MERCHANT 035
--996 
+MERCHANT 300
+-800 
 ₸
-MERCHANT 035
+MERCHANT 300
 2026-
 09-07
 Expense
@@ -1361,10 +1361,10 @@ account
 Utilities and
 communications
 4814
-MERCHANT 035
--2 658 
+MERCHANT 300
+-17 000 
 ₸
-MERCHANT 035
+MERCHANT 300
 2026-
 09-07
 Expense
@@ -1373,10 +1373,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 036
--6 886 
+MERCHANT 301
+-2 100 
 ₸
-MERCHANT 036
+MERCHANT 301
 2026-
 09-07
 Expense
@@ -1385,10 +1385,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 037
--6 597 
+MERCHANT 284
+-4 566 
 ₸
-MERCHANT 037
+MERCHANT 284
 2026-
 09-07
 Expense
@@ -1397,10 +1397,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 009
--3 168 
+MERCHANT 281
+-9 370 
 ₸
-MERCHANT 009
+MERCHANT 281
 2026-
 09-07
 Expense
@@ -1411,7 +1411,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-25 986 
+100 000 
 ₸
 Transfer between own cards
 2026-
@@ -1424,7 +1424,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-25 986 
+100 000 
 ₸
 Transfer between own cards
 2026-
@@ -1436,7 +1436,7 @@ KZ*0004
 Incoming transfers
 -
 Credit to account : Aigul Testova
-+25 986 
++100 000 
 ₸
 Credit to account : Aigul Testova
 2026-
@@ -1449,7 +1449,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-139 
+1 200 
 ₸
 Transfer between own cards
 2026-
@@ -1462,7 +1462,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-139 
+1 200 
 ₸
 Transfer between own cards
 2026-
@@ -1474,7 +1474,7 @@ KZ*0005
 Refill
 -
 Card Replenishment via terminal
-+9 793 
++2 000 
 ₸
 Card Replenishment via terminal
 Date

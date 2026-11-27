@@ -22,10 +22,10 @@ Card account
 400000******0002
 Supermarkets
 5411
-MERCHANT 001
--6 371 
+MERCHANT 023
+-3 040 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-11-24
 Expense
 Card account
@@ -33,7 +33,7 @@ Card account
 Transfers between own accounts
 -
 Transfer between own cards
-29 261 
+106 000 
 ₸
 Transfer between own cards
 2026-11-24
@@ -43,7 +43,7 @@ Card account
 Transfers between own accounts
 -
 Transfer between own cards
-29 261 
+106 000 
 ₸
 Transfer between own cards
 2026-11-24
@@ -52,10 +52,10 @@ Card account
 400000******0002
 Cafes and restaurants
 5814
-MERCHANT 002
--9 412 
+MERCHANT 005
+-8 400 
 ₸
-MERCHANT 002
+MERCHANT 005
 2026-11-24
 Expense
 Card account
@@ -63,7 +63,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--42 971 
+-22 000 
 ₸
 Outgoing transfer
 2026-11-24
@@ -73,7 +73,7 @@ KZ*0004
 Outgoing transfers
 -
 Outgoing transfer
--772 
+-400 
 ₸
 Outgoing transfer
 2026-11-24
@@ -82,55 +82,55 @@ Card account
 400000******0002
 Cafes and restaurants
 5814
-MERCHANT 003
--241 
+MERCHANT 285
+-1 600 
 ₸
-MERCHANT 003
+MERCHANT 285
 2026-11-24
 Expense
 Card account
 400000******0002
 Supermarkets
 5411
-MERCHANT 001
--714 
+MERCHANT 023
+-1 360 
 ₸
-MERCHANT 001
+MERCHANT 023
 2026-11-24
 Income
 Card account
 KZ*0005
 Salary
 -
-АО "Финансовый центр"
-+19 357 
+АО "Работодатель"
++104 744 
 ₸
-АО "Финансовый центр"
+АО "Работодатель"
 2026-11-21
 Income
 Card account
 400000******0003
 Refill
 -
-MERCHANT 006
-+392 
+MERCHANT 279
++712 
 ₸
-MERCHANT 006
+MERCHANT 279
 2026-11-21
 Income
 Card account
 400000******0003
 Refill
 -
-MERCHANT 006
-+392 
+MERCHANT 279
++712 
 ₸
-MERCHANT 006
+MERCHANT 279
 Analytical report on the transactions of customer
 TESTOV ARMAN for the period from 21.11.2026 to 27.11.2026
 Expenses amount
-99 829 
+73 600 
 ₸
 Income amount
-14 451 
+212 340 
 ₸

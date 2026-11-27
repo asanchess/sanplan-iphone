@@ -27,7 +27,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-58 576 
+44 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -40,7 +40,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-58 576 
+44 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -53,7 +53,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-5 434 
+10 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -66,7 +66,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-5 434 
+10 000 
 ₸
 Transfer between own cards
 2026-11-
@@ -79,7 +79,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-18 632 
+157 458 
 ₸
 Transfer between own cards
 2026-11-
@@ -92,7 +92,7 @@ Transfers between own
 accounts
 -
 Transfer between own cards
-18 632 
+157 458 
 ₸
 Transfer between own cards
 2026-11-
@@ -103,10 +103,10 @@ account
 400000******0003
 Cafes and restaurants
 5814
-MERCHANT 007
--8 145 
+MERCHANT 277
+-3 790 
 ₸
-MERCHANT 007
+MERCHANT 277
 2026-11-
 06
 Expense
@@ -115,10 +115,10 @@ account
 400000******0003
 Supermarkets
 5411
-MERCHANT 008
--347 
+MERCHANT 009
+-1 000 
 ₸
-MERCHANT 008
+MERCHANT 009
 2026-11-
 06
 Expense
@@ -127,10 +127,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 009
--7 823 
+MERCHANT 281
+-19 500 
 ₸
-MERCHANT 009
+MERCHANT 281
 2026-11-
 05
 Expense
@@ -139,10 +139,10 @@ account
 400000******0003
 Health and care
 5912
-MERCHANT 010
--8 795 
+MERCHANT 288
+-2 230 
 ₸
-MERCHANT 010
+MERCHANT 288
 2026-11-
 05
 Income
@@ -153,15 +153,15 @@ Incoming transfers
 -
 Credit to account : Aigul
 Testova
-+25 986 
++100 000 
 ₸
 Credit to account : Aigul
 Testova
 Analytical report on the transactions of customer
 TESTOV ARMAN for the period from 01.11.2026 to 19.11.2026
 Expenses amount
-29 169 
+53 040 
 ₸
 Income amount
-25 986 
+200 000 
 ₸
