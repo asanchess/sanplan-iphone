@@ -1016,7 +1016,12 @@ public func financeSummary(
         }
         balanceMinor = bal
     }
-    if let accountsTotal { balanceMinor = accountsTotal }
+    if let accountsTotal {
+        balanceMinor = accountsTotal
+    } else if let anchored = cleanState.ledger?.accounts.compactMap(\.anchorDate).max(), (latestBalance?.date ?? "") < anchored {
+        // Some account still has no balance, and an older hand total says nothing about the money now.
+        balanceMinor = nil
+    }
 
     // 4. Goals reserved
     var reservedGoalMinor: Int64 = 0

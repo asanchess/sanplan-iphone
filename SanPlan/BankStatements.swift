@@ -930,6 +930,7 @@ public enum StatementImport {
                 guard !ledger.statements.contains(where: { $0.accounts.contains(id) }) else { continue }
                 ledger.accounts[i].anchorMinor = nil
                 ledger.accounts[i].anchorDate = nil
+                ledger.accounts[i].anchorSeen = nil
             }
             next.ledger = ledger
         }

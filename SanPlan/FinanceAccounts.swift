@@ -16,6 +16,8 @@ public struct FinanceAccount: Codable, Equatable, Identifiable, Sendable {
     /// What was on it at the end of `anchorDate`; the balance is counted from here both ways.
     public var anchorMinor: Int64?
     public var anchorDate: String?
+    /// Set when the balance was typed on its own day: the hand and Wallet entries of that day it already includes.
+    public var anchorSeen: [String]?
     /// Bank closing balances the owner accepted; each keeps a «Корректировка» while operations are missing.
     public var accepted: [FinanceBankBalance]?
 }
@@ -473,15 +475,28 @@ public enum FinanceLedger {
         return date >= from ? anchor + sum : anchor - sum
     }
 
+    /// Accounts that statements or operations use and that have no balance yet.
+    public static func missingBalances(in state: FinanceState) -> [String] {
+        var used = Set((state.ledger?.statements ?? []).flatMap(\.accounts))
+        for r in state.records { used.formUnion([r.accountId, r.transfer?.from, r.transfer?.to].compactMap { $0 }) }
+        return (state.ledger?.accounts ?? []).filter { $0.anchorDate == nil && used.contains($0.id) }.map(\.name)
+    }
+
     /// All accounts with a balance, plus what was entered by hand or came from Wallet since the newest anchor.
-    /// Nil when no account has a balance, or a hand reconciliation is newer than every anchor.
+    /// Nil while an account in use has no balance (a partial sum reads as a debt), when no account has one,
+    /// or when a hand reconciliation is newer than every anchor.
     public static func total(on date: String, in state: FinanceState) -> Int64? {
         let accounts = state.ledger?.accounts ?? []
-        guard let newest = accounts.compactMap(\.anchorDate).max(),
+        guard let newest = accounts.compactMap(\.anchorDate).max(), missingBalances(in: state).isEmpty,
               !state.records.contains(where: { $0.kind == "balance" && ($0.date ?? "") >= newest && ($0.date ?? "") <= date }) else { return nil }
         var sum = accounts.compactMap { balance($0, on: date, in: state) }.reduce(Int64(0), +)
+        // shortcut: a Wallet purchase made before the balance was typed but delivered after it counts twice;
+        // compare times if the records ever carry them.
+        let typed = accounts.filter { $0.anchorDate == newest }.compactMap(\.anchorSeen)
+        let seen = Set(typed.joined())
         for r in state.records where r.accountId == nil && r.excluded != true && (r.kind == "income" || r.kind == "expense") {
-            if let day = r.date, day > newest, day <= date { sum += signed(r) }
+            guard let day = r.date, day <= date else { continue }
+            if day > newest || (day == newest && !typed.isEmpty && !seen.contains(r.id)) { sum += signed(r) }
         }
         return sum
     }
@@ -514,6 +529,7 @@ public enum FinanceLedger {
             guard var account = state.ledger?.accounts[index], let accepted = account.accepted, var anchorDate = account.anchorDate else { continue }
             if let same = accepted.last(where: { $0.date == anchorDate }) {
                 account.anchorMinor = same.minor
+                account.anchorSeen = nil
                 account.accepted = accepted.filter { $0.date != anchorDate }
                 state.ledger?.accounts[index] = account
             }
@@ -538,12 +554,16 @@ public enum FinanceLedger {
 
     // MARK: - The owner's answers
 
-    public static func setAnchor(_ accountId: String, minor: Int64, date: String, in state: FinanceState) throws -> FinanceState {
+    /// `today` is passed when the owner types the balance: entries added later that day are then counted on top.
+    public static func setAnchor(_ accountId: String, minor: Int64, date: String, today: String? = nil,
+                                 in state: FinanceState) throws -> FinanceState {
         guard isValidDateString(date), abs(minor) <= FinanceConstants.maxAmountMinor else { throw FinanceError.invalidDraft("Неверный остаток") }
         return try change(state) { ledger, next in
             guard let i = ledger.accounts.firstIndex(where: { $0.id == accountId }) else { return }
             ledger.accounts[i].anchorMinor = minor
             ledger.accounts[i].anchorDate = date
+            ledger.accounts[i].anchorSeen = date == today
+                ? next.records.filter { $0.accountId == nil && $0.date == date }.map(\.id) : nil
             // A total entered by hand before gives way to the account's own balance.
             next.records.removeAll { $0.kind == "balance" && $0.title == FinanceBudgeting.reconcileTitle && ($0.date ?? "") >= date }
         }
@@ -625,6 +645,7 @@ public enum FinanceLedger {
             if ledger.accounts[i].anchorMinor == nil {
                 ledger.accounts[i].anchorMinor = from.anchorMinor
                 ledger.accounts[i].anchorDate = from.anchorDate
+                ledger.accounts[i].anchorSeen = from.anchorSeen
             }
             ledger.accounts.removeAll { $0.id == source }
             func moved(_ fp: String) -> String { fp.hasPrefix(source + ":") ? target + fp.dropFirst(source.count) : fp }
