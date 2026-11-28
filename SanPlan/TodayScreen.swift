@@ -48,7 +48,7 @@ public struct TodayScreen: View {
                 TodayBackdrop()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        ScreenHeader("Сегодня", kicker: Self.dateLine(Date())) {}
+                        ScreenHeader("Сегодня", kicker: Self.dateLine(Date(), timeZone: plans.timeZone)) {}
                         if show(.calendar), sections.isOn(.plans) {
                             CalendarWeekCard(habits: habitStore, workouts: workouts, plans: plans, today: reviewDay,
                                              streakDays: appStreak?(reviewDay).days ?? 0) { calendarRoute = $0 }
@@ -589,8 +589,11 @@ public struct TodayScreen: View {
     }
 
     /// «вторник, 17 ноября» for the skewed tag.
-    static func dateLine(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU")))
+    /// In the plans' zone, like the week card under it: otherwise near midnight the header and the week name different days.
+    static func dateLine(_ date: Date, timeZone: String = PlanDomain.defaultTimeZone) -> String {
+        var style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU"))
+        style.timeZone = TimeZone(identifier: timeZone) ?? .current
+        return date.formatted(style)
     }
 
     /// "Сегодня, 10:00–11:00", or the short date for later days.
