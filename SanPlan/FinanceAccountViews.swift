@@ -93,6 +93,26 @@ struct ImportReportSheet: View {
     }
 }
 
+/// In place of «Чистыми» while some account has no balance.
+struct MissingBalanceCard: View {
+    let accounts: [String]
+    let onOpen: () -> Void
+
+    var body: some View {
+        Card {
+            Text("Чистыми: —")
+                .font(.headline)
+                .foregroundColor(DS.Colors.textPrimary)
+            Text("Введи остаток по счетам: \(accounts.joined(separator: ", ")). Пустой счёт — 0.")
+                .font(.subheadline)
+                .foregroundColor(DS.Colors.warning)
+                .fixedSize(horizontal: false, vertical: true)
+            PillButton("Указать остатки", style: .primary, action: onOpen)
+        }
+        .accessibilityIdentifier("money-missing-balances")
+    }
+}
+
 /// The alarm of a negative total and the statements whose closing balance differs from ours.
 struct BalanceNotes: View {
     @ObservedObject var store: FinanceStore
@@ -139,6 +159,10 @@ struct AccountsSheet: View {
         FinanceSheet(title: "Счета и остатки", onClose: onClose) {
             if let total = FinanceLedger.total(on: today, in: store.state) {
                 MoneyRow(label: "Всего на счетах", value: FinanceText.money(total), emphasized: true)
+            } else if !FinanceLedger.missingBalances(in: store.state).isEmpty {
+                Text("Общая сумма появится, когда остаток указан у каждого счёта. Пустой счёт — 0.")
+                    .font(.subheadline)
+                    .foregroundColor(DS.Colors.warning)
             }
             BalanceNotes(store: store, today: today)
             ForEach(accounts) { account in
@@ -205,7 +229,7 @@ struct AnchorSheet: View {
 
     var body: some View {
         FinanceSheet(title: account.name, onClose: onClose) {
-            Text("Сколько было на счёте в конце дня. Долг по кредитной карте — со знаком минус.")
+            Text("Сколько на счёте сейчас. Для прошлой даты — сколько было в конце того дня. Долг по кредитной карте — со знаком минус.")
                 .font(.subheadline)
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("Сумма, ₸", text: $amount)
@@ -229,7 +253,7 @@ struct AnchorSheet: View {
         }
         let day = min(format.string(from: date), today)
         error = store.applyLedger("Остаток сохранён.", today: today) {
-            try FinanceLedger.setAnchor(account.id, minor: minor, date: day, in: $0)
+            try FinanceLedger.setAnchor(account.id, minor: minor, date: day, today: today, in: $0)
         }
         if error == nil { onClose() }
     }

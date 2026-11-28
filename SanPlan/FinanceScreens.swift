@@ -42,6 +42,8 @@ public struct FinanceScreen: View {
     @State private var period: DeepLink.Period = .week
     @State private var showBreakdown = false
     @State private var showReconcile = false
+    /// «Счета и остатки» from the card that asks for the balances; held here so it stays open when the card goes.
+    @State private var showBalances = false
     @State private var ledgerFilter = LedgerFilter(month: FinanceText.currentMonth())
     @State private var didApplyScreenshotRoute = false
     /// Read so «можно сегодня», the month and the week are drawn again when the day turns over.
@@ -101,6 +103,9 @@ public struct FinanceScreen: View {
     private var cleanLine: (amount: String, note: String, warns: Bool)? {
         guard let s = snapshot else { return nil }
         guard let clean = s.cleanMinor else {
+            if !FinanceLedger.missingBalances(in: store.state).isEmpty {
+                return ("—", "Остаток указан не у всех счетов", true)
+            }
             return ("—", "Остаток не указан: напишите внизу «остаток 150000» или загрузите выписку", true)
         }
         let amount = FinanceText.money(clean)
@@ -159,6 +164,10 @@ public struct FinanceScreen: View {
                                     onSetLimits: { tab = .plan }
                                 )
                                 .tourTarget("money.canSpend")
+                                let missing = FinanceLedger.missingBalances(in: store.state)
+                                if monthNet == nil, !missing.isEmpty {
+                                    MissingBalanceCard(accounts: missing) { showBalances = true }
+                                }
                                 ArnaSegmented("Раздел денег", selection: $tab, options: FinanceTab.allCases.map { ($0, $0.title) })
                                     .tourTarget("money.sections")
                             }
@@ -331,6 +340,10 @@ public struct FinanceScreen: View {
                 tab = .plan
             }) { showBreakdown = false }
             .environment(\.sectionAccent, accent)
+        }
+        .sheet(isPresented: $showBalances) {
+            AccountsSheet(store: store, today: todayString) { showBalances = false }
+                .environment(\.sectionAccent, accent)
         }
         .sheet(isPresented: $showReconcile) {
             ReconcileSheet(today: todayString, apply: financeApply) { showReconcile = false }
