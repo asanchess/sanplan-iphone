@@ -11,6 +11,26 @@ struct WorkoutBuilderView: View {
     @State private var renaming: RenameTarget?
     @State private var renameText = ""
     @State private var titleDraft = ""
+    /// Exercises start folded: number, name and chevron. A tap opens the steppers.
+    @State private var expanded: Set<String> = []
+    /// The exercise being dragged (by ≡ or a long press on its head), how far, and the cards' frames.
+    @State private var dragID: String?
+    @State private var dragY: CGFloat = 0
+    @State private var cardFrames: [String: CGRect] = [:]
+    @Environment(\.sectionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dayKey) private var dayKey
+
+    /// 1 = Monday … 7 = Sunday for a "yyyy-MM-dd" key.
+    private static func weekday(of key: String) -> Int {
+        let parser = DateFormatter()
+        parser.calendar = Calendar(identifier: .gregorian)
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(identifier: "UTC")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: key) else { return 1 }
+        return WorkoutProgram.weekday(of: date, timeZone: TimeZone(identifier: "UTC") ?? .current)
+    }
 
     private struct RenameTarget: Identifiable {
         let id: String
@@ -35,11 +55,7 @@ struct WorkoutBuilderView: View {
 
                 if let day {
                     dayTitleField(day)
-                    ForEach(day.exercises, id: \.id) { exercise in
-                        if let id = exercise.id {
-                            exerciseCard(exercise, id: id, isFirst: exercise.id == day.exercises.first?.id, isLast: exercise.id == day.exercises.last?.id)
-                        }
-                    }
+                    exerciseList(day)
                 } else {
                     Card {
                         Text("\(Self.fullNames[weekday - 1]) — день отдыха")
@@ -64,10 +80,18 @@ struct WorkoutBuilderView: View {
         }
         .sensoryFeedback(.selection, trigger: weekday)
         .onAppear { titleDraft = day?.title ?? "" }
-        .onChange(of: weekday) { _, _ in titleDraft = day?.title ?? "" }
+        .onChange(of: weekday) { _, _ in
+            titleDraft = day?.title ?? ""
+            expanded = []
+        }
+        .onChange(of: dayKey) { old, new in
+            weekday = DayTurn.follow(weekday: weekday, oldToday: Self.weekday(of: old), newToday: Self.weekday(of: new))
+        }
         .sheet(isPresented: $showLibrary) {
             ExerciseLibrarySheet { name in
                 store.updateProgram(label: "Упражнение добавлено") { try WorkoutProgram.addExercise($0, weekday: weekday, name: name) }
+                // The new one opens so its sets and weight can be set at once; the rest stay folded.
+                if let added = day?.exercises.last?.id { expanded.insert(added) }
             }
         }
         .alert("Название упражнения", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -97,15 +121,15 @@ struct WorkoutBuilderView: View {
                         Text(Self.shortNames[value - 1])
                             .font(.subheadline.weight(.semibold))
                         Circle()
-                            .fill(isSelected ? DS.Colors.onAccent : DS.Colors.accent)
+                            .fill(isSelected ? DS.Colors.canvas : accent)
                             .frame(width: 5, height: 5)
                             .opacity(isTraining ? 1 : 0)
                     }
                     .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
-                    .foregroundColor(isSelected ? DS.Colors.onAccent : DS.Colors.textPrimary)
+                    .foregroundColor(isSelected ? DS.Colors.canvas : DS.Colors.textPrimary)
                     .background(
                         RoundedRectangle(cornerRadius: DS.Metrics.innerRadius)
-                            .fill(isSelected ? DS.Colors.accent : DS.Colors.surface)
+                            .fill(isSelected ? accent : DS.Colors.surface)
                     )
                 }
                 .buttonStyle(.plain)
@@ -131,13 +155,135 @@ struct WorkoutBuilderView: View {
         }
     }
 
-    private func exerciseCard(_ exercise: WorkoutExercisePlan, id: String, isFirst: Bool, isLast: Bool) -> some View {
-        Card {
-            HStack(alignment: .firstTextBaseline) {
-                Text(exercise.name)
-                    .font(.headline)
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+    // MARK: - Exercises: folded, numbered, dragged into place
+
+    private func exerciseList(_ day: WorkoutDayPlan) -> some View {
+        let ids = day.exercises.compactMap(\.id)
+        return VStack(spacing: DS.Metrics.spacing12) {
+            ForEach(Array(day.exercises.enumerated()), id: \.element.id) { offset, exercise in
+                if let id = exercise.id {
+                    exerciseCard(exercise, id: id, number: offset + 1, isFirst: offset == 0, isLast: offset == day.exercises.count - 1)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            // Frozen while dragging: the offsets below must not feed back into the targets.
+                            if dragID == nil { cardFrames[id] = frame }
+                        }
+                        .scaleEffect(dragID == id ? 1.03 : 1)
+                        .shadow(color: .black.opacity(dragID == id ? 0.45 : 0), radius: 14, y: 8)
+                        .offset(y: shift(of: id, ids: ids))
+                        // The card under the finger follows it exactly; only the others glide.
+                        .transaction(value: dragID == id ? dragY : 0) { $0.animation = nil }
+                        .zIndex(dragID == id ? 1 : 0)
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.78), value: dropIndex(ids))
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: dragID)
+    }
+
+    /// Where the dragged card would land: the number of other cards whose middle is above its middle now.
+    private func dropIndex(_ ids: [String]) -> Int? {
+        guard let dragID, let frame = cardFrames[dragID] else { return nil }
+        let center = frame.midY + dragY
+        return ids.filter { $0 != dragID && (cardFrames[$0]?.midY ?? .infinity) < center }.count
+    }
+
+    private func shift(of id: String, ids: [String]) -> CGFloat {
+        guard let dragID, let from = ids.firstIndex(of: dragID), let to = dropIndex(ids),
+              let index = ids.firstIndex(of: id) else { return 0 }
+        if id == dragID { return dragY }
+        let pitch = (cardFrames[dragID]?.height ?? 0) + DS.Metrics.spacing12
+        if from < index && index <= to { return -pitch }
+        if to <= index && index < from { return pitch }
+        return 0
+    }
+
+    private func dragChanged(_ id: String, _ translation: CGFloat, ids: [String]) {
+        if dragID == nil {
+            dragID = id
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
+        let before = dropIndex(ids)
+        dragY = translation
+        if dropIndex(ids) != before { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func dragEnded(ids: [String]) {
+        guard let id = dragID, let from = ids.firstIndex(of: id) else {
+            dragID = nil
+            dragY = 0
+            return
+        }
+        let to = dropIndex(ids) ?? from
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            if to != from {
+                store.updateProgram(label: "Упражнение перемещено") { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: to - from) }
+            }
+            dragID = nil
+            dragY = 0
+        }
+    }
+
+    private func exerciseCard(_ exercise: WorkoutExercisePlan, id: String, number: Int, isFirst: Bool, isLast: Bool) -> some View {
+        let ids = day?.exercises.compactMap(\.id) ?? []
+        let isOpen = expanded.contains(id)
+        let drag = DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { dragChanged(id, $0.translation.height, ids: ids) }
+            .onEnded { _ in dragEnded(ids: ids) }
+        let longPressDrag = LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .onChanged { value in
+                if case .second(true, let moved) = value {
+                    dragChanged(id, moved?.translation.height ?? 0, ids: ids)
+                }
+            }
+            .onEnded { _ in dragEnded(ids: ids) }
+        return Card {
+            HStack(alignment: .center, spacing: DS.Metrics.spacing8) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(dragID == id ? accent : DS.Colors.textSecondary.opacity(0.7))
+                    .frame(width: 28, height: DS.Metrics.minHitTarget)
+                    .contentShape(Rectangle())
+                    .highPriorityGesture(drag)
+                    .accessibilityElement()
+                    .accessibilityLabel("Переместить: \(exercise.name)")
+                    .accessibilityAction(named: "Выше") {
+                        store.updateProgram { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: -1) }
+                    }
+                    .accessibilityAction(named: "Ниже") {
+                        store.updateProgram { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: 1) }
+                    }
+                Text("\(number)")
+                    .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
+                    .monospacedDigit()
+                    .foregroundColor(accent)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(TrainingPalette.badge))
+                    .contentTransition(.numericText())
+                    .accessibilityHidden(true)
+                HStack(spacing: DS.Metrics.spacing8) {
+                    // Folded: the number, the name and the chevron only (owner, 19.11); the target is read aloud.
+                    Text(exercise.name)
+                        .font(.headline)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.bold))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                }
+                .frame(minHeight: DS.Metrics.minHitTarget)
+                .contentShape(Rectangle())
+                .onTapGesture { toggle(id) }
+                .gesture(longPressDrag)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("\(number). \(exercise.name)")
+                .accessibilityValue(isOpen ? "раскрыто" : WorkoutFormat.exerciseSummary(exercise))
+                .accessibilityHint(isOpen ? "Свернуть" : "Показать подходы, повторы и вес")
                 Menu {
                     Button { renameText = exercise.name; renaming = RenameTarget(id: id, name: exercise.name) } label: {
                         Label("Переименовать", systemImage: "pencil")
@@ -170,6 +316,30 @@ struct WorkoutBuilderView: View {
                 .accessibilityLabel("Действия с упражнением")
             }
 
+            if isOpen {
+                exerciseDetails(exercise, id: id)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private func toggle(_ id: String) {
+        guard dragID == nil else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) {
+            if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
+        }
+    }
+
+    @ViewBuilder
+    private func exerciseDetails(_ exercise: WorkoutExercisePlan, id: String) -> some View {
+            let kind = exercise.kind ?? .repsWeight
+            ExerciseKindPicker(kind: kind) { picked in
+                edit(id) {
+                    $0.kind = picked
+                    // Reps and weight stay as they were, so switching back loses nothing.
+                    if $0.targetSec == nil { $0.targetSec = ExerciseLibrary.defaultTarget(picked) }
+                }
+            }
             ValueStepperRow(
                 title: "Подходы",
                 value: "\(exercise.sets)",
@@ -178,6 +348,22 @@ struct WorkoutBuilderView: View {
                 onDecrease: { edit(id) { $0.sets -= 1 } },
                 onIncrease: { edit(id) { $0.sets += 1 } }
             )
+            if kind.isTimed {
+                let target = exercise.targetSec ?? ExerciseLibrary.defaultTarget(kind) ?? SessionExercise.defaultTargetSec
+                ValueStepperRow(
+                    title: "Время",
+                    value: WorkoutFormat.clock(target),
+                    canDecrease: target > SessionExercise.targetRange.lowerBound,
+                    canIncrease: target < SessionExercise.targetRange.upperBound,
+                    onDecrease: { edit(id) { $0.targetSec = target - WorkoutFormat.timeStep(target, down: true) } },
+                    onIncrease: { edit(id) { $0.targetSec = target + WorkoutFormat.timeStep(target, down: false) } }
+                )
+                if kind == .cardio {
+                    Text("Дистанцию можно записать после подхода, по желанию.")
+                        .font(.caption)
+                        .foregroundColor(DS.Colors.textSecondary)
+                }
+            } else {
             ValueStepperRow(
                 title: exercise.perSide ? "Повторы на сторону" : "Повторы",
                 value: "\(exercise.reps)",
@@ -186,6 +372,7 @@ struct WorkoutBuilderView: View {
                 onDecrease: { edit(id) { $0.reps -= 1 } },
                 onIncrease: { edit(id) { $0.reps += 1 } }
             )
+            }
             ValueStepperRow(
                 title: "Отдых между подходами",
                 value: WorkoutFormat.rest(exercise.restSeconds),
@@ -203,22 +390,25 @@ struct WorkoutBuilderView: View {
                 onDecrease: { edit(id) { $0.restAfterExercise = afterExercise - WorkoutProgram.restStep } },
                 onIncrease: { edit(id) { $0.restAfterExercise = afterExercise + WorkoutProgram.restStep } }
             )
+            if !kind.isTimed || kind == .time {
             Toggle("На каждую сторону", isOn: Binding(
                 get: { exercise.perSide },
                 set: { value in edit(id) { $0.perSide = value } }
             ))
             .font(.subheadline)
             .foregroundColor(DS.Colors.textPrimary)
-            .tint(DS.Colors.controlTint)
+            .tint(DS.Colors.workout)
+            }
+            if !kind.isTimed {
             Toggle("Свой вес", isOn: Binding(
                 get: { exercise.bodyweight ?? false },
                 set: { value in edit(id) { $0.bodyweight = value } }
             ))
             .font(.subheadline)
             .foregroundColor(DS.Colors.textPrimary)
-            .tint(DS.Colors.controlTint)
+            .tint(DS.Colors.workout)
             weightRows(exercise, id: id)
-        }
+            }
     }
 
     /// Working weight (added load for a bodyweight exercise) and the step the progression hint adds.
@@ -271,6 +461,7 @@ struct ValueStepperRow: View {
 
     @State private var entering = false
     @State private var typed = ""
+    @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         HStack(spacing: DS.Metrics.spacing8) {
@@ -332,7 +523,7 @@ struct ValueStepperRow: View {
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
         }
         .buttonStyle(.plain)
-        .foregroundColor(enabled ? DS.Colors.accent : DS.Colors.textSecondary.opacity(0.4))
+        .foregroundColor(enabled ? accent : DS.Colors.textSecondary.opacity(0.4))
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
@@ -354,7 +545,7 @@ struct ExerciseLibrarySheet: View {
                             pick(typed)
                         } label: {
                             Label("Добавить «\(typed)»", systemImage: "plus.circle.fill")
-                                .foregroundColor(DS.Colors.accent)
+                                .foregroundColor(DS.Colors.workout)
                         }
                     }
                 }
@@ -394,6 +585,11 @@ enum WorkoutFormat {
     }
 
     static func exerciseSummary(_ exercise: WorkoutExercisePlan) -> String {
+        if let kind = exercise.kind, kind.isTimed {
+            let target = clock(exercise.targetSec ?? ExerciseLibrary.defaultTarget(kind) ?? SessionExercise.defaultTargetSec)
+            let sets = exercise.sets == 1 ? target : "\(exercise.sets) × \(target)"
+            return sets + (exercise.sets == 1 ? "" : " · отдых \(rest(exercise.restSeconds))")
+        }
         var text = "\(exercise.sets) × \(exercise.reps)\(exercise.perSide ? " на сторону" : "")"
         if let weight = exercise.weightKg, weight > 0 {
             text += (exercise.bodyweight == true ? " · +" : " · ") + kilograms(weight)
@@ -449,6 +645,38 @@ enum WorkoutFormat {
         }
         guard let weight else { return "\(repsText) повт." }
         return "\(number(weight)) кг × \(repsText)"
+    }
+
+    /// How far one tap moves a time target: 5 s under a minute, 15 s under ten minutes, then a minute.
+    static func timeStep(_ seconds: Int, down: Bool) -> Int {
+        let edge = down ? seconds - 1 : seconds
+        if edge < 60 { return 5 }
+        if edge < 600 { return 15 }
+        return 60
+    }
+
+    /// A timed set: «1:00», «20:00 · 3,2 км».
+    static func timed(_ seconds: Int?, distanceM: Int? = nil) -> String {
+        var text = seconds.map(clock) ?? "—"
+        if let distanceM, distanceM > 0 { text += " · " + distance(distanceM) }
+        return text
+    }
+
+    /// 800 → «800 м», 3200 → «3,2 км».
+    static func distance(_ metres: Int) -> String {
+        metres < 1000 ? "\(metres) м" : number((Double(metres) / 100).rounded() / 10) + " км"
+    }
+
+    /// Typed time: «90» → 90 s, «1:30» → 90 s, «1:00:00» → 3600 s; nil for anything else.
+    static func seconds(_ text: String) -> Int? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+        guard (1...3).contains(parts.count) else { return nil }
+        var total = 0
+        for (i, part) in parts.enumerated() {
+            guard let value = Int(part), value >= 0, i == 0 || value < 60 else { return nil }
+            total = total * 60 + value
+        }
+        return total
     }
 
     /// 754 s → «12:34», 4000 s → «1:06:40».

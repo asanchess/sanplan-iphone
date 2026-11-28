@@ -16,28 +16,43 @@ public enum WorkoutLiveState {
         case .alerting: phase = .alerting
         case .complete: return nil
         }
-        let countdownEnd: Date?
+        var countdownEnd: Date?
         if session.phase == .preparing || session.phase == .resting, let deadline = session.deadline {
             countdownEnd = Date(timeIntervalSince1970: Double(deadline) / 1000)
-        } else {
-            countdownEnd = nil
         }
-        let stopwatchStart = session.phase == .working
+        // Rest began `rests[setIndex]` before the deadline; after «+30» the ring simply refills by that much.
+        var countdownStart: Date? = session.phase == .resting && exercise.rests.indices.contains(session.setIndex)
+            ? countdownEnd.map { $0.addingTimeInterval(-Double(exercise.rests[session.setIndex])) }
+            : nil
+        var stopwatchStart = session.phase == .working
             ? session.workStartedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) }
             : nil
+        // A running timed set counts down to its target, like a rest.
+        if session.phase == .working, exercise.isTimed, let started = session.setTimerStartedAt {
+            let start = Date(timeIntervalSince1970: Double(started) / 1000)
+            countdownStart = start
+            countdownEnd = start.addingTimeInterval(Double(exercise.target))
+            stopwatchStart = nil
+        }
+        var nextName: String?
+        if let next = WorkoutDomain.nextSet(session), next.exercise != session.exerciseIndex {
+            nextName = session.exercises[next.exercise].baseName
+        }
         let paused = session.phase == .paused
             ? session.pausedRemainingMs.map { Int(($0 + 999) / 1000) }
             : nil
         return WorkoutActivityAttributes.ContentState(
-            exerciseName: exercise.name,
+            exerciseName: exercise.baseName,
             setNumber: session.setIndex + 1,
             setTotal: exercise.rests.count,
             phase: phase,
             countdownEnd: countdownEnd,
+            countdownStart: countdownStart,
             stopwatchStart: stopwatchStart,
             pausedRemainingSeconds: paused,
             isLastSet: WorkoutDomain.isLastSet(session),
-            progress: WorkoutProgress.setsFraction(session)
+            targetSeconds: exercise.isTimed ? exercise.target : nil,
+            nextName: nextName
         )
     }
 
@@ -89,7 +104,7 @@ public final class WorkoutLiveActivityController {
             for extra in running.dropFirst() {
                 Task { await extra.end(nil, dismissalPolicy: .immediate) }
             }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+        } else if ActivityAuthorizationInfo().areActivitiesEnabled, SectionPrefs.lockScreenCard() {
             _ = try? Activity.request(attributes: WorkoutActivityAttributes(), content: content, pushType: nil)
         }
     }

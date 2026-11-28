@@ -2,103 +2,70 @@ import SwiftUI
 import UIKit
 
 public enum DS {
+    /// Round-5 palette (soft plum, dark only). Names kept so every screen picks it up without edits.
     public enum Colors {
-        public static let canvas = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
-                : UIColor(red: 245/255, green: 246/255, blue: 248/255, alpha: 1.0)
-        })
+        static func hex(_ v: UInt32, _ a: Double = 1) -> Color {
+            Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
+        }
+        /// Light «Повседневность» pastel by day, the round-5 plum at night: follows the iPhone appearance.
+        static func dyn(_ light: UInt32, _ dark: UInt32) -> Color {
+            func ui(_ v: UInt32) -> UIColor {
+                UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+            }
+            return Color(UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
+        }
+        /// Soft card shadow and thin edge that replace the hard ink frame.
+        public static let drop = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.35) : UIColor(red: 0.35, green: 0.25, blue: 0.6, alpha: 0.12) })
+        public static let edge = dyn(0xE4DBF3, 0x3A2F5E)
+        /// Evening sky at the top of every screen.
+        public static let backdrop = LinearGradient(colors: [dyn(0xE6DCFA, 0x241A44), dyn(0xF6F1FD, 0x17122A)], startPoint: .top, endPoint: .center)
+        public static let canvas = dyn(0xF6F1FD, 0x17122A)
+        public static let surface = dyn(0xFFFFFF, 0x211A3A)
+        public static let surfaceRaised = dyn(0xF1EBFA, 0x2A2148)
+        public static let hairline = dyn(0xE4DBF3, 0x3A2F5E)
+        public static let navBar = dyn(0xFFFFFF, 0x1C1533)
+        public static let textPrimary = dyn(0x2B2242, 0xF1ECFF)
+        public static let textSecondary = dyn(0x5F567A, 0xB8AFD4)
+        public static let textMuted = dyn(0x8C83A6, 0x8E84AE)
+        /// The hard «ink» used for the round-5 border and offset shadow.
+        public static let ink = hex(0x0B0816)
+        public static let accent = hex(0x8B6CF0)
+        public static let accentDeep = hex(0x6A48D7)
+        public static let onAccent = Color.white
+        public static let alarmTint = hex(0x6A48D7)
+        public static let controlTint = hex(0x8B6CF0)
+        public static let accentGradientStart = hex(0x8B6CF0)
+        public static let accentGradientEnd = hex(0x6A48D7)
+        public static let positive = dyn(0x2FA57E, 0x6FD6B0)
+        public static let warning = dyn(0xC98A1E, 0xF2C879)
+        public static let destructive = dyn(0xE0533F, 0xFF8A7A)
 
-        public static let surface = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 14/255, green: 16/255, blue: 20/255, alpha: 1.0)
-                : UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-        })
-
-        public static let surfaceRaised = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 23/255, green: 26/255, blue: 32/255, alpha: 1.0)
-                : UIColor(red: 238/255, green: 240/255, blue: 244/255, alpha: 1.0)
-        })
-
-        public static let hairline = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(white: 1.0, alpha: 0.12)
-                : UIColor(white: 0.0, alpha: 0.10)
-        })
-
-        public static let textPrimary = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-                : UIColor(red: 11/255, green: 13/255, blue: 18/255, alpha: 1.0)
-        })
-
-        public static let textSecondary = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 167/255, green: 173/255, blue: 184/255, alpha: 1.0)
-                : UIColor(red: 91/255, green: 98/255, blue: 112/255, alpha: 1.0)
-        })
-
-        /// The ARNA logo lilac (#C6B2F4) in dark; a deeper violet (#6B4FD8) in light so white text on it stays readable.
-        public static let accent = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 198/255, green: 178/255, blue: 244/255, alpha: 1.0)
-                : UIColor(red: 107/255, green: 79/255, blue: 216/255, alpha: 1.0)
-        })
-
-        /// Text and icons placed on an accent fill: the logo's ink in dark, white in light.
-        public static let onAccent = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 27/255, green: 25/255, blue: 34/255, alpha: 1.0)
-                : UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
-        })
-
-        /// System alarm buttons draw white text on this tint, so it stays deep enough for 5.6:1.
-        public static let alarmTint = Color(red: 107/255, green: 79/255, blue: 216/255)
-
-        /// Tint for system controls that draw white over it (date pickers, prominent toolbar buttons):
-        /// #7438DF in dark (6.2:1 with white), the light accent in light.
-        public static let controlTint = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 116/255, green: 56/255, blue: 223/255, alpha: 1.0)
-                : UIColor(red: 107/255, green: 79/255, blue: 216/255, alpha: 1.0)
-        })
-
-        public static let accentGradientStart = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 198/255, green: 178/255, blue: 244/255, alpha: 1.0)
-                : UIColor(red: 142/255, green: 108/255, blue: 240/255, alpha: 1.0)
-        })
-
-        public static let accentGradientEnd = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 142/255, green: 108/255, blue: 240/255, alpha: 1.0)
-                : UIColor(red: 91/255, green: 63/255, blue: 200/255, alpha: 1.0)
-        })
-
-        public static let positive = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 52/255, green: 199/255, blue: 123/255, alpha: 1.0)
-                : UIColor(red: 18/255, green: 128/255, blue: 74/255, alpha: 1.0)
-        })
-
-        public static let warning = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 255/255, green: 179/255, blue: 64/255, alpha: 1.0)
-                : UIColor(red: 168/255, green: 100/255, blue: 0/255, alpha: 1.0)
-        })
-
-        public static let destructive = Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 255/255, green: 90/255, blue: 82/255, alpha: 1.0)
-                : UIColor(red: 201/255, green: 48/255, blue: 42/255, alpha: 1.0)
-        })
+        /// Section accents from the canvas.
+        public static let today = dyn(0xA58CFA, 0xB9A4FF)
+        public static let plans = dyn(0x5E98F2, 0x7FB2FF)
+        public static let notes = dyn(0xE8B04A, 0xF2C879)
+        public static let money = dyn(0x3DBE92, 0x6FD6B0)
+        /// Softened coral (owner 18.11): dark ink text stays readable on it.
+        public static let workout = dyn(0xEE9A8C, 0xEE9A8C)
 
         public static let accentGradient = LinearGradient(
             colors: [accentGradientStart, accentGradientEnd],
-            startPoint: .leading,
-            endPoint: .trailing
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
         )
+    }
+
+    /// Dela Gothic One for titles and big numbers, Golos Text for everything else; both follow Dynamic Type.
+    public enum Fonts {
+        public static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font {
+            .custom("DelaGothicOne-Regular", size: size, relativeTo: style)
+        }
+        public static func text(_ size: CGFloat = 17, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
+            .custom("Golos Text", size: size, relativeTo: style).weight(weight)
+        }
+        public static let title = display(28, relativeTo: .largeTitle)
+        public static let body = text(17)
+        public static let label = text(13, .bold, relativeTo: .caption)
     }
 
     public enum Metrics {
@@ -109,7 +76,7 @@ public enum DS {
         public static let spacing24: CGFloat = 24
         public static let spacing32: CGFloat = 32
 
-        public static let cardRadius: CGFloat = 24
+        public static let cardRadius: CGFloat = 20
         public static let innerRadius: CGFloat = 14
         public static let pillHeight: CGFloat = 50
         public static let screenGutter: CGFloat = 20
@@ -130,6 +97,8 @@ public struct PillButton: View {
     private let isLoading: Bool
     private let isEnabled: Bool
     private let action: () -> Void
+    /// Round 6: the primary pill takes the colour of the section it sits in (owner: «всё в цвет раздела»).
+    @Environment(\.sectionAccent) private var accent
 
     public init(
         _ title: String,
@@ -162,19 +131,25 @@ public struct PillButton: View {
                             .font(.system(size: 16, weight: .semibold))
                     }
                     Text(title)
-                        .font(.body.weight(.semibold))
+                        .font(DS.Fonts.text(17, .bold))
                 }
             }
             .foregroundColor(foregroundColor)
             .frame(maxWidth: .infinity)
             .frame(height: DS.Metrics.pillHeight)
             .background(backgroundColor)
+            .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2))
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2)
-                    .stroke(borderColor, lineWidth: 1)
+                    .stroke(borderColor, lineWidth: 2)
             )
-            .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2))
+            .background(
+                RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2)
+                    .fill(style == .primary ? DS.Colors.drop : .clear)
+                    .offset(y: 2)
+            )
         }
+        .buttonStyle(PressScaleStyle())
         .disabled(!isEnabled || isLoading)
         .opacity(isEnabled ? 1.0 : 0.45)
     }
@@ -182,18 +157,18 @@ public struct PillButton: View {
     private var foregroundColor: Color {
         switch style {
         case .primary:
-            return DS.Colors.onAccent
+            return DS.Colors.ink
         case .secondary:
             return DS.Colors.textPrimary
         case .destructive:
-            return Color.white
+            return DS.Colors.canvas
         }
     }
 
     private var backgroundColor: Color {
         switch style {
         case .primary:
-            return DS.Colors.accent
+            return accent
         case .secondary:
             return DS.Colors.surfaceRaised
         case .destructive:
@@ -206,7 +181,7 @@ public struct PillButton: View {
         case .primary:
             return Color.clear
         case .secondary:
-            return DS.Colors.hairline
+            return Color.clear
         case .destructive:
             return Color.clear
         }
@@ -234,13 +209,10 @@ public struct CircleIconButton: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundColor(DS.Colors.textPrimary)
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                .background(DS.Colors.surfaceRaised)
+                .background(DS.Colors.surface)
                 .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(DS.Colors.hairline, lineWidth: 1)
-                )
         }
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel(accessibilityLabelText)
     }
 }
@@ -260,13 +232,12 @@ public struct HeaderTextButton: View {
     public var body: some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.subheadline.weight(.medium))
+                .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
                 .padding(.horizontal, DS.Metrics.spacing12)
                 .frame(minHeight: DS.Metrics.minHitTarget)
-                .background(DS.Colors.surfaceRaised)
+                .background(DS.Colors.surface)
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(DS.Colors.hairline, lineWidth: 1))
         }
     }
 }
@@ -286,32 +257,152 @@ public struct Card<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius))
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Metrics.cardRadius)
-                .stroke(DS.Colors.hairline, lineWidth: 1)
-        )
     }
 }
 
-/// The one top bar every tab uses: a light large title with round actions on the same line.
+/// The one top bar every tab uses: a skewed accent tag over a Dela title, the screen's own actions,
+/// then «Прогресс» and the hero avatar that opens «Профиль» (supplied by the root through the environment).
 public struct ScreenHeader<Actions: View>: View {
     private let title: String
+    private let kicker: String?
     private let actions: Actions
+    @Environment(\.sectionAccent) private var accent
+    @Environment(\.headerShortcuts) private var shortcuts
 
-    public init(_ title: String, @ViewBuilder actions: () -> Actions) {
+    public init(_ title: String, kicker: String? = nil, @ViewBuilder actions: () -> Actions) {
         self.title = title
+        self.kicker = kicker
         self.actions = actions()
     }
 
     public var body: some View {
-        HStack(spacing: DS.Metrics.spacing8) {
-            Text(title)
-                .font(.largeTitle.weight(.light))
-                .foregroundColor(DS.Colors.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            actions
+        // The kicker gets the full width on its own line: next to the header buttons it was cut off.
+        VStack(alignment: .leading, spacing: 5) {
+            if let kicker, !kicker.isEmpty {
+                SkewTag(kicker, color: accent)
+            }
+            headerRow
         }
+    }
+
+    private var headerRow: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(DS.Fonts.title)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .shadow(color: DS.Colors.drop, radius: 3, y: 2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .tourTarget("header.title")
+            Spacer(minLength: 0)
+            actions
+            if let shortcuts {
+                if let help = shortcuts.openHelp {
+                    SectionHelpButton(action: help)
+                        .tourTarget("header.help")
+                }
+                CircleIconButton(icon: "chart.bar.xaxis", accessibilityLabel: "Прогресс", action: shortcuts.openProgress)
+                    .tourTarget("header.progress")
+                ProfileAvatarButton(accent: accent, action: shortcuts.openProfile)
+                    .tourTarget("header.profile")
+            }
+        }
+    }
+}
+
+/// The skewed accent label from the canvas: dark text on the section colour with a hard ink shadow.
+public struct SkewTag: View {
+    private let text: String
+    private let color: Color
+
+    public init(_ text: String, color: Color) {
+        self.text = text
+        self.color = color
+    }
+
+    public var body: some View {
+        Text(text.uppercased())
+            .font(DS.Fonts.text(12, .heavy, relativeTo: .caption))
+            .tracking(0.5)
+            .foregroundColor(DS.Colors.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 2)
+            .background(color)
+            .background(DS.Colors.drop.offset(y: 2))
+            .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.176, d: 1, tx: 3, ty: 0))
+            .padding(.leading, 3)
+    }
+}
+
+/// The hero's head in a ringed circle: the way into «Профиль и настройки».
+public struct ProfileAvatarButton: View {
+    let accent: Color
+    let action: () -> Void
+
+    public var body: some View {
+        Button(action: action) {
+            Image(MascotWardrobe.shared.heroImage(.think))
+                .resizable()
+                .scaledToFit()
+                .frame(height: 76)
+                .padding(.top, 2)
+                .frame(width: 42, height: 42, alignment: .top)
+                .clipped()
+                .background(DS.Colors.surfaceRaised)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(accent, lineWidth: 2))
+                .background(Circle().fill(DS.Colors.drop).offset(y: 2))
+                .frame(width: 46, height: 46)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Профиль и настройки")
+    }
+}
+
+/// Root-supplied header buttons, so every tab shows the same «Прогресс» and avatar.
+public struct HeaderShortcuts {
+    public var openProfile: () -> Void
+    public var openProgress: () -> Void
+    /// The «?» that runs this section's tour.
+    public var openHelp: (() -> Void)? = nil
+}
+
+private struct SectionAccentKey: EnvironmentKey { static let defaultValue: Color = DS.Colors.today }
+private struct HeaderShortcutsKey: EnvironmentKey { static let defaultValue: HeaderShortcuts? = nil }
+
+public extension EnvironmentValues {
+    var sectionAccent: Color {
+        get { self[SectionAccentKey.self] }
+        set { self[SectionAccentKey.self] = newValue }
+    }
+    var headerShortcuts: HeaderShortcuts? {
+        get { self[HeaderShortcutsKey.self] }
+        set { self[HeaderShortcutsKey.self] = newValue }
+    }
+}
+
+/// Small press-down scale used by every tappable surface; none under «Уменьшение движения».
+public struct PressScaleStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+public extension View {
+    /// The soft frame (was the hard «ink» one) for the screen's main card and main buttons.
+    func inked(cornerRadius: CGFloat = DS.Metrics.cardRadius, shadow: CGFloat = 6) -> some View {
+        self
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(DS.Colors.edge, lineWidth: 1))
+            .shadow(color: DS.Colors.drop, radius: shadow * 2, y: shadow / 2)
     }
 }
 
@@ -323,10 +414,14 @@ public struct SectionHeader: View {
     }
 
     public var body: some View {
-        Text(title)
-            .font(.title3.weight(.regular))
-            .foregroundColor(DS.Colors.textPrimary)
+        Text(title.uppercased())
+            .font(DS.Fonts.label)
+            .tracking(0.8)
+            .foregroundColor(DS.Colors.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // VoiceOver reads the words as written, not a shouted spelling.
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -404,29 +499,101 @@ public struct ErrorBanner: View {
     }
 }
 
+/// Extra buttons a screen puts on the left of the keyboard bar (the notes editor: lists and heading),
+/// plus what «Готово» should do besides hiding the keyboard. Compared by identity.
+public final class KeyboardBarTools: Equatable {
+    public struct Item: Identifiable {
+        public let id: String
+        public let icon: String
+        public let label: String
+        public let action: @MainActor () -> Void
+        public init(id: String, icon: String, label: String, action: @escaping @MainActor () -> Void) {
+            self.id = id; self.icon = icon; self.label = label; self.action = action
+        }
+    }
+    public let items: [Item]
+    public let onDone: @MainActor () -> Void
+    public init(items: [Item], onDone: @escaping @MainActor () -> Void = {}) {
+        self.items = items
+        self.onDone = onDone
+    }
+    public static func == (a: KeyboardBarTools, b: KeyboardBarTools) -> Bool { a === b }
+}
+
+/// The keyboard bar's mailbox, handed down the environment (it reaches pushed screens, unlike preferences).
+@MainActor
+public final class KeyboardBarChannel: ObservableObject {
+    @Published public var tools: KeyboardBarTools?
+    public init() {}
+}
+
+private struct KeyboardBarChannelKey: EnvironmentKey {
+    static let defaultValue: KeyboardBarChannel? = nil
+}
+
+public extension EnvironmentValues {
+    var keyboardBarChannel: KeyboardBarChannel? {
+        get { self[KeyboardBarChannelKey.self] }
+        set { self[KeyboardBarChannelKey.self] = newValue }
+    }
+}
+
 /// Gives any screen with text input a way to put the keyboard away: drag the content down,
 /// or tap «Готово» on the bar that rides above the keyboard. Multi-line fields treat Return as a new line,
-/// so without this the keyboard could not be closed.
+/// so without this the keyboard could not be closed. The bar takes the section's colour.
 public struct KeyboardDismissBar: ViewModifier {
     @State private var isKeyboardVisible = false
+    @StateObject private var channel = KeyboardBarChannel()
+    @Environment(\.sectionAccent) private var accent
+
+    private var tools: KeyboardBarTools? { channel.tools }
 
     public func body(content: Content) -> some View {
         content
+            .environment(\.keyboardBarChannel, channel)
             .scrollDismissesKeyboard(.interactively)
             .onAppear { KeyboardTapDismisser.shared.install() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isKeyboardVisible {
-                    HStack {
+                    HStack(spacing: 2) {
+                        ForEach(tools?.items ?? []) { item in
+                            Button { item.action() } label: {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 19, weight: .semibold))
+                                    .foregroundColor(DS.Colors.textPrimary)
+                                    .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressScaleStyle())
+                            .accessibilityLabel(item.label)
+                            .accessibilityIdentifier("kbd-\(item.id)")
+                        }
                         Spacer()
-                        Button("Готово") { hideKeyboard() }
-                            .font(.body.weight(.semibold))
-                            .foregroundColor(DS.Colors.accent)
-                            .padding(.horizontal, DS.Metrics.spacing16)
-                            .frame(minHeight: DS.Metrics.minHitTarget)
-                            .accessibilityLabel("Скрыть клавиатуру")
+                        Button {
+                            tools?.onDone()
+                            hideKeyboard()
+                        } label: {
+                            Text("Готово")
+                                .font(.body.weight(.bold))
+                                .foregroundColor(DS.Colors.ink)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .background(accent, in: Capsule())
+                        }
+                        .padding(.trailing, DS.Metrics.spacing12)
+                        .frame(minHeight: DS.Metrics.minHitTarget)
+                        .accessibilityLabel("Готово")
+                        .accessibilityHint("Сохраняет и прячет клавиатуру")
+                        .accessibilityIdentifier("kbd-done")
                     }
+                    .padding(.leading, 6)
                     .background(DS.Colors.surface)
                     .overlay(alignment: .top) { Rectangle().fill(DS.Colors.hairline).frame(height: 1) }
+                    // Taps on the bar must not count as «tap outside the text» and close the keyboard.
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        KeyboardTapDismisser.shared.keepRect = $0
+                    }
+                    .onDisappear { KeyboardTapDismisser.shared.keepRect = .null }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -444,6 +611,8 @@ public struct KeyboardDismissBar: ViewModifier {
 final class KeyboardTapDismisser: NSObject, UIGestureRecognizerDelegate {
     static let shared = KeyboardTapDismisser()
     private weak var installedWindow: UIWindow?
+    /// The keyboard bar's frame in window coordinates: taps there keep the keyboard.
+    var keepRect: CGRect = .null
 
     func install() {
         let window = UIApplication.shared.connectedScenes
@@ -462,6 +631,7 @@ final class KeyboardTapDismisser: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if !keepRect.isNull, let window = installedWindow, keepRect.contains(touch.location(in: window)) { return false }
         var view = touch.view
         while let current = view {
             // Text inputs, and the edit menu (Вставить, Скопировать) that sits over them: a tap there must reach its action.
@@ -484,4 +654,59 @@ public func hideKeyboard() {
 
 public extension View {
     func keyboardDismissBar() -> some View { modifier(KeyboardDismissBar()) }
+}
+
+// MARK: - Section switcher (canvas «seg»: skewed accent pill on a dark track)
+
+/// Replaces the grey system segmented control for a screen's own sections.
+public struct ArnaSegmented<Value: Hashable>: View {
+    private let title: String
+    @Binding private var selection: Value
+    private let options: [(value: Value, label: String)]
+    @Environment(\.sectionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+        self.title = title
+        self._selection = selection
+        self.options = options
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                let isOn = option.value == selection
+                Button {
+                    withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.2)) { selection = option.value }
+                } label: {
+                    Text(option.label)
+                        .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundColor(isOn ? DS.Colors.canvas : DS.Colors.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if isOn {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(accent)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .fill(DS.Colors.drop)
+                                            .offset(y: 2)
+                                    )
+                                    .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.087, d: 1, tx: 2, ty: 0))
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? [.isSelected] : [])
+            }
+        }
+        .padding(4)
+        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
 }

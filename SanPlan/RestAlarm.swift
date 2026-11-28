@@ -24,25 +24,32 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
         _ = try await AlarmManager.shared.requestAuthorization()
     }
 
+    /// The end of a timed set comes in as «Время вышло: Планка» and is shown as is; anything else is the end of a rest.
+    public static let timeUpPrefix = "Время вышло: "
+
     public func schedule(at date: Date, exerciseName: String) async throws {
+        let isTimeUp = exerciseName.hasPrefix(Self.timeUpPrefix)
         let alertPresentation = AlarmPresentation.Alert(
-            title: LocalizedStringResource("Отдых завершён: \(exerciseName)"),
-            stopButton: AlarmButton(text: "Остановить", textColor: .white, systemImageName: "stop.circle")
+            title: LocalizedStringResource(isTimeUp ? "\(exerciseName)" : "Отдых завершён: \(exerciseName)"),
+            stopButton: AlarmButton(text: "Остановить", textColor: .white, systemImageName: "stop.circle"),
+            secondaryButton: AlarmButton(text: "Открыть", textColor: .white, systemImageName: "figure.strengthtraining.traditional"),
+            secondaryButtonBehavior: .custom
         )
         let metadata = SanPlanAlarmMetadata(
             planId: "sanplan-workout-rest",
-            title: "Отдых: \(exerciseName)",
+            title: isTimeUp ? exerciseName : "Отдых: \(exerciseName)",
             targetDate: date,
             offsetMinutes: 0
         )
         let attributes = AlarmAttributes(
             presentation: AlarmPresentation(alert: alertPresentation),
             metadata: metadata,
-            tintColor: DS.Colors.alarmTint
+            tintColor: DS.Colors.workout
         )
         let configuration = AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>.alarm(
             schedule: .fixed(date),
             attributes: attributes,
+            secondaryIntent: OpenWorkoutIntent(),
             sound: Self.alarmSound()
         )
         try await AlarmManager.shared.schedule(id: Self.sharedRestAlarmId, configuration: configuration)

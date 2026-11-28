@@ -5,11 +5,15 @@ public struct WorkoutRecordSet: Codable, Equatable, Hashable {
     public var done: Bool
     public var weightKg: Double?
     public var reps: Int?
+    public var durationSec: Int?
+    public var distanceM: Int?
 
-    public init(done: Bool = true, weightKg: Double? = nil, reps: Int? = nil) {
+    public init(done: Bool = true, weightKg: Double? = nil, reps: Int? = nil, durationSec: Int? = nil, distanceM: Int? = nil) {
         self.done = done
         self.weightKg = weightKg
         self.reps = reps
+        self.durationSec = durationSec
+        self.distanceM = distanceM
     }
 }
 
@@ -22,6 +26,8 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
     public var targetReps: Int?
     public var perSide: Bool
     public var sets: [WorkoutRecordSet]
+    /// Nil is reps × weight.
+    public var kind: ExerciseKind?
 
     public init(
         id: String = UUID().uuidString,
@@ -30,8 +36,10 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         bodyweight: Bool = false,
         targetReps: Int? = nil,
         perSide: Bool = false,
-        sets: [WorkoutRecordSet]
+        sets: [WorkoutRecordSet],
+        kind: ExerciseKind? = nil
     ) {
+        self.kind = kind
         self.id = id
         self.exerciseId = exerciseId
         self.name = name
@@ -140,7 +148,10 @@ public enum WorkoutHistory {
                 bodyweight: exercise.bodyweight ?? false,
                 targetReps: exercise.reps,
                 perSide: exercise.perSide ?? false,
-                sets: exercise.sets.map { WorkoutRecordSet(done: $0.done, weightKg: $0.weightKg, reps: $0.reps) }
+                sets: exercise.sets.map {
+                    WorkoutRecordSet(done: $0.done, weightKg: $0.weightKg, reps: $0.reps, durationSec: $0.durationSec, distanceM: $0.distanceM)
+                },
+                kind: exercise.kind
             )
         }
         guard exercises.contains(where: { !$0.doneSets.isEmpty }) else { return nil }
@@ -237,12 +248,14 @@ public enum WorkoutHistory {
         planWeightKg: Double?,
         bodyweight: Bool,
         stepKg: Double?,
-        last: WorkoutRecordExercise?
+        last: WorkoutRecordExercise?,
+        raise: Bool = true
     ) -> (weightKg: Double?, reps: Int, progressed: Bool) {
         guard let last else { return (planWeightKg, planReps, false) }
         let done = last.doneSets
         let goalReps = last.targetReps ?? planReps
-        let allDone = done.count >= max(planSets, last.sets.count) && done.allSatisfy { ($0.reps ?? 0) >= goalReps }
+        // «Настройки → Тренировка → Прибавлять вес» off: last time's weight and reps, never raised.
+        let allDone = raise && done.count >= max(planSets, last.sets.count) && done.allSatisfy { ($0.reps ?? 0) >= goalReps }
         let lastWeight = done.compactMap { $0.weightKg }.max()
         let step = stepKg ?? WorkoutSessionEdit.defaultStepKg
 
@@ -261,19 +274,25 @@ public enum WorkoutHistory {
     }
 
     /// Fills «в прошлый раз» and today's targets for a workout about to start.
-    public static func prepared(_ exercises: [SessionExercise], history records: [WorkoutRecord]) -> [SessionExercise] {
-        exercises.map { exercise in
+    public static func prepared(_ exercises: [SessionExercise], history records: [WorkoutRecord],
+                                raise: Bool? = nil) -> [SessionExercise] {
+        let raise = raise ?? SectionPrefs.raiseWeight()
+        return exercises.map { exercise in
             var next = exercise
             let last = lastPerformance(records, exerciseId: exercise.exerciseId, name: exercise.baseName)
-            next.lastTime = last.map { $0.sets.map { SetLog(done: $0.done, weightKg: $0.weightKg, reps: $0.reps) } }
-            guard let reps = exercise.reps else { return next }
+            next.lastTime = last.map { $0.sets.map {
+                SetLog(done: $0.done, weightKg: $0.weightKg, reps: $0.reps, durationSec: $0.durationSec, distanceM: $0.distanceM)
+            } }
+            // shortcut: timed sets get no automatic progression yet; add «+5 с» here if asked.
+            guard !exercise.isTimed, let reps = exercise.reps else { return next }
             let goal = target(
                 planReps: reps,
                 planSets: exercise.rests.count,
                 planWeightKg: exercise.planWeightKg ?? exercise.weightKg,
                 bodyweight: exercise.bodyweight ?? false,
                 stepKg: exercise.weightStepKg,
-                last: last
+                last: last,
+                raise: raise
             )
             next.weightKg = goal.weightKg
             next.reps = goal.reps
@@ -307,7 +326,9 @@ public enum WorkoutHistory {
                 restAfterExercise: rests[rests.count - 1],
                 weightKg: exercise.planWeightKg,
                 bodyweight: exercise.bodyweight,
-                weightStepKg: exercise.weightStepKg
+                weightStepKg: exercise.weightStepKg,
+                kind: exercise.kind,
+                targetSec: exercise.targetSec
             )
         }
         let changed = exercises.count != day.exercises.count
@@ -329,6 +350,8 @@ public enum WorkoutHistory {
             && a.weightKg == b.weightKg
             && (a.bodyweight ?? false) == (b.bodyweight ?? false)
             && (a.weightStepKg ?? WorkoutSessionEdit.defaultStepKg) == (b.weightStepKg ?? WorkoutSessionEdit.defaultStepKg)
+            && (a.kind ?? .repsWeight) == (b.kind ?? .repsWeight)
+            && a.targetSec == b.targetSec
     }
 
     // MARK: - Statistics

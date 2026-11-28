@@ -669,6 +669,7 @@ public final class WorkoutStore: ObservableObject {
         case "skipRest": return "Отдых пропущен"
         case "acknowledge": return "Следующий подход"
         case "startNow": return "Подход начат"
+        case "startTimer": return "Отсчёт начат"
         case "setSets": return "Подходы изменены"
         default: return nil
         }
@@ -743,6 +744,13 @@ public final class WorkoutStore: ObservableObject {
 
     public var records: [WorkoutRecord] { history.records }
 
+    #if DEBUG
+    /// Screenshots only (`--screenshot-demo-data`): made-up history in memory, not written anywhere.
+    public func showDemoHistory(_ records: [WorkoutRecord]) {
+        history.records = records
+    }
+    #endif
+
     /// Saves an edited workout or one added by hand.
     public func saveRecord(_ record: WorkoutRecord, now: Int64 = WorkoutStore.nowMs()) {
         let exists = history.records.contains { $0.id == record.id }
@@ -788,9 +796,16 @@ public final class WorkoutStore: ObservableObject {
 
     /// Resting sets the alarm for the deadline. Alerting keeps it: cancelling there silences a ringing alarm after a couple of seconds
     /// whenever the app is open and moves the session from resting to alerting. Pause, a new set, finishing or no workout cancel it.
-    public nonisolated static func restAlarmAction(for session: WorkoutSessionState?) -> RestAlarmAction {
+    /// A running timed set rings at its target («Время вышло: Планка»); past the target it is left alone like a ringing rest.
+    public nonisolated static func restAlarmAction(for session: WorkoutSessionState?, now: Int64 = nowMs()) -> RestAlarmAction {
         guard let session else { return .cancel }
         switch session.phase {
+        case .working:
+            guard let started = session.setTimerStartedAt, session.exercises.indices.contains(session.exerciseIndex) else { return .cancel }
+            let exercise = session.exercises[session.exerciseIndex]
+            let end = started + Int64(exercise.target) * 1000
+            if now >= end { return .keep }
+            return .schedule(Date(timeIntervalSince1970: Double(end) / 1000.0), LiveRestAlarmService.timeUpPrefix + exercise.baseName)
         case .resting:
             guard let deadline = session.deadline, session.exercises.indices.contains(session.exerciseIndex) else { return .cancel }
             return .schedule(Date(timeIntervalSince1970: Double(deadline) / 1000.0), session.exercises[session.exerciseIndex].name)
@@ -802,7 +817,7 @@ public final class WorkoutStore: ObservableObject {
     }
 
     private func syncRestAlarm(now: Int64) {
-        let action = Self.restAlarmAction(for: activeSession)
+        let action = Self.restAlarmAction(for: activeSession, now: now)
         if action == .keep { return }
         var fire: (date: Date, name: String)?
         if case .schedule(let date, let name) = action { fire = (date, name) }

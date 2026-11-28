@@ -20,6 +20,16 @@ struct ReadFullAlarmIntent: LiveActivityIntent {
     }
 }
 
+/// «Открыть» on the rest alarm and the workout reminder: the app opens on the workout.
+struct OpenWorkoutIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Открыть тренировку"
+    static var openAppWhenRun = true
+    func perform() async throws -> some IntentResult {
+        await MainActor.run { DeepLinks.shared.open(.workout) }
+        return .result()
+    }
+}
+
 /// Метаданные будильника SanPlan, сохраняемые системой AlarmKit.
 public struct SanPlanAlarmMetadata: AlarmMetadata, Hashable {
     public let planId: String
@@ -292,7 +302,9 @@ public final class AlarmCoordinator: ObservableObject {
         isSyncing = true
         defer { finishOperation() }
 
-        let planResult = NativePlanPlanner.planAlarms(plans: plans, referenceDate: Date(), maxCap: 50)
+        // The workout reminder (Settings → Тренировка) rides along as plan-like entries of its own.
+        let now = Date()
+        let planResult = NativePlanPlanner.planAlarms(plans: plans + WorkoutReminder.plans(defaults: userDefaults, now: now), referenceDate: now, maxCap: 50)
         let desiredAlarms = planResult.scheduledAlarms
         var currentWarnings = planResult.warnings
         var currentErrors: [String] = []
@@ -456,13 +468,13 @@ public final class AlarmCoordinator: ObservableObject {
         let testId = UUID()
         let metadata = SanPlanAlarmMetadata(
             planId: "sanplan-test-single",
-            title: "Тестовый будильник ARNA",
+            title: "Тестовый будильник A-san",
             targetDate: fireDate,
             offsetMinutes: 0
         )
 
         let alertPresentation = AlarmPresentation.Alert(
-            title: LocalizedStringResource(stringLiteral: "Тестовый будильник ARNA — проверка экрана блокировки"),
+            title: LocalizedStringResource(stringLiteral: "Тестовый будильник A-san — проверка экрана блокировки"),
             stopButton: AlarmButton(text: "Закрыть", textColor: .white, systemImageName: "stop.circle")
         )
         let attributes = AlarmAttributes(
@@ -482,7 +494,7 @@ public final class AlarmCoordinator: ObservableObject {
             registry.records[testId.uuidString] = RegisteredAlarmRecord(
                 uuidString: testId.uuidString,
                 planId: "sanplan-test-single",
-                title: "Тестовый будильник ARNA",
+                title: "Тестовый будильник A-san",
                 fireDate: fireDate,
                 offsetMinutes: 0,
                 createdAt: Date(),
@@ -551,7 +563,7 @@ public final class AlarmCoordinator: ObservableObject {
             hasUserOptedIn = false
             needsResync = false
             queuedPlans = nil
-            statusMessage = "Все будильники ARNA успешно удалены."
+            statusMessage = "Все будильники A-san успешно удалены."
             syncErrors.removeAll()
         } else {
             statusMessage = "Не удалось отменить: \(failedList.joined(separator: ", ")). Они будут повторены при следующей очистке."
@@ -614,11 +626,15 @@ public final class AlarmCoordinator: ObservableObject {
 
     private func scheduleAlarmKitEntry(alarm: PlannedAlarm) async throws {
         let systemTitle = Self.formatSystemAlarmTitle(alarm: alarm)
+        // The workout reminder opens the workout; a plan opens its full text.
+        let isWorkout = alarm.planId.hasPrefix(WorkoutReminder.idPrefix)
 
         let alertPresentation = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: systemTitle),
             stopButton: AlarmButton(text: "Закрыть", textColor: .white, systemImageName: "stop.circle"),
-            secondaryButton: AlarmButton(text: "Прочитать", textColor: .white, systemImageName: "text.alignleft"),
+            secondaryButton: isWorkout
+                ? AlarmButton(text: "Открыть", textColor: .white, systemImageName: "figure.strengthtraining.traditional")
+                : AlarmButton(text: "Прочитать", textColor: .white, systemImageName: "text.alignleft"),
             secondaryButtonBehavior: .custom
         )
         let metadata = SanPlanAlarmMetadata(
@@ -632,12 +648,9 @@ public final class AlarmCoordinator: ObservableObject {
             metadata: metadata,
             tintColor: DS.Colors.alarmTint
         )
-        let configuration = AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>.alarm(
-            schedule: .fixed(alarm.alarmDate),
-            attributes: attributes,
-            secondaryIntent: ReadFullAlarmIntent(planTitle: alarm.planTitle),
-            sound: PlanAlarmSound.alertSound()
-        )
+        let configuration: AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata> = isWorkout
+            ? .alarm(schedule: .fixed(alarm.alarmDate), attributes: attributes, secondaryIntent: OpenWorkoutIntent(), sound: PlanAlarmSound.alertSound())
+            : .alarm(schedule: .fixed(alarm.alarmDate), attributes: attributes, secondaryIntent: ReadFullAlarmIntent(planTitle: alarm.planTitle), sound: PlanAlarmSound.alertSound())
         try await service.schedule(id: alarm.id, configuration: configuration)
     }
 

@@ -36,9 +36,31 @@ public enum ExerciseLibrary {
             "Велосипед", "Ролик для пресса", "Мёртвый жук", "Обратные скручивания"
         ]),
         Group(id: "cardio", title: "Кардио и всё тело", exercises: [
+            "Бег", "Беговая дорожка", "Велотренажёр", "Гребной тренажёр", "Ходьба",
             "Бёрпи", "Прыжки со скакалкой", "Махи гирей", "Трастеры", "Альпинист", "Прыжки на тумбу"
         ]),
     ]
+
+    /// How a picked exercise is counted at first; the user can change it. Unknown names are reps × weight,
+    /// and so are the reps-based moves of the cardio group (burpees, swings).
+    public static func kind(of name: String) -> ExerciseKind {
+        let key = normalize(name)
+        if cardioNames.contains(key) { return .cardio }
+        if timedNames.contains(key) { return .time }
+        return .repsWeight
+    }
+
+    /// The first target of a timed exercise: a minute to hold, twenty minutes of cardio.
+    public static func defaultTarget(_ kind: ExerciseKind) -> Int? {
+        switch kind {
+        case .repsWeight: return nil
+        case .time: return 60
+        case .cardio: return 20 * 60
+        }
+    }
+
+    private static let timedNames: Set<String> = ["планка", "боковая планка", "прыжки со скакалкой"]
+    private static let cardioNames: Set<String> = ["бег", "беговая дорожка", "велотренажер", "гребной тренажер", "ходьба"]
 
     public static var allExercises: [String] {
         groups.flatMap(\.exercises)

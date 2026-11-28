@@ -1,11 +1,16 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Деньги, round 6: a 1:1 port of docs/design/canvas-r5/Money.html. The header scrolls with the content;
+/// the day limit and «Обзор / План / Операции» come first; the bottom bar «Кофе 1200 · Добавить» is the section's «+»
+/// (voice or text), and what it adds lands in «Операции». Everything takes the section colour from `sectionAccent`.
 public struct FinanceScreen: View {
     @Binding var showSettings: Bool
     @ObservedObject private var store: FinanceStore
     @ObservedObject private var inputs: InputDrafts
     @ObservedObject private var dictation: SpeechDictation
+    /// The account's key session: the backup file is sealed with a key derived from its data key.
+    @ObservedObject private var vault: VaultKeySession
     /// Reads phrases through the server's Gemini; nil keeps everything on the phone's own rules.
     private let client: APIClient?
 
@@ -24,19 +29,23 @@ public struct FinanceScreen: View {
     /// How the last phrase was read, shown above the drafts.
     @State private var parseNote: String? = nil
 
-    // Composer & stats visibility
-    @State private var showComposer: Bool = false
+    // Composer & stats
+    @FocusState private var composerFocused: Bool
     @State private var horizonDays: Int = 30
     @State private var recordToDelete: FinanceRecord? = nil
     @State private var recordToEdit: FinanceRecord? = nil
     @State private var recordToCategorize: FinanceRecord? = nil
 
-    // Tabs, pinned header and the operations feed
+    // Tabs and the operations feed
     @State private var tab: FinanceTab = .overview
+    /// «Траты по дням»: week or month; a deep link can ask for either.
+    @State private var period: DeepLink.Period = .week
     @State private var showBreakdown = false
     @State private var showReconcile = false
-    @State private var feedExpanded = false
     @State private var ledgerFilter = LedgerFilter(month: FinanceText.currentMonth())
+    @State private var didApplyScreenshotRoute = false
+    /// Read so «можно сегодня», the month and the week are drawn again when the day turns over.
+    @Environment(\.dayKey) private var dayKey
 
     // Vault Import / Export
     @State private var showExportSheet: Bool = false
@@ -44,24 +53,62 @@ public struct FinanceScreen: View {
     /// What the single file importer is open for; SwiftUI presents only one importer per screen.
     @State private var importsStatement = false
     @State private var pickedStatement: URL?
+    /// Only for opening an older backup protected by a password.
     @State private var vaultPasswordPrompt: String = ""
-    @State private var vaultPasswordConfirm: String = ""
     @State private var isExporting: Bool = false
     @State private var isImporting: Bool = false
     @State private var pendingImportEnvelope: FinanceVaultEnvelope? = nil
     @State private var pendingImportState: FinanceState? = nil
     @State private var exportedDocument: EncryptedVaultDocument? = nil
 
-    public init(store: FinanceStore, inputs: InputDrafts, dictation: SpeechDictation, client: APIClient? = nil, showSettings: Binding<Bool>) {
+    @Environment(\.sectionAccent) private var accent
+
+    public init(store: FinanceStore, inputs: InputDrafts, dictation: SpeechDictation, vault: VaultKeySession, client: APIClient? = nil, showSettings: Binding<Bool>) {
         self.store = store
         self.inputs = inputs
         self.dictation = dictation
+        self.vault = vault
         self.client = client
         self._showSettings = showSettings
     }
 
     /// Gregorian day in Qyzylorda whatever calendar the phone uses.
     private var todayString: String { FinanceText.today() }
+
+    /// «НОЯБРЬ»: only the month; the net has its own large line «Чистыми за ноябрь» under the day limit.
+    private var moneyKicker: String {
+        FinanceText.monthName(currentMonthString)
+    }
+
+    /// «Чистыми за ноябрь +197 972 ₸» under «Можно потратить сегодня»; nil without a balance.
+    private var monthNet: (month: String, minor: Int64)? {
+        guard let clean = snapshot?.cleanMinor else { return nil }
+        return (FinanceText.monthName(currentMonthString), clean)
+    }
+
+    /// Траты этого месяца и сумма лимитов в тенге, для «Можно потратить сегодня» по нажатию.
+    private var monthSpending: (spent: Int64, limit: Int64)? {
+        guard let limits = store.state.budget?.limits, !limits.isEmpty else { return nil }
+        let byCategory = store.periodSummary(from: String(todayString.prefix(7)) + "-01", to: todayString).byCategory
+        let spent = limits.keys.reduce(Int64(0)) { $0 + (byCategory[$1] ?? 0) }
+        return (spent, limits.values.reduce(0, +) / FinanceBudgeting.oneTenge)
+    }
+
+    /// «Чистыми X ₸» and why, under the day limit (was the pinned CleanHeader).
+    private var cleanLine: (amount: String, note: String, warns: Bool)? {
+        guard let s = snapshot else { return nil }
+        guard let clean = s.cleanMinor else {
+            return ("—", "Остаток не указан: напишите внизу «остаток 150000» или загрузите выписку", true)
+        }
+        let amount = FinanceText.money(clean)
+        if clean < 0 { return (amount, "Не хватает \(FinanceText.money(-clean)) на план месяца", true) }
+        if let asOf = s.asOf, s.isStale {
+            return (amount, "остаток на \(FinanceText.dayMonth(asOf)) · пора загрузить свежую выписку", true)
+        }
+        if s.limits.isEmpty { return (amount, "Лимитов нет — на повседневные траты ничего не учтено", true) }
+        guard let asOf = s.asOf else { return (amount, "на счетах", false) }
+        return (amount, "на счетах на \(FinanceText.dayMonth(asOf))", false)
+    }
 
     private var currentMonthString: String {
         String(todayString.prefix(7))
@@ -89,60 +136,86 @@ public struct FinanceScreen: View {
     public var body: some View {
         ZStack {
             DS.Colors.canvas.ignoresSafeArea()
+            MoneyBackdrop(accent: accent)
+                .ignoresSafeArea(edges: .top)
 
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
-                    headerBar(proxy)
-                        .padding(.horizontal, DS.Metrics.screenGutter)
-
-                    if !store.state.records.isEmpty {
-                        VStack(spacing: DS.Metrics.spacing12) {
-                            Picker("Раздел", selection: $tab) {
-                                ForEach(FinanceTab.allCases) { Text($0.title).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-                        }
-                        .padding(.horizontal, DS.Metrics.screenGutter)
-                        .padding(.bottom, DS.Metrics.spacing12)
-                    }
-
                     ScrollView {
-                        VStack(spacing: DS.Metrics.spacing24) {
-                            // Сводка прокручивается вместе с разделом и не закрывает его содержимое.
+                        VStack(alignment: .leading, spacing: MoneyStyle.blockGap) {
+                            ScreenHeader("Деньги", kicker: moneyKicker) {}
+
+                            // As on the canvas: the day's number first, then the section switcher.
                             if !store.state.records.isEmpty {
-                                VStack(spacing: DS.Metrics.spacing12) {
-                                    CleanHeader(snapshot: snapshot) { showBreakdown = true }
-                                    CanSpendTodayCard(result: store.canSpendToday(on: todayString))
-                                }
+                                CanSpendTodayCard(
+                                    result: store.canSpendToday(on: todayString),
+                                    month: monthSpending,
+                                    clean: cleanLine,
+                                    net: monthNet,
+                                    onBreakdown: { showBreakdown = true },
+                                    onSetLimits: { tab = .plan }
+                                )
+                                .tourTarget("money.canSpend")
+                                ArnaSegmented("Раздел денег", selection: $tab, options: FinanceTab.allCases.map { ($0, $0.title) })
+                                    .tourTarget("money.sections")
                             }
                             messages
 
-                            if showComposer || !drafts.isEmpty {
-                                composerSection.id("composer")
-                            }
                             if !drafts.isEmpty {
-                                reviewSection
+                                reviewSection.id("review")
                             }
 
                             if store.state.records.isEmpty {
-                                if !showComposer && drafts.isEmpty {
+                                if drafts.isEmpty {
                                     emptyStateView
                                 }
                                 statementsSection
+                                    .tourTarget("money.statements")
                                 vaultActionsSection
                             } else {
                                 tabContent
                             }
                         }
-                        .padding(.horizontal, DS.Metrics.screenGutter)
-                        .padding(.top, DS.Metrics.spacing4)
-                        .padding(.bottom, DS.Metrics.spacing32)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 18)
+                        .padding(.bottom, 24)
                     }
+                    .tourScrollHost()
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: drafts.isEmpty) { _, isEmpty in
+                        guard !isEmpty else { return }
+                        withAnimation { proxy.scrollTo("review", anchor: .top) }
+                    }
+
+                    composerBar
                 }
             }
         }
         .onAppear {
+            applyScreenshotRoute()
             store.refreshSummary(today: todayString, horizonDays: horizonDays)
+        }
+        .onChange(of: dayKey) { old, new in
+            store.refreshSummary(today: todayString, horizonDays: horizonDays)
+            // A new month: the ledger that showed «this month» shows the new one; a month picked on purpose stays.
+            if let month = ledgerFilter.month {
+                ledgerFilter.month = DayTurn.follow(selected: month, oldToday: String(old.prefix(7)), newToday: String(new.prefix(7)))
+            }
+        }
+        .onReceive(DeepLinks.shared.$pending) { link in
+            guard let link else { return }
+            switch link {
+            case .moneyOverview(let p):
+                tab = .overview
+                period = p
+            case .moneyPlan:
+                tab = .plan
+            case .moneyOperations:
+                tab = .operations
+            default:
+                return
+            }
+            DeepLinks.shared.consume()
         }
         .fileExporter(
             isPresented: $showExportSheet,
@@ -180,8 +253,9 @@ public struct FinanceScreen: View {
             Button("Удалить", role: .destructive) {
                 if let rec = recordToDelete {
                     do {
-                        try store.remove(recordId: rec.id, today: todayString)
-                        statusMessage = "Запись удалена."
+                        let next = try removeFinanceRecord(state: store.state, id: rec.id)
+                        try store.replaceStateUndoable(with: next, today: todayString, message: "Удалено: \(rec.title)")
+                        statusMessage = nil
                     } catch {
                         errorMessage = error.localizedDescription
                     }
@@ -189,7 +263,7 @@ public struct FinanceScreen: View {
                 }
             }
         } message: {
-            Text("Запись будет удалена, а статистика пересчитана.")
+            Text("Статистика пересчитается. Сразу после удаления можно нажать «Отменить».")
         }
         .confirmationDialog(
             "Категория операции",
@@ -205,57 +279,80 @@ public struct FinanceScreen: View {
             Text(record.title)
         }
         .sheet(item: $recordToEdit) { record in
-            if record.importId == nil {
-                ManualEditSheet(
-                    record: record,
-                    onSave: { edit in
-                        let failure = applyChange("Запись обновлена.") { try FinanceBudgeting.editManual($0, id: record.id, edit) }
-                        if failure == nil { recordToEdit = nil }
-                        return failure
-                    },
-                    onDelete: {
-                        recordToEdit = nil
-                        recordToDelete = record
-                    },
-                    onCancel: { recordToEdit = nil }
-                )
-            } else {
-            RecordEditSheet(
-                record: record,
-                onSave: { edit in
-                    do {
-                        try store.replaceState(with: StatementImport.edit(record.id, edit, in: store.state), today: todayString)
-                        statusMessage = "Запись обновлена."
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                    recordToEdit = nil
-                },
-                onDelete: {
-                    recordToEdit = nil
-                    recordToDelete = record
-                },
-                onCancel: { recordToEdit = nil }
-            )
+            Group {
+                if record.importId == nil {
+                    ManualEditSheet(
+                        record: record,
+                        onSave: { edit in
+                            let failure = applyChange("Запись обновлена.") { try FinanceBudgeting.editManual($0, id: record.id, edit) }
+                            if failure == nil { recordToEdit = nil }
+                            return failure
+                        },
+                        onDelete: {
+                            recordToEdit = nil
+                            recordToDelete = record
+                        },
+                        onCancel: { recordToEdit = nil }
+                    )
+                } else {
+                    RecordEditSheet(
+                        record: record,
+                        onSave: { edit in
+                            do {
+                                try store.replaceStateUndoable(with: StatementImport.edit(record.id, edit, in: store.state), today: todayString, message: "Запись обновлена")
+                                statusMessage = nil
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                            recordToEdit = nil
+                        },
+                        onDelete: {
+                            recordToEdit = nil
+                            recordToDelete = record
+                        },
+                        onCancel: { recordToEdit = nil }
+                    )
+                }
             }
+            .environment(\.sectionAccent, accent)
+            .tint(accent)
         }
         .sheet(isPresented: $showBreakdown) {
             CleanBreakdownSheet(snapshot: snapshot, onSetLimits: {
                 showBreakdown = false
                 tab = .plan
             }) { showBreakdown = false }
+            .environment(\.sectionAccent, accent)
         }
         .sheet(isPresented: $showReconcile) {
             ReconcileSheet(today: todayString, apply: financeApply) { showReconcile = false }
+                .environment(\.sectionAccent, accent)
         }
         .onChange(of: store.state.records.isEmpty) { _, isEmpty in
             // Sign-out or a reset empties the state: nothing typed into the feed may outlive it.
             if isEmpty {
                 ledgerFilter = LedgerFilter(month: currentMonthString)
-                feedExpanded = false
                 tab = .overview
+                period = .week
             }
         }
+    }
+
+    /// Debug screenshots: made-up money in memory and the asked-for tab (money-overview / money-plan / money-ops).
+    private func applyScreenshotRoute() {
+        #if DEBUG
+        guard !didApplyScreenshotRoute else { return }
+        didApplyScreenshotRoute = true
+        if ScreenshotRoute.demoData {
+            store.showScreenshotDemo(MoneyDemo.state(today: todayString), today: todayString)
+        }
+        switch ScreenshotRoute.screen ?? "" {
+        case "money-overview": tab = .overview
+        case "money-plan": tab = .plan
+        case "money-ops": tab = .operations
+        default: break
+        }
+        #endif
     }
 
     // MARK: - Tabs
@@ -268,13 +365,13 @@ public struct FinanceScreen: View {
                 store: store,
                 today: todayString,
                 apply: financeApply,
+                period: $period,
                 onCategory: { category in
                     ledgerFilter = LedgerFilter(
                         month: currentMonthString,
                         kind: .expense,
                         category: category == "Остальное" ? nil : category
                     )
-                    feedExpanded = true
                     tab = .operations
                 },
                 onOpenPlan: { tab = .plan }
@@ -282,15 +379,17 @@ public struct FinanceScreen: View {
         case .plan:
             FinancePlanTab(store: store, today: todayString, apply: financeApply)
         case .operations:
-            ManualEntriesCard(state: store.state) { recordToEdit = $0 }
+            // Top to bottom: «Выписки из банка» with the folded «История загрузок», then the folded «История операций».
+            statementsSection
+                .tourTarget("money.statements")
             OperationsFeed(
-                store: store, filter: $ledgerFilter, expanded: $feedExpanded,
+                store: store, filter: $ledgerFilter,
                 onEdit: { recordToEdit = $0 },
                 onDelete: { recordToDelete = $0 },
                 onCategory: { recordToCategorize = $0 }
             )
+            ManualEntriesCard(state: store.state) { recordToEdit = $0 }
             ReconcileCard(snapshot: snapshot) { showReconcile = true }
-            statementsSection
             vaultActionsSection
         }
     }
@@ -312,8 +411,8 @@ public struct FinanceScreen: View {
         if let stat = statusMessage {
             Card {
                 Text(stat)
-                    .font(.subheadline)
-                    .foregroundColor(DS.Colors.positive)
+                    .font(DS.Fonts.text(15, .medium))
+                    .foregroundColor(accent)
             }
         }
     }
@@ -337,7 +436,12 @@ public struct FinanceScreen: View {
     private func applyChange(_ message: String?, _ change: (FinanceState) throws -> FinanceState) -> String? {
         errorMessage = nil
         do {
-            try store.replaceState(with: change(store.state), today: todayString)
+            let next = try change(store.state)
+            if let message {
+                try store.replaceStateUndoable(with: next, today: todayString, message: message)
+            } else {
+                try store.replaceState(with: next, today: todayString)
+            }
             statusMessage = message
             return nil
         } catch {
@@ -355,29 +459,49 @@ public struct FinanceScreen: View {
         }
     }
 
-    // MARK: - Header Bar
+    // MARK: - Bottom composer (the section's «+»)
 
-    private func headerBar(_ proxy: ScrollViewProxy) -> some View {
-        ScreenHeader("Деньги") {
-            CircleIconButton(
-                icon: "plus",
-                accessibilityLabel: "Добавить запись"
-            ) {
-                showComposer = true
-                // The composer sits above the tab content; bring it into view from any scroll position.
-                DispatchQueue.main.async {
-                    withAnimation { proxy.scrollTo("composer", anchor: .top) }
+    private var composerBar: some View {
+        VStack(spacing: 0) {
+            if let speechError = dictation.errorMessage {
+                Text(speechError)
+                    .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                    .foregroundColor(DS.Colors.warning)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+            }
+            MoneyComposerBar(
+                text: Binding(get: { inputs.money }, set: { inputs.edit($0, for: .money) }),
+                focus: $composerFocused,
+                isListening: dictation.isListening(to: .money),
+                level: dictation.level,
+                isBusy: isParsing,
+                onMic: {
+                    if dictation.isListening(to: .money) {
+                        dictation.stop()
+                    } else {
+                        // Speech becomes text on the phone (Apple Speech); only the text is read by the server.
+                        Task { await dictation.start(into: .money) }
+                    }
+                },
+                onAdd: {
+                    // Empty field: «Добавить» opens the keyboard; with text it reads the phrase into drafts.
+                    if textInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        composerFocused = true
+                    } else {
+                        dictation.stop()
+                        composerFocused = false
+                        parseEnteredText()
+                    }
+                },
+                onClear: {
+                    dictation.stop()
+                    inputs.clear(.money)
                 }
-            }
-            CircleIconButton(
-                icon: "person.crop.circle",
-                accessibilityLabel: "Настройки"
-            ) {
-                showSettings = true
-            }
+            )
         }
-        .padding(.top, DS.Metrics.spacing16)
-        .padding(.bottom, DS.Metrics.spacing12)
+        .background(DS.Colors.canvas)
     }
 
     // MARK: - Empty State
@@ -386,92 +510,21 @@ public struct FinanceScreen: View {
         Card {
             VStack(spacing: DS.Metrics.spacing16) {
                 EmptyState(
-                    title: "Финансовый учёт пуст",
-                    message: "Записывай остатки, доходы, расходы и регулярные платежи обычным текстом на русском языке.",
+                    title: "Сколько у вас денег сейчас?",
+                    message: "Напишите внизу обычным текстом: «остаток 100000», «обед 2500», «зарплата 300000». Можно голосом.",
                     icon: "creditcard"
                 )
 
-                PillButton("Добавить первую запись") {
-                    showComposer = true
+                MoneyPrimaryButton("Добавить первую запись") {
+                    composerFocused = true
                 }
+                .accessibilityIdentifier("money-first-record")
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    // MARK: - Composer Section
-
-    private var composerSection: some View {
-        Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
-                HStack {
-                    SectionHeader(store.state.records.isEmpty ? "Сколько у тебя денег сейчас?" : "Новая запись")
-
-                    if !store.state.records.isEmpty {
-                        Button("Скрыть") {
-                            showComposer = false
-                        }
-                        .font(.subheadline)
-                        .foregroundColor(DS.Colors.accent)
-                    }
-                }
-
-                Text("Например: «У меня сейчас 100 тысяч тенге» или «Вчера потратил 2500 на обед; получил 20000 за работу».")
-                    .font(.caption)
-                    .foregroundColor(DS.Colors.textSecondary)
-
-                Picker("Определить по фразе", selection: $kindHint) {
-                    Text("Определить по фразе").tag("")
-                    Text("Остаток сейчас").tag("balance")
-                    Text("Полученный доход").tag("income")
-                    Text("Расход").tag("expense")
-                    Text("Регулярный платёж").tag("obligation")
-                    Text("Цель накопления").tag("goal")
-                    Text("Ожидаемый доход").tag("planned_income")
-                }
-                .pickerStyle(.menu)
-                .accentColor(DS.Colors.accent)
-                .padding(.vertical, 4)
-
-                ComposerField(
-                    placeholder: "Например: потратил 2500 на обед",
-                    text: Binding(get: { inputs.money }, set: { inputs.edit($0, for: .money) }),
-                    isListening: dictation.isListening(to: .money),
-                    level: dictation.level,
-                    isBusy: isParsing,
-                    parseTitle: isParsing ? "Разбираю…" : "Разобрать",
-                    onMic: {
-                        if dictation.isListening(to: .money) {
-                            dictation.stop()
-                        } else {
-                            // Speech becomes text on the phone (Apple Speech); only the text is read by the server.
-                            Task { await dictation.start(into: .money) }
-                        }
-                    },
-                    onParse: {
-                        dictation.stop()
-                        parseEnteredText()
-                    },
-                    onClear: {
-                        dictation.stop()
-                        inputs.clear(.money)
-                    }
-                )
-
-                if let speechError = dictation.errorMessage {
-                    Text(speechError)
-                        .font(.caption)
-                        .foregroundColor(DS.Colors.warning)
-                }
-
-                Text(client == nil
-                     ? "Текст разбирается на устройстве."
-                     : "Фразу читает Gemini (Google) через сервер ARNA. Сервер её не хранит, Google может хранить по своим правилам. Остатки и история остаются на телефоне.")
-                    .font(.caption2)
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-        }
-    }
+    // MARK: - Parsing
 
     /// Gemini reads the phrase first, like in plans; without the network or quota the phone's own rules do.
     private func parseEnteredText() {
@@ -538,39 +591,60 @@ public struct FinanceScreen: View {
 
                 if let parseNote {
                     Text(parseNote)
-                        .font(.caption)
+                        .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
 
+                Picker("Определить по фразе", selection: $kindHint) {
+                    Text("Определить по фразе").tag("")
+                    Text("Остаток сейчас").tag("balance")
+                    Text("Полученный доход").tag("income")
+                    Text("Расход").tag("expense")
+                    Text("Регулярный платёж").tag("obligation")
+                    Text("Цель накопления").tag("goal")
+                    Text("Ожидаемый доход").tag("planned_income")
+                }
+                .pickerStyle(.menu)
+                .tint(accent)
+
                 if isDraftStale {
-                    Text("Текст изменён после разбора. Нажми «Разобрать» заново.")
-                        .font(.caption)
+                    Text("Текст изменён после разбора.")
+                        .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                         .foregroundColor(DS.Colors.warning)
+                    MoneyOutlineButton("Разобрать заново", icon: "arrow.clockwise", isLoading: isParsing) {
+                        dictation.stop()
+                        parseEnteredText()
+                    }
                 }
 
                 if let f = firstQuestion {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Уточни запись \(f.index + 1): \(f.question.label)")
-                            .font(.subheadline.weight(.semibold))
+                            .font(DS.Fonts.text(15, .semibold))
                             .foregroundColor(DS.Colors.warning)
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(DS.Colors.surfaceRaised)
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
                 ForEach(drafts.indices, id: \.self) { index in
                     draftCard(index: index)
                 }
 
-                PillButton(
+                MoneyPrimaryButton(
                     "Подтвердить и добавить (\(drafts.count))",
-                    style: .primary,
                     isEnabled: !drafts.isEmpty && missingQuestions.isEmpty && !isDraftStale
                 ) {
                     confirmDrafts()
                 }
+
+                Text(client == nil
+                     ? "Текст разбирается на устройстве."
+                     : "Фразу читает Gemini (Google) через сервер ARNA. Сервер её не хранит, Google может хранить по своим правилам. Остатки и история остаются на телефоне.")
+                    .font(DS.Fonts.text(12, .medium, relativeTo: .caption2))
+                    .foregroundColor(DS.Colors.textSecondary)
             }
         }
     }
@@ -580,15 +654,16 @@ public struct FinanceScreen: View {
         return VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
             HStack {
                 Text("Запись \(index + 1)")
-                    .font(.caption.weight(.semibold))
+                    .font(DS.Fonts.text(13, .semibold, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
                 Spacer()
                 Button("Убрать") {
                     drafts.remove(at: index)
                     draftEdited = true
                 }
-                .font(.caption)
+                .font(DS.Fonts.text(13, .semibold, relativeTo: .caption))
                 .foregroundColor(DS.Colors.destructive)
+                .frame(minHeight: DS.Metrics.minHitTarget)
             }
 
             // Kind selector
@@ -605,13 +680,14 @@ public struct FinanceScreen: View {
                 Text("Ожидаемый доход").tag("planned_income")
             }
             .pickerStyle(.menu)
+            .tint(accent)
 
             // Title field
             TextField(d.kind == "expense" ? "На что потрачено" : d.kind == "income" ? "Источник дохода" : "Название", text: Binding(
                 get: { d.title ?? "" },
                 set: { patchDraft(index: index, keyPath: \.title, value: $0.isEmpty ? nil : $0) }
             ))
-            .textFieldStyle(.roundedBorder)
+            .moneyField()
 
             // Amount field
             TextField("Сумма в ₸", text: Binding(
@@ -625,7 +701,7 @@ public struct FinanceScreen: View {
                 }
             ))
             .keyboardType(.numbersAndPunctuation)
-            .textFieldStyle(.roundedBorder)
+            .moneyField()
 
             // Date field
             if d.kind == "balance" || d.kind == "income" || d.kind == "expense" {
@@ -633,20 +709,15 @@ public struct FinanceScreen: View {
                     get: { d.date ?? "" },
                     set: { patchDraft(index: index, keyPath: \.date, value: $0.isEmpty ? nil : $0) }
                 ))
-                .textFieldStyle(.roundedBorder)
+                .moneyField()
             }
 
             // Frequency field
             if d.kind == "obligation" || d.kind == "planned_income" {
-                Picker("Периодичность", selection: Binding(
+                ArnaSegmented("Периодичность", selection: Binding(
                     get: { d.frequency ?? "" },
                     set: { patchDraft(index: index, keyPath: \.frequency, value: $0.isEmpty ? nil : $0) }
-                )) {
-                    Text("Как часто?").tag("")
-                    Text("Каждый месяц").tag("monthly")
-                    Text("Каждую неделю").tag("weekly")
-                }
-                .pickerStyle(.segmented)
+                ), options: [("monthly", "Каждый месяц"), ("weekly", "Каждую неделю")])
             }
 
             // Goal fields
@@ -662,13 +733,13 @@ public struct FinanceScreen: View {
                     }
                 ))
                 .keyboardType(.numbersAndPunctuation)
-                .textFieldStyle(.roundedBorder)
+                .moneyField()
 
                 TextField("Срок (ГГГГ-ММ-ДД) — необязательно", text: Binding(
                     get: { d.dueDate ?? "" },
                     set: { patchDraft(index: index, keyPath: \.dueDate, value: $0.isEmpty ? nil : $0) }
                 ))
-                .textFieldStyle(.roundedBorder)
+                .moneyField()
             }
 
             // Balance relation
@@ -682,11 +753,12 @@ public struct FinanceScreen: View {
                     Text("Нет, после остатка").tag("after")
                 }
                 .pickerStyle(.menu)
+                .tint(accent)
             }
         }
         .padding(12)
         .background(DS.Colors.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func patchDraft<T>(index: Int, keyPath: WritableKeyPath<FinanceDraft, T>, value: T) {
@@ -701,17 +773,16 @@ public struct FinanceScreen: View {
             try store.commit(drafts: drafts, today: todayString)
             self.drafts = []
             self.parseNote = nil
-            // What was just added shows first in «Добавлено вручную» on the operations tab.
+            // What was just added shows in the feed and first in «Добавлено вручную» on the operations tab.
             self.tab = .operations
             inputs.clear(.money)
             self.sourceText = ""
             self.kindHint = ""
             self.sourceHint = ""
             self.draftEdited = false
-            self.showComposer = false
             statusMessage = count == 1
-                ? "Добавлено. Запись — первая в «Добавлено вручную», её можно изменить или удалить."
-                : "Добавлено записей: \(count). Они первые в «Добавлено вручную», их можно изменить или удалить."
+                ? "Добавлено. Запись — в «Операциях» и первая в «Добавлено вручную», её можно изменить или удалить."
+                : "Добавлено записей: \(count). Они в «Операциях» и первые в «Добавлено вручную», их можно изменить или удалить."
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -724,30 +795,18 @@ public struct FinanceScreen: View {
             VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
                 SectionHeader("Сохранение и копия")
 
-                Text(store.state.records.isEmpty
-                     ? "Данные хранятся только на этом телефоне. Если есть копия с другого устройства, её можно восстановить."
-                     : "Данные хранятся только на этом телефоне. Копия — файл, защищённый вашим паролем; без пароля его не открыть.")
+                Text(storageText + " " + backupText)
                     .font(.caption)
                     .foregroundColor(DS.Colors.textSecondary)
 
                 VStack(spacing: DS.Metrics.spacing12) {
                     if !store.state.records.isEmpty {
-                        SecureField("Пароль для копии", text: $vaultPasswordPrompt)
-                            .textFieldStyle(.roundedBorder)
-
                         PillButton(
                             "Сохранить копию в Файлы",
                             style: .secondary,
-                            isEnabled: vaultPasswordPrompt.count >= 8
+                            isEnabled: hasAccountKey
                         ) {
                             exportVault()
-                        }
-
-                        if vaultPasswordPrompt.count < 8 {
-                            Text("Пароль — не короче 8 символов.")
-                                .font(.caption)
-                                .foregroundColor(DS.Colors.textSecondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
 
@@ -755,6 +814,32 @@ public struct FinanceScreen: View {
                         importsStatement = false
                         showImportSheet = true
                     }
+                }
+
+                // An older copy protected by a password: ask for it as before.
+                if let envelope = pendingImportEnvelope, pendingImportState == nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Эта копия защищена паролем. Введите пароль, которым её сохранили.")
+                            .font(.subheadline)
+                            .foregroundColor(DS.Colors.textSecondary)
+
+                        SecureField("Пароль от копии", text: $vaultPasswordPrompt)
+                            .moneyField()
+
+                        HStack(spacing: DS.Metrics.spacing12) {
+                            PillButton("Открыть копию", style: .secondary, isEnabled: vaultPasswordPrompt.count >= 8) {
+                                openPasswordBackup(envelope)
+                            }
+
+                            PillButton("Отмена", style: .secondary) {
+                                self.pendingImportEnvelope = nil
+                                self.vaultPasswordPrompt = ""
+                            }
+                        }
+                    }
+                    .padding(12)
+                    .background(DS.Colors.surfaceRaised)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
                 }
 
                 if let pendingState = pendingImportState {
@@ -789,13 +874,53 @@ public struct FinanceScreen: View {
         }
     }
 
+    /// The account's key is on this phone (signed in and loaded).
+    private var hasAccountKey: Bool {
+        vault.phase == .ready && vault.dataKey != nil
+    }
+
+    /// Where money lives now, from the store's storage state.
+    private var storageText: String {
+        switch store.storage {
+        case .cloud: return "Данные хранятся в облаке в зашифрованном виде и на этом телефоне."
+        case .migrating: return "Данные переносятся в облако в зашифрованном виде и пока хранятся на этом телефоне."
+        case .local: return "Данные хранятся только на этом телефоне."
+        }
+    }
+
+    private var backupText: String {
+        if store.state.records.isEmpty {
+            return "Если есть копия с другого устройства, её можно восстановить."
+        }
+        if hasAccountKey {
+            return "Копия зашифрована ключом вашего аккаунта: открыть её можно, войдя в этот же аккаунт Google."
+        }
+        return "Сохранить копию можно после входа в аккаунт Google: она шифруется ключом аккаунта."
+    }
+
     private func exportVault() {
+        // No unencrypted fallback: without the account key there is no copy.
+        guard hasAccountKey, let key = vault.dataKey else {
+            errorMessage = "Сохранить копию можно после входа в аккаунт Google."
+            return
+        }
+        do {
+            let backup = try FinanceVault.sealAccountBackup(state: store.state, accountKey: key)
+            let data = try JSONEncoder().encode(backup)
+            self.exportedDocument = EncryptedVaultDocument(data: data)
+            self.showExportSheet = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func openPasswordBackup(_ envelope: FinanceVaultEnvelope) {
+        let password = vaultPasswordPrompt
         Task {
             do {
-                let envelope = try await FinanceVault.sealFinance(state: store.state, password: vaultPasswordPrompt)
-                let data = try JSONEncoder().encode(envelope)
-                self.exportedDocument = EncryptedVaultDocument(data: data)
-                self.showExportSheet = true
+                let opened = try await FinanceVault.openFinance(envelope: envelope, password: password)
+                self.pendingImportState = opened
+                self.pendingImportEnvelope = nil
                 self.vaultPasswordPrompt = ""
             } catch {
                 errorMessage = error.localizedDescription
@@ -818,18 +943,19 @@ public struct FinanceScreen: View {
                 guard let json = String(data: data, encoding: .utf8) else {
                     throw FinanceVaultError.invalidEnvelope("Некорректный файл финансов.")
                 }
-                let envelope = try FinanceVault.readVaultEnvelope(from: json)
-                self.pendingImportEnvelope = envelope
-
-                // Prompt user to open envelope with password
-                Task {
-                    do {
-                        let opened = try await FinanceVault.openFinance(envelope: envelope, password: vaultPasswordPrompt)
-                        self.pendingImportState = opened
-                        self.vaultPasswordPrompt = ""
-                    } catch {
-                        errorMessage = error.localizedDescription
+                self.pendingImportState = nil
+                self.pendingImportEnvelope = nil
+                self.vaultPasswordPrompt = ""
+                switch try FinanceVault.backupKind(of: json) {
+                case .accountKey:
+                    let backup = try FinanceVault.readAccountBackup(from: json)
+                    guard hasAccountKey, let key = vault.dataKey else {
+                        throw FinanceVaultError.decryptionFailed(FinanceVault.accountKeyMissingMessage)
                     }
+                    self.pendingImportState = try FinanceVault.openAccountBackup(backup, accountKey: key)
+                case .password:
+                    // An older copy: the password field appears in the section.
+                    self.pendingImportEnvelope = try FinanceVault.readVaultEnvelope(from: json)
                 }
             } catch {
                 errorMessage = error.localizedDescription

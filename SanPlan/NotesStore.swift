@@ -98,6 +98,32 @@ public final class NotesStore: ObservableObject {
         syncAgain = false
     }
 
+    // MARK: Photos (this phone only, encrypted with the vault key; never synced)
+
+    private static let photoCollection = "note-photos"
+
+    private func photoURL(_ id: String) -> URL? {
+        fileURL?.deletingLastPathComponent().appendingPathComponent("note_photos", isDirectory: true)
+            .appendingPathComponent(id + ".sealed")
+    }
+
+    /// Seals the JPEG and returns its id for the note token, or nil when the vault is closed.
+    public func savePhoto(_ jpeg: Data) -> String? {
+        let id = Note.newID()
+        guard let key, let url = photoURL(id),
+              let sealed = try? VaultCrypto.seal(jpeg, key: key, collection: Self.photoCollection, id: id) else { return nil }
+        try? fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            try Data(sealed.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch { return nil }
+        return id
+    }
+
+    public func photo(_ id: String) -> Data? {
+        guard let key, let url = photoURL(id), let data = try? Data(contentsOf: url) else { return nil }
+        return try? VaultCrypto.open(String(decoding: data, as: UTF8.self), key: key, collection: Self.photoCollection, id: id)
+    }
+
     // MARK: Editing
 
     @discardableResult
@@ -151,6 +177,35 @@ public final class NotesStore: ObservableObject {
 
     public func dismissUndo() { recentlyDeleted = nil }
 
+    // MARK: Recently deleted (round 6)
+
+    /// Brings back a deleted note whose text is still kept («Отменить», Профиль → Недавно удалённые).
+    public func restore(_ id: String) {
+        guard var note = all[id], note.deleted, !note.text.isEmpty else { return }
+        if recentlyDeleted?.id == id { recentlyDeleted = nil }
+        note.deleted = false
+        note.updatedAt = max(now(), note.updatedAt + 1)
+        store(note)
+    }
+
+    /// Erases a deleted note's text for good. The empty tombstone stays, so other devices drop the note too.
+    public func purge(_ id: String) {
+        guard var note = all[id], note.deleted, !note.text.isEmpty else { return }
+        if recentlyDeleted?.id == id { recentlyDeleted = nil }
+        note.text = ""
+        note.pinned = false
+        note.updatedAt = max(now(), note.updatedAt + 1)
+        store(note)
+    }
+
+    #if DEBUG
+    /// Debug screenshots only: replaces what is shown with made-up notes. Nothing is sealed, cached or synced here.
+    func showDemo(_ notes: [Note]) {
+        all = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        recentlyDeleted = nil
+    }
+    #endif
+
     private func store(_ note: Note) {
         guard let key, let sealed = try? seal(note, key: key) else { return }
         all[note.id] = note
@@ -168,6 +223,9 @@ public final class NotesStore: ObservableObject {
 
     private func scheduleSync(after delay: Duration) {
         guard transport != nil else { return }
+        // Never cancel an upload in flight: the server may already have taken it while we forget it did,
+        // and the next upload then «conflicts» with ourselves and leaves a copy of the note (seen as twins).
+        if isSyncing { syncAgain = true; return }
         syncTask?.cancel()
         syncTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }

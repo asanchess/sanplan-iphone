@@ -13,11 +13,21 @@ public enum WorkoutSessionEdit {
         exercise: Int,
         set: Int,
         weightKg: Double? = nil,
-        reps: Int? = nil
+        reps: Int? = nil,
+        durationSec: Int? = nil,
+        distanceM: Int?? = nil
     ) throws -> WorkoutSessionState {
         var next = try editable(state)
         try check(next, exercise: exercise, set: set)
         var entries = next.exercises[exercise].sets
+        if let durationSec {
+            guard (1...SessionExercise.targetRange.upperBound).contains(durationSec) else { throw WorkoutDomainError("Время — до 4 часов") }
+            entries[set].durationSec = durationSec
+        }
+        if let distanceM {
+            if let metres = distanceM, !(0...200_000).contains(metres) { throw WorkoutDomainError("Дистанция — до 200 км") }
+            entries[set].distanceM = distanceM
+        }
         if entries[set].weightKg == nil || entries[set].reps == nil {
             let suggested = next.exercises[exercise].suggestedValues(for: set)
             if entries[set].weightKg == nil { entries[set].weightKg = suggested.weightKg }
@@ -83,6 +93,30 @@ public enum WorkoutSessionEdit {
                 next.setIndex -= 1
             }
             next.setIndex = min(next.setIndex, rests.count - 1)
+        }
+        return finish(next, from: state)
+    }
+
+    /// Moves a set inside its exercise (the ≡ handle). Its weight, reps and tick go with it; the rests keep
+    /// their places, so the rest before the next exercise stays last. The set in progress stays current.
+    public static func moveSet(_ state: WorkoutSessionState, exercise: Int, from: Int, to: Int) throws -> WorkoutSessionState {
+        var next = try editable(state)
+        try check(next, exercise: exercise, set: from)
+        try check(next, exercise: exercise, set: to)
+        guard from != to else { return state }
+        var entries = next.exercises[exercise].sets
+        let moved = entries.remove(at: from)
+        entries.insert(moved, at: to)
+        next.exercises[exercise].log = entries
+        if next.exerciseIndex == exercise {
+            let current = next.setIndex
+            if current == from {
+                next.setIndex = to
+            } else if from < current && to >= current {
+                next.setIndex -= 1
+            } else if from > current && to <= current {
+                next.setIndex += 1
+            }
         }
         return finish(next, from: state)
     }
@@ -161,11 +195,18 @@ public enum WorkoutSessionEdit {
         weightKg: Double?? = nil,
         restSeconds: Int? = nil,
         bodyweight: Bool? = nil,
-        weightStepKg: Double? = nil
+        weightStepKg: Double? = nil,
+        kind: ExerciseKind? = nil,
+        targetSec: Int? = nil
     ) throws -> WorkoutSessionState {
         var next = try editable(state)
         guard next.exercises.indices.contains(index) else { throw WorkoutDomainError("Упражнение не найдено") }
         var exercise = next.exercises[index]
+        if let kind { exercise.kind = kind == .repsWeight ? nil : kind }
+        if let targetSec {
+            guard SessionExercise.targetRange.contains(targetSec) else { throw WorkoutDomainError("Цель — от 5 секунд до 4 часов") }
+            exercise.targetSec = targetSec
+        }
         if let reps {
             guard WorkoutProgram.repsRange.contains(reps) else { throw WorkoutDomainError("Повторы — от 1 до 100") }
             exercise.reps = reps
@@ -221,6 +262,8 @@ public enum WorkoutSessionEdit {
         restAfterExercise: Int,
         weightKg: Double? = nil,
         bodyweight: Bool = false,
+        kind: ExerciseKind? = nil,
+        targetSec: Int? = nil,
         id: String = UUID().uuidString
     ) throws -> SessionExercise {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -235,7 +278,9 @@ public enum WorkoutSessionEdit {
             perSide: false,
             weightKg: weightKg,
             planWeightKg: weightKg,
-            bodyweight: bodyweight
+            bodyweight: bodyweight,
+            kind: kind == .repsWeight ? nil : kind,
+            targetSec: targetSec
         )
         exercise.refreshName()
         try validate(exercise)
@@ -275,6 +320,12 @@ public enum WorkoutSessionEdit {
         next.revision = original.revision + 1
         let exercise = next.exercises[next.exerciseIndex]
         next.setIndex = min(max(next.setIndex, 0), exercise.rests.count - 1)
+        // A running countdown belongs to one timed set; any move away from it stops it.
+        if next.phase != .working || !exercise.isTimed
+            || next.exerciseIndex != original.exerciseIndex || next.setIndex != original.setIndex
+            || next.workStartedAt != original.workStartedAt {
+            next.setTimerStartedAt = nil
+        }
         return next
     }
 }

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Owns the feature stores above the tabs, so recordings, drafts and a running workout survive tab switches.
@@ -28,6 +29,7 @@ public final class AppModel: ObservableObject {
     /// Polls the server's change counters while the app is in front, so another device's edits arrive within seconds.
     public let liveSync: VaultLiveSync
     private var planSoundWatcher: PlanSoundWatcher?
+    private var workoutDaysWatcher: AnyCancellable?
 
     public init() {
         let auth = AuthService(client: APIClient())
@@ -129,6 +131,7 @@ public final class AppModel: ObservableObject {
                 self.plans.attachDrafts(collection: self.settingsVault, account: account)
                 self.appSettings.setCollection(self.settingsVault)
                 AlertSoundSettings.shared.attach(collection: self.settingsVault)
+                ProfileNameStore.shared.attach(collection: self.settingsVault)
                 self.finance.attach(collection: self.financeVault)
                 self.workouts.attachVault(self.trainingVault, account: account)
             }
@@ -136,9 +139,33 @@ public final class AppModel: ObservableObject {
         let planStore = self.plans
         let resync = PlanAlarmResync(alarms: alarms, plansLoaded: { planStore.hasLoadedPlans }, plans: { planStore.plans.map { $0.toNativePlan() } })
         planSoundWatcher = PlanSoundWatcher { Task { await resync.soundChanged() } }
+        // The workout reminder follows the program's training days and re-syncs the alarms on any change.
+        WorkoutReminderSettings.shared.onChange = { Task { await resync.soundChanged() } }
+        workoutDaysWatcher = workouts.$training
+            .map { ($0 ?? WorkoutProgram.empty()).days.map(\.weekday) }
+            .removeDuplicates()
+            .sink { days in MainActor.assumeIsolated { WorkoutReminderSettings.shared.setDays(days) } }
+        // Midnight, a new time zone or a clock change: «сегодня» moves on even if the app never left the screen.
+        for name in [UIApplication.significantTimeChangeNotification, Notification.Name.NSCalendarDayChanged] {
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.checkDay() }
+            }
+        }
         #if DEBUG
         if screenshots { seedScreenshotNotes() }
         #endif
+    }
+
+    /// Today's "yyyy-MM-dd"; RootView hands it to every tab as `\.dayKey`.
+    @Published public private(set) var today: String = PlanDomain.today()
+
+    /// Moves «сегодня» on. Plans follow only if they were showing the old today.
+    public func checkDay() {
+        let now = PlanDomain.today()
+        guard now != today else { return }
+        let old = today
+        today = now
+        plans.dayTurned(from: old, to: now)
     }
 
     #if DEBUG
@@ -218,6 +245,7 @@ public final class AppModel: ObservableObject {
         plans.detachDrafts()
         appSettings.setCollection(nil)
         AlertSoundSettings.shared.detach()
+        ProfileNameStore.shared.detach()
         settingsVault.detach()
     }
 
@@ -248,7 +276,11 @@ public final class AppModel: ObservableObject {
     }
 
     public func becameActive() {
+        checkDay()
         finance.reloadIfUnavailable()
+        finance.retryMoveIfNeeded()
+        finance.takeInBankFeed(today: FinanceText.today())
+        Task { await finance.takeInStatements(today: FinanceText.today()) }
         workouts.reloadIfUnavailable()
         workouts.reconcileClock()
         if case .signedIn = auth.phase {

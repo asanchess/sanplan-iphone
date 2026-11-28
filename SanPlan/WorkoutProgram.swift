@@ -65,13 +65,16 @@ public enum WorkoutProgram {
         guard (1...7).contains(weekday) else { throw WorkoutDomainError("Неверный день недели") }
         guard !trimmed.isEmpty else { throw WorkoutDomainError("Введите название упражнения") }
         let defaults = defaults(of: plan)
+        let kind = ExerciseLibrary.kind(of: trimmed)
         let exercise = WorkoutExercisePlan(
             name: trimmed,
-            sets: defaults.sets,
+            sets: kind == .cardio ? 1 : defaults.sets,
             reps: defaultReps,
             restSeconds: defaults.restBetweenSets,
             id: id,
-            restAfterExercise: defaults.restBetweenExercises
+            restAfterExercise: defaults.restBetweenExercises,
+            kind: kind == .repsWeight ? nil : kind,
+            targetSec: ExerciseLibrary.defaultTarget(kind)
         )
         var next = withIdentities(plan)
         if let index = next.days.firstIndex(where: { $0.weekday == weekday }) {
@@ -102,6 +105,8 @@ public enum WorkoutProgram {
         exercise.restSeconds = clamp(exercise.restSeconds, restRange)
         exercise.restAfterExercise = exercise.restAfterExercise.map { clamp($0, restRange) }
         exercise.restAfterSets = nil
+        if exercise.kind == .repsWeight { exercise.kind = nil }
+        exercise.targetSec = exercise.targetSec.map { clamp($0, SessionExercise.targetRange) }
         next.days[dayIndex].exercises[exerciseIndex] = exercise
         return next
     }

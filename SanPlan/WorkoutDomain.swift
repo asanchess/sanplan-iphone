@@ -12,6 +12,17 @@ public struct WorkoutDomainError: Error, LocalizedError, Equatable {
     }
 }
 
+/// How an exercise is counted. Nil in saved data means reps × weight.
+public enum ExerciseKind: String, Codable, CaseIterable, Hashable {
+    case repsWeight
+    /// A hold against the clock, like a plank: a countdown from the target.
+    case time
+    /// Running or a treadmill: a countdown from the target and an optional distance.
+    case cardio
+
+    public var isTimed: Bool { self != .repsWeight }
+}
+
 public struct WorkoutExercisePlan: Codable, Equatable, Hashable {
     public var name: String
     public var sets: Int
@@ -30,6 +41,10 @@ public struct WorkoutExercisePlan: Codable, Equatable, Hashable {
     public var bodyweight: Bool?
     /// How much the progression hint adds once every set reached its reps. Nil uses 2.5 kg.
     public var weightStepKg: Double?
+    /// Nil is reps × weight. Reps and weight are kept when the kind changes, so switching back loses nothing.
+    public var kind: ExerciseKind?
+    /// Target of a timed set in seconds. Nil uses `SessionExercise.defaultTargetSec`.
+    public var targetSec: Int?
 
     public init(
         name: String,
@@ -43,8 +58,12 @@ public struct WorkoutExercisePlan: Codable, Equatable, Hashable {
         restAfterExercise: Int? = nil,
         weightKg: Double? = nil,
         bodyweight: Bool? = nil,
-        weightStepKg: Double? = nil
+        weightStepKg: Double? = nil,
+        kind: ExerciseKind? = nil,
+        targetSec: Int? = nil
     ) {
+        self.kind = kind
+        self.targetSec = targetSec
         self.weightKg = weightKg
         self.bodyweight = bodyweight
         self.weightStepKg = weightStepKg
@@ -80,12 +99,19 @@ public struct SetLog: Codable, Equatable, Hashable {
     public var reps: Int?
     /// When the set was marked done.
     public var at: Int64?
+    /// Seconds a timed set actually lasted.
+    public var durationSec: Int?
+    /// Metres run in a cardio set, when entered.
+    public var distanceM: Int?
 
-    public init(done: Bool = false, weightKg: Double? = nil, reps: Int? = nil, at: Int64? = nil) {
+    public init(done: Bool = false, weightKg: Double? = nil, reps: Int? = nil, at: Int64? = nil,
+                durationSec: Int? = nil, distanceM: Int? = nil) {
         self.done = done
         self.weightKg = weightKg
         self.reps = reps
         self.at = at
+        self.durationSec = durationSec
+        self.distanceM = distanceM
     }
 }
 
@@ -113,6 +139,14 @@ public struct SessionExercise: Codable, Equatable, Hashable {
     public var lastTime: [SetLog]?
     /// True when today's weight or reps were raised from last time.
     public var progressed: Bool?
+    public var kind: ExerciseKind?
+    public var targetSec: Int?
+
+    public static let defaultTargetSec = 60
+    public static let targetRange = 5...(4 * 3600)
+
+    public var isTimed: Bool { kind?.isTimed ?? false }
+    public var target: Int { targetSec ?? Self.defaultTargetSec }
 
     public init(
         name: String,
@@ -127,8 +161,12 @@ public struct SessionExercise: Codable, Equatable, Hashable {
         weightStepKg: Double? = nil,
         log: [SetLog]? = nil,
         lastTime: [SetLog]? = nil,
-        progressed: Bool? = nil
+        progressed: Bool? = nil,
+        kind: ExerciseKind? = nil,
+        targetSec: Int? = nil
     ) {
+        self.kind = kind
+        self.targetSec = targetSec
         self.name = name
         self.rests = rests
         self.exerciseId = exerciseId
@@ -163,12 +201,17 @@ public struct SessionExercise: Codable, Equatable, Hashable {
 
     /// Rebuilds the shown name after the reps or title changed.
     public mutating func refreshName() {
+        if isTimed {
+            name = "\(baseName) · \(WorkoutFormat.clock(target))"
+            return
+        }
         guard let reps else { return }
         name = "\(baseName) · \(reps)\(perSide == true ? " на каждую сторону" : "")"
     }
 
     /// Marks a set done with the values the screen suggests, keeping values already entered for it.
-    public mutating func markDone(_ index: Int, at now: Int64) {
+    /// `durationSec` is what the set timer measured; without it a timed set keeps its entry, else the target.
+    public mutating func markDone(_ index: Int, at now: Int64, durationSec: Int? = nil) {
         guard rests.indices.contains(index) else { return }
         var entries = sets
         let suggested = suggestedValues(for: index)
@@ -176,11 +219,17 @@ public struct SessionExercise: Codable, Equatable, Hashable {
         entries[index].at = now
         if entries[index].weightKg == nil { entries[index].weightKg = suggested.weightKg }
         if entries[index].reps == nil { entries[index].reps = suggested.reps }
+        if isTimed {
+            if let durationSec { entries[index].durationSec = max(1, durationSec) }
+            else if entries[index].durationSec == nil { entries[index].durationSec = target }
+        }
         log = entries
     }
 
     /// What a set starts with: the weight of the last earlier set done today, else today's target; the target reps.
+    /// Timed sets have neither, so they add nothing to the tonnage.
     public func suggestedValues(for index: Int) -> (weightKg: Double?, reps: Int?) {
+        if isTimed { return (nil, nil) }
         let entries = sets
         let earlier = entries.prefix(max(0, min(index, entries.count))).last(where: { $0.done })
         return (earlier?.weightKg ?? weightKg, reps)
@@ -273,6 +322,11 @@ public struct WorkoutCommand: Equatable {
     public static func acknowledge(id: String? = nil) -> WorkoutCommand {
         WorkoutCommand(type: "acknowledge", id: id)
     }
+
+    /// Starts the countdown of a timed set (a plank, a run). The set itself ends with startRest or finishSet.
+    public static func startTimer(id: String? = nil) -> WorkoutCommand {
+        WorkoutCommand(type: "startTimer", id: id)
+    }
 }
 
 public struct WorkoutSessionState: Codable, Equatable {
@@ -296,6 +350,8 @@ public struct WorkoutSessionState: Codable, Equatable {
     public var planDay: WorkoutDayPlan?
     /// The history entry written when it ended, so it is written once.
     public var recordId: String?
+    /// When the countdown of the timed set in progress started. Only while working.
+    public var setTimerStartedAt: Int64?
 
     public init(
         version: Int = 1,
@@ -312,8 +368,10 @@ public struct WorkoutSessionState: Codable, Equatable {
         startedAt: Int64? = nil,
         endedAt: Int64? = nil,
         planDay: WorkoutDayPlan? = nil,
-        recordId: String? = nil
+        recordId: String? = nil,
+        setTimerStartedAt: Int64? = nil
     ) {
+        self.setTimerStartedAt = setTimerStartedAt
         self.workStartedAt = workStartedAt
         self.startedAt = startedAt
         self.endedAt = endedAt
@@ -417,6 +475,9 @@ public enum WorkoutDomain {
                 throw WorkoutDomainError("Unexpected set start")
             }
         }
+        if let timer = state.setTimerStartedAt, state.phase != .working || timer < 0 {
+            throw WorkoutDomainError("Unexpected set timer")
+        }
 
         if state.commandHistory.count > 64 {
             throw WorkoutDomainError("Invalid command history")
@@ -449,7 +510,8 @@ public enum WorkoutDomain {
             let restSeconds = exercise.restSeconds
             let restAfterSets = exercise.restAfterSets
 
-            if name.isEmpty || sets < 1 || sets > 100 || reps < 1 {
+            if name.isEmpty || sets < 1 || sets > 100 || reps < 1
+                || exercise.targetSec.map({ !SessionExercise.targetRange.contains($0) }) == true {
                 throw WorkoutDomainError("Invalid exercise")
             }
 
@@ -466,9 +528,8 @@ public enum WorkoutDomain {
                 throw WorkoutDomainError("Invalid rest schedule")
             }
 
-            let formattedName = "\(name) · \(reps)\(perSide ? " на каждую сторону" : "")"
-            result.append(SessionExercise(
-                name: formattedName,
+            var session = SessionExercise(
+                name: name,
                 rests: rests,
                 exerciseId: exercise.id,
                 title: name,
@@ -477,8 +538,12 @@ public enum WorkoutDomain {
                 weightKg: exercise.weightKg,
                 planWeightKg: exercise.weightKg,
                 bodyweight: exercise.bodyweight,
-                weightStepKg: exercise.weightStepKg
-            ))
+                weightStepKg: exercise.weightStepKg,
+                kind: exercise.kind,
+                targetSec: exercise.targetSec
+            )
+            session.refreshName()
+            result.append(session)
         }
         return result
     }
@@ -550,6 +615,10 @@ public enum WorkoutDomain {
         var newExercises = state.exercises
         // Only phases that keep a set clock carry it forward; every branch below sets it explicitly when it changes.
         var newWorkStartedAt: Int64? = state.workStartedAt
+        // Kept only while working; it falls away with any other phase.
+        var newSetTimer: Int64? = state.setTimerStartedAt
+        // What the set timer measured, for the set this command marks done.
+        let timedSec = state.setTimerStartedAt.map { Int(max(0, now - $0) / 1000) }
 
         switch command.type {
         case "recoverClock":
@@ -563,6 +632,9 @@ public enum WorkoutDomain {
             }
             if let started = state.workStartedAt {
                 newWorkStartedAt = max(0, now - max(0, min(state.lastNow - started, 6 * 3_600_000)))
+            }
+            if let timer = state.setTimerStartedAt {
+                newSetTimer = max(0, now - max(0, min(state.lastNow - timer, 6 * 3_600_000)))
             }
 
         case "tick":
@@ -619,7 +691,7 @@ public enum WorkoutDomain {
                 throw WorkoutDomainError("startRest command is not valid during a rest")
             }
             if newPhase == .complete { break }
-            newExercises[restExerciseIndex].markDone(restSetIndex, at: now)
+            newExercises[restExerciseIndex].markDone(restSetIndex, at: now, durationSec: state.phase == .working ? timedSec : nil)
             let restSeconds = state.exercises[restExerciseIndex].rests[restSetIndex]
             newExerciseIndex = restExerciseIndex
             newSetIndex = restSetIndex
@@ -747,7 +819,7 @@ public enum WorkoutDomain {
                 return state
             }
             if state.phase == .preparing || state.phase == .working {
-                newExercises[state.exerciseIndex].markDone(state.setIndex, at: now)
+                newExercises[state.exerciseIndex].markDone(state.setIndex, at: now, durationSec: timedSec)
             } else if state.phase == .alerting, let next = nextSet(state) {
                 newExercises[next.exercise].markDone(next.set, at: now)
                 newExerciseIndex = next.exercise
@@ -791,6 +863,13 @@ public enum WorkoutDomain {
             newDeadline = nil
             newPausedRemainingMs = nil
 
+        case "startTimer":
+            guard state.phase == .working, state.exercises[state.exerciseIndex].isTimed else {
+                throw WorkoutDomainError("startTimer is only valid during a timed set")
+            }
+            if state.setTimerStartedAt != nil { return state }
+            newSetTimer = now
+
         default:
             throw WorkoutDomainError("Unknown command type: \(command.type)")
         }
@@ -818,8 +897,16 @@ public enum WorkoutDomain {
             startedAt: state.startedAt,
             endedAt: newPhase == .complete ? (state.endedAt ?? now) : nil,
             planDay: state.planDay,
-            recordId: state.recordId
+            recordId: state.recordId,
+            setTimerStartedAt: newPhase == .working ? newSetTimer : nil
         )
+    }
+
+    /// Seconds left on the timed set's countdown; negative once past the target. Nil while it is not running.
+    public static func setTimerRemaining(state: WorkoutSessionState, now: Int64) -> Int? {
+        guard state.phase == .working, let started = state.setTimerStartedAt else { return nil }
+        let target = state.exercises[state.exerciseIndex].target
+        return target - Int(max(0, now - started) / 1000)
     }
 
     /// Whole seconds since the workout began; nil for sessions saved before 2.2. Stops at the end.
@@ -948,7 +1035,7 @@ public enum WorkoutDomain {
             }
 
             if timeRegex.firstMatch(in: line, options: [], range: lineRange) != nil {
-                throw WorkoutDomainError("Строка \(index + 1): упражнения на время пока не поддерживаются. Укажи повторения: «Упражнение, 12 раз».")
+                throw WorkoutDomainError("Строка \(index + 1): упражнение на время добавь в конструкторе, тип «Время». Здесь — повторения: «Упражнение, 12 раз».")
             }
 
             guard let match = exerciseRegex.firstMatch(in: line, options: [], range: lineRange) else {
