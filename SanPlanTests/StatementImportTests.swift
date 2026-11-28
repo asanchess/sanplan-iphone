@@ -392,6 +392,7 @@ final class StatementImportTests: XCTestCase {
         XCTAssertTrue(state.records.allSatisfy { $0.importId != "k" })
         XCTAssertNotNil(state.records.first { $0.id == "m1" })
         XCTAssertEqual(state.records.filter { $0.importId == "h" }.count, 6)
+        state = try emptyingTheRest(state)
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 19_540_000)
     }
 
@@ -402,6 +403,7 @@ final class StatementImportTests: XCTestCase {
             .replacingOccurrences(of: "Closing balance: 195 400,00", with: "Closing balance: 100 000,00")
             .replacingOccurrences(of: ".11.2025", with: ".12.2025")
         state = try importing(december, id: "h2", into: state)
+        state = try emptyingTheRest(state, on: "2025-12-31")
         XCTAssertEqual(FinanceLedger.total(on: "2025-12-31", in: state), 39_080_000)
         XCTAssertEqual(FinanceLedger.diffs(in: state).map(\.bank), [10_000_000])
         XCTAssertEqual(FinanceLedger.diffs(in: state).map(\.date), ["2025-12-31"])
@@ -452,8 +454,9 @@ final class StatementImportTests: XCTestCase {
             FinanceRecord(id: id, kind: "expense", title: "кофе", amountMinor: 120_000, date: "2025-12-01", category: "Кафе и рестораны")
         }
         var state = try importing(Self.halykText, id: "h", into: FinanceState())
-        state.records.append(spent("before"))
         let id = try XCTUnwrap(state.ledger?.accounts.first { $0.anchorDate != nil }?.id)
+        state = try emptyingTheRest(state)
+        state.records.append(spent("before"))
 
         var today = try FinanceLedger.setAnchor(id, minor: 1_000_000, date: "2025-12-01", today: "2025-12-01", in: state)
         XCTAssertEqual(FinanceLedger.total(on: "2025-12-01", in: today), 1_000_000, "The typed balance already includes it")
@@ -522,10 +525,10 @@ final class StatementImportTests: XCTestCase {
     }
 
     /// Accounts a statement only mentions (cash, a deposit) get an empty balance, as the owner would type it.
-    private func emptyingTheRest(_ state: FinanceState) throws -> FinanceState {
+    private func emptyingTheRest(_ state: FinanceState, on date: String = "2025-11-30") throws -> FinanceState {
         var state = state
         for account in state.ledger?.accounts ?? [] where account.anchorDate == nil {
-            state = try FinanceLedger.setAnchor(account.id, minor: 0, date: "2025-11-30", in: state)
+            state = try FinanceLedger.setAnchor(account.id, minor: 0, date: date, in: state)
         }
         return state
     }
