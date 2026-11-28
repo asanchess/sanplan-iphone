@@ -20,12 +20,13 @@ enum SectionPrefs {
 
     /// The cards of «Сегодня» that can be hidden; all are on by default.
     enum TodayCard: String, CaseIterable, Identifiable {
-        case now, rings, moneyRing, next, habits, goals, notes, progress, review
+        case calendar, now, rings, moneyRing, next, habits, goals, notes, progress, review
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
+            case .calendar: return "Календарь"
             case .now: return "Сейчас"
             case .rings: return "Кольца дня"
             case .moneyRing: return "Кольцо «Можно сегодня»"
@@ -41,7 +42,7 @@ enum SectionPrefs {
         /// The section the card belongs to: with that section off, the card has no switch.
         var tab: MainTab? {
             switch self {
-            case .habits, .goals, .next: return .plans
+            case .calendar, .habits, .goals, .next: return .plans
             case .notes: return .notes
             case .moneyRing: return .money
             default: return nil

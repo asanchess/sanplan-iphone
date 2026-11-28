@@ -35,9 +35,6 @@ struct ActiveWorkoutView: View {
             VStack(spacing: DS.Metrics.spacing16) {
                 topBar
 
-                if let warning = store.restAlarm.warningMessage {
-                    ErrorBanner(message: warning)
-                }
                 if let error = store.errorMessage {
                     ErrorBanner(message: error) { store.errorMessage = nil }
                 }
@@ -49,6 +46,10 @@ struct ActiveWorkoutView: View {
                     editingSet = WorkoutSetRef(exercise: session.exerciseIndex, set: session.setIndex)
                 }
                 WorkoutActionButtons(store: store, session: session)
+                // Under the controls, not above: on top it pushed «+30 сек» and «Пауза» below the tab bar.
+                if let warning = store.restAlarm.warningMessage {
+                    ErrorBanner(message: warning)
+                }
                 // In the flow, under the buttons: pinned to the bottom it covered the ring and the buttons
                 // on a real iPhone, and the pet and «+» sit in that strip anyway.
                 exercisesBar

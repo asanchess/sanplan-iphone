@@ -182,6 +182,9 @@ public struct HabitDaySummary: Equatable {
     public var total: Int
 }
 
+/// A day in the calendar: nothing was due, nothing done, some, all, or all with a restored streak.
+public enum HabitDayMark: Equatable { case free, missed, part, done, restored }
+
 public enum HabitEngine {
     /// Правило выполнено в этот день. Без данных соседа — нет.
     public static func ruleSatisfied(_ rule: HabitRule, day: String, context: HabitContext) -> Bool {
@@ -250,9 +253,47 @@ public enum HabitEngine {
         return HabitDaySummary(done: done, total: total)
     }
 
+    /// Calendar mark of a day for these habits (one habit for the filter). A restored day counts as done.
+    public static func dayMark(habits: [Habit], day: String, marks: [String: [String: Int]],
+                               freezes: [String: Set<String>], context: HabitContext) -> HabitDayMark {
+        var total = 0, done = 0, frozen = 0
+        for habit in habits {
+            let m = marks[habit.id] ?? [:]
+            guard isDue(habit, day: day, marks: m, context: context) else { continue }
+            total += 1
+            if isDone(habit, day: day, marks: m, context: context) {
+                done += 1
+            } else if freezes[habit.id]?.contains(day) == true {
+                frozen += 1
+            }
+        }
+        guard total > 0 else { return .free }
+        if done + frozen == total { return frozen > 0 ? .restored : .done }
+        return done + frozen > 0 ? .part : .missed
+    }
+
+    /// Restores a habit gets per calendar month.
+    public static let restoresPerMonth = 3
+
+    public static func restoresLeft(month: String, frozen: Set<String>) -> Int {
+        max(0, restoresPerMonth - frozen.filter { $0.hasPrefix(month) }.count)
+    }
+
+    /// A missed day can be restored yesterday or the day before, if the habit was due and not done, while the month
+    /// of that day has restores left. shortcut: only habits on weekdays; «N раз в неделю» counts whole weeks.
+    public static func canRestore(_ habit: Habit, day: String, today: String, marks: [String: Int],
+                                  frozen: Set<String>, context: HabitContext) -> Bool {
+        guard habit.schedule.kind == .weekdays, day < today, day >= PlanDomain.addDays(dateStr: today, days: -2),
+              !frozen.contains(day), isDue(habit, day: day, marks: marks, context: context),
+              !isDone(habit, day: day, marks: marks, context: context) else { return false }
+        return restoresLeft(month: String(day.prefix(7)), frozen: frozen) > 0
+    }
+
     /// Серия привычки. По дням недели — подряд выполненные «нужные» дни (дни вне расписания не рвут серию);
     /// «N раз в неделю» — подряд недели с выполненной нормой. Незавершённый сегодня/эта неделя серию не рвут.
-    public static func streak(_ habit: Habit, today: String, marks: [String: Int], context: HabitContext) -> HabitStreak {
+    /// `frozen` — дни «серия восстановлена»: считаются выполненными.
+    public static func streak(_ habit: Habit, today: String, marks: [String: Int], context: HabitContext,
+                              frozen: Set<String> = []) -> HabitStreak {
         switch habit.schedule.kind {
         case .weekdays:
             var count = 0
@@ -260,7 +301,7 @@ public enum HabitEngine {
             var steps = 0
             while day >= habit.createdDay && steps < 800 {
                 if habit.schedule.weekdays.contains(HabitCalendar.isoWeekday(day)) {
-                    if isDone(habit, day: day, marks: marks, context: context) {
+                    if isDone(habit, day: day, marks: marks, context: context) || frozen.contains(day) {
                         count += 1
                     } else if day != today {
                         break

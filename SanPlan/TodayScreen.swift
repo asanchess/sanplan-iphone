@@ -34,6 +34,7 @@ public struct TodayScreen: View {
     /// Read so the whole screen is drawn again at midnight: date line, rings, «Дальше сегодня», the program day.
     @Environment(\.dayKey) private var dayKey
     @State private var summaryOpen = false
+    @State private var calendarRoute: CalendarRoute?
     @State private var summaryMode: SummaryScreen.Mode = .day
     /// «Настройки → Общие → Сегодня»: cards the owner switched off.
     @AppStorage(SectionPrefs.Key.todayHidden) private var hiddenCards = ""
@@ -48,6 +49,10 @@ public struct TodayScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         ScreenHeader("Сегодня", kicker: Self.dateLine(Date())) {}
+                        if show(.calendar), sections.isOn(.plans) {
+                            CalendarWeekCard(habits: habitStore, workouts: workouts, plans: plans, today: reviewDay,
+                                             streakDays: appStreak?(reviewDay).days ?? 0) { calendarRoute = $0 }
+                        }
                         // Dashboard order (owner 19.11, D-A): rings first, then «Сейчас», then the day line.
                         if show(.rings), sections.isOn(.plans) || sections.isOn(.money) {
                             ringsRow
@@ -88,6 +93,10 @@ public struct TodayScreen: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .onChange(of: reviewRequest) { _, _ in openSummary(.day) }
+        .sheet(item: $calendarRoute) { route in
+            CalendarSheet(habits: habitStore, workouts: workouts, plans: plans, today: reviewDay,
+                          streakDays: appStreak?(reviewDay).days ?? 0, route: route)
+        }
         .fullScreenCover(isPresented: $summaryOpen) {
             SummaryScreen(
                 review: review,
@@ -119,6 +128,10 @@ public struct TodayScreen: View {
             } else {
                 await plans.reload()
             }
+            if let screen = ScreenshotRoute.screen, screen.hasPrefix("calendar") {
+                seedScreenshotHabits()
+                calendarRoute = screen == "calendar-day" ? .day(HabitCalendar.previous(reviewDay)) : .month
+            }
         }
         // Reviews follow the signed-in account: money switches owner on sign-in and sign-out.
         .onChange(of: finance.state) { _, _ in syncReviewOwner() }
@@ -137,6 +150,27 @@ public struct TodayScreen: View {
         }
         let moneyDay = FinanceText.today()
         finance.showScreenshotDemo(MoneyDemo.state(today: moneyDay), today: moneyDay)
+        #endif
+    }
+
+    /// Debug screenshots only: three habits with a month of marks; yesterday «Чтение» is missed (restore button),
+    /// the day before it is missed and restored (ice). Fixed ids, so a rerun adds nothing.
+    private func seedScreenshotHabits() {
+        #if DEBUG
+        let store = HabitStore.shared
+        let start = PlanDomain.addDays(dateStr: reviewDay, days: -40)
+        let water = Habit(id: "screenshot-water", title: "Вода", target: HabitTarget(amount: 8, unit: "стаканов"), createdDay: start)
+        let reading = Habit(id: "screenshot-read", title: "Чтение", createdDay: start)
+        let sweet = Habit(id: "screenshot-sweet", title: "Без сладкого", createdDay: start)
+        for habit in [water, reading, sweet] where !store.habits.contains(where: { $0.id == habit.id }) { store.add(habit) }
+        for offset in 1...40 {
+            let day = PlanDomain.addDays(dateStr: reviewDay, days: -offset)
+            if offset % 9 != 4 { store.setAmount(water, on: day, amount: 8) }
+            if offset > 2 && offset % 6 != 0 { store.setAmount(reading, on: day, amount: 1) }
+            if offset % 7 != 5 { store.setAmount(sweet, on: day, amount: 1) }
+        }
+        store.setAmount(water, on: reviewDay, amount: 3)
+        store.restore(reading, on: PlanDomain.addDays(dateStr: reviewDay, days: -2), today: reviewDay)
         #endif
     }
 

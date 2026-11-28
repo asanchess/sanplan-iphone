@@ -185,6 +185,10 @@ public struct RootView: View {
             session = (try? WorkoutDomain.createWorkout(exercises: exercises, now: now - 100_000))
                 .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .startRest(), now: now - 95_000) }
                 .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .tick(), now: now) }
+        case "resting":
+            // A 90 s rest that started 30 s ago.
+            session = (try? WorkoutDomain.createWorkout(exercises: exercises, now: now - 40_000))
+                .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .startRest(), now: now - 30_000) }
         case "last":
             // The only set of a one-exercise workout: nothing follows it.
             session = (try? WorkoutDomain.createWorkout(exercises: [SessionExercise(name: "Тяга в наклоне", rests: [90])], now: now - 10_000))
