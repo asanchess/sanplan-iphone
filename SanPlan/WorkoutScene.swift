@@ -144,7 +144,7 @@ struct WorkoutSceneHero: View {
     private func bigNumber(_ text: String, unit: String) -> some View {
         VStack(spacing: 0) {
             Text(text)
-                .font(DS.Fonts.display(84, relativeTo: .largeTitle))
+                .font(DS.Fonts.display(72, relativeTo: .largeTitle))
                 .monospacedDigit()
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(1)
@@ -195,7 +195,7 @@ struct WorkoutSceneHero: View {
             Button(action: onEditSet) {
                 SceneRing(progress: over ? 1 : progress, color: over ? DS.Colors.positive : accent, dimmed: remaining == nil) {
                     Text(clock)
-                        .font(DS.Fonts.display(64, relativeTo: .largeTitle))
+                        .font(DS.Fonts.display(54, relativeTo: .largeTitle))
                         .monospacedDigit()
                         .foregroundColor(DS.Colors.textPrimary)
                         .lineLimit(1)
@@ -242,7 +242,7 @@ struct WorkoutSceneHero: View {
         return VStack(spacing: DS.Metrics.spacing12) {
             SceneRing(progress: left, color: session.phase == .paused ? DS.Colors.warning : accent, dimmed: false) {
                 Text(alerting ? "+" + WorkoutFormat.clock(elapsed ?? 0) : WorkoutFormat.clock(remaining))
-                    .font(DS.Fonts.display(64, relativeTo: .largeTitle))
+                    .font(DS.Fonts.display(54, relativeTo: .largeTitle))
                     .monospacedDigit()
                     .foregroundColor(DS.Colors.textPrimary)
                     .lineLimit(1)
@@ -288,16 +288,16 @@ struct SceneRing<Center: View>: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(TrainingPalette.track, lineWidth: 14)
+                .stroke(TrainingPalette.track, lineWidth: 12)
             Circle()
                 .trim(from: 0, to: min(1, max(0, progress)))
-                .stroke(color.opacity(dimmed ? 0.35 : 1), style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                .stroke(color.opacity(dimmed ? 0.35 : 1), style: StrokeStyle(lineWidth: 12, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(reduceMotion ? nil : .linear(duration: 0.5), value: progress)
             VStack(spacing: 2, content: center)
                 .padding(28)
         }
-        .frame(width: 240, height: 240)
+        .frame(width: 200, height: 200)
     }
 }
 

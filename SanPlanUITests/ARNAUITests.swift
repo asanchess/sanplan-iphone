@@ -700,6 +700,7 @@ final class ARNAUITests: XCTestCase {
     private func openExercisesSheet() {
         let bar = app.buttons["workout-exercises"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5), "«Упражнения» bar missing")
+        scrollTo(bar)
         bar.tap()
         XCTAssertTrue(exactButton("Готово").waitForExistence(timeout: 5), "«Упражнения» sheet did not open")
     }

@@ -32,7 +32,7 @@ struct ActiveWorkoutView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(spacing: DS.Metrics.spacing16) {
                 topBar
 
                 if let warning = store.restAlarm.warningMessage {
@@ -49,15 +49,13 @@ struct ActiveWorkoutView: View {
                     editingSet = WorkoutSetRef(exercise: session.exerciseIndex, set: session.setIndex)
                 }
                 WorkoutActionButtons(store: store, session: session)
+                // In the flow, under the buttons: pinned to the bottom it covered the ring and the buttons
+                // on a real iPhone, and the pet and «+» sit in that strip anyway.
+                exercisesBar
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
             .padding(.top, DS.Metrics.spacing8)
             .padding(.bottom, barInset + 96)
-        }
-        .overlay(alignment: .bottom) {
-            exercisesBar
-                .padding(.horizontal, DS.Metrics.screenGutter)
-                .padding(.bottom, barInset + DS.Metrics.spacing8)
         }
         .sensoryFeedback(trigger: session.phase) { old, new in
             WorkoutHaptics.feedback(from: old, to: new)
@@ -133,7 +131,7 @@ struct ActiveWorkoutView: View {
         .accessibilityIdentifier("workout-finish")
     }
 
-    /// The folded sheet at the bottom: «УПРАЖНЕНИЯ 6/16». A tap or a swipe up opens it.
+    /// The folded sheet under the buttons: «УПРАЖНЕНИЯ 6/16». A tap or a swipe up opens it.
     private var exercisesBar: some View {
         Button {
             showsExercises = true
