@@ -8,7 +8,7 @@ final class WorkoutTimedTests: XCTestCase {
             phase: .working,
             exercises: [
                 SessionExercise(name: "Планка · 1:00", rests: Array(repeating: 30, count: sets), title: "Планка", kind: .time, targetSec: target),
-                SessionExercise(name: "Бег", rests: [0], title: "Бег", kind: .cardio, targetSec: 1200)
+                SessionExercise(name: "Бег", rests: [60], title: "Бег", kind: .cardio, targetSec: 1200)
             ],
             exerciseIndex: 0, setIndex: 0, lastNow: 1_000_000, workStartedAt: 1_000_000
         )
