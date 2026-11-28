@@ -18,6 +18,8 @@ final class MascotCenter: ObservableObject {
     static let shared = MascotCenter()
     /// Top edge of the tab bar in global coordinates; the lane is right above it.
     @Published var barTop: CGFloat?
+    /// A running workout fills the Training tab: the hero stays off it (it covered «Пауза»).
+    @Published var workoutScene = false
     @Published private(set) var reaction: MascotReaction?
 
     func react(_ text: String, event: MascotEvent? = nil) {
@@ -162,7 +164,10 @@ struct PetLayer: View {
     private var night: Bool { MascotClock.isNight(hour: Calendar.current.component(.hour, from: Date())) }
 
     /// The tour has its own mascot in the card, so the walking one steps aside while it runs.
-    private var heroShown: Bool { visible && !Self.offForTests && !keyboardUp && !tour.isActive && area.height > 200 }
+    private var heroShown: Bool {
+        visible && !Self.offForTests && !keyboardUp && !tour.isActive && area.height > 200
+            && !(tab == .workout && center.workoutScene)
+    }
 
     private func position(at date: Date) -> CGPoint {
         if let move {

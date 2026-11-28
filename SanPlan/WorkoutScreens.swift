@@ -39,6 +39,11 @@ public struct WorkoutScreen: View {
         #endif
     }
 
+    /// The workout itself is on screen (not its summary, not История): its controls sit where «+» and the hero walk.
+    private var sceneUp: Bool {
+        section == .plan && (store.activeSession.map { $0.phase != .complete } ?? false)
+    }
+
     /// «РИТМ НЕДЕЛИ · 2 ИЗ 3»: workouts done since Monday out of the days in the program.
     private var rhythmKicker: String? {
         let planned = store.program.days.filter { !$0.exercises.isEmpty }.count
@@ -95,10 +100,11 @@ public struct WorkoutScreen: View {
             .task {
                 applyDemoDataIfAsked()
             }
+            .onChange(of: sceneUp, initial: true) { _, up in MascotCenter.shared.workoutScene = up }
         }
-        // The «+» works here as on every other tab, during a workout too (owner: «в тренировке не работает плюсик»).
-        // RootView passes `isEnabled: store.activeSession == nil`; the section turns it back on for itself.
-        .environment(\.shellCapture, capture.map { ShellCapture(isEnabled: true, action: $0.action) })
+        // The «+» works on История and the summary; on the running workout it hid «+60 сек» and «Упражнения»,
+        // so there it is off (owner 28.11: «Прятать на тренировке»).
+        .environment(\.shellCapture, capture.map { ShellCapture(isEnabled: !sceneUp, action: $0.action) })
     }
 
     // MARK: - Deep links
