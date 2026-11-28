@@ -106,7 +106,7 @@ public struct FinanceScreen: View {
             if !FinanceLedger.missingBalances(in: store.state).isEmpty {
                 return ("—", "Остаток указан не у всех счетов", true)
             }
-            return ("—", "Остаток не указан: напишите внизу «остаток 150000» или загрузите выписку", true)
+            return ("—", "Остаток не указан: напишите внизу «остаток 150000»", true)
         }
         let amount = FinanceText.money(clean)
         if clean < 0 { return (amount, "Не хватает \(FinanceText.money(-clean)) на план месяца", true) }

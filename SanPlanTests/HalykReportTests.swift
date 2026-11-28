@@ -256,7 +256,8 @@ final class HalykReportTests: XCTestCase {
         XCTAssertEqual(state.records.filter { $0.importId == "h" }.count, 6)
         XCTAssertEqual(state.records.filter { $0.kind == "expense" && $0.date == "2025-11-05" }.count, 1)
         let card = state.ledger?.accounts.first { $0.identifiers.contains("kz:0002") }
-        XCTAssertEqual(card?.anchorMinor, 19_540_000, "The card's closing balance")
+        XCTAssertNotNil(card)
+        XCTAssertNil(card?.anchorMinor, "The owner types the balance; the statement only checks it")
     }
 
     func testTakingOverKeepsTheTransferPartner() throws {

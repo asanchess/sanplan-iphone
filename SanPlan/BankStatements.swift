@@ -735,12 +735,6 @@ public enum StatementImport {
             let owner = "\(first)|\(preview.statement.ownerSurname ?? "")".lowercased()
             if !ledger.owners.contains(owner) { ledger.owners.append(owner) }
         }
-        // An account without a balance yet starts from the statement's closing one; the owner can change it.
-        if accounts.count == 1, let closing, let i = ledger.accounts.firstIndex(where: { $0.id == accounts[0] }),
-           ledger.accounts[i].anchorDate == nil {
-            ledger.accounts[i].anchorMinor = closing.amountMinor
-            ledger.accounts[i].anchorDate = closing.date
-        }
         next.ledger = ledger
         takeOverReportLines(&next, importId: importId)
         // Apple Pay payments already taken in one by one give way to the statement's lines (BankFeed.swift).
@@ -906,11 +900,10 @@ public enum StatementImport {
     }
 
     /// Removes one import and only its records. Hand-entered records merged into it come back, the other side of
-    /// its transfers counts again unless it pairs with another statement, and the balance is rebuilt.
+    /// its transfers counts again unless it pairs with another statement. Typed balances stay.
     public static func deleteImport(_ importId: String, from state: FinanceState) throws -> FinanceState {
         var next = try validateFinance(state)
         let removed = Set(next.records.filter { $0.importId == importId }.map(\.id))
-        let item = next.imports?.first { $0.id == importId }
         let restored = next.imports?.first { $0.id == importId }?.mergedManual ?? []
         next.records.removeAll { $0.importId == importId }
         next.imports?.removeAll { $0.id == importId }
@@ -923,17 +916,6 @@ public enum StatementImport {
         let ids = Set(next.records.map(\.id))
         next.records.append(contentsOf: restored.filter { !ids.contains($0.id) })
         next.ledger?.statements.removeAll { $0.importId == importId }
-        // A balance the statement itself gave an account goes with the account's last statement.
-        if let date = item?.closingDate, var ledger = next.ledger {
-            for i in ledger.accounts.indices where ledger.accounts[i].anchorDate == date && ledger.accounts[i].anchorMinor == item?.closingMinor {
-                let id = ledger.accounts[i].id
-                guard !ledger.statements.contains(where: { $0.accounts.contains(id) }) else { continue }
-                ledger.accounts[i].anchorMinor = nil
-                ledger.accounts[i].anchorDate = nil
-                ledger.accounts[i].anchorSeen = nil
-            }
-            next.ledger = ledger
-        }
         FinanceLedger.link(&next)
         return try validateFinance(next)
     }

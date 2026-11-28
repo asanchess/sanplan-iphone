@@ -1016,9 +1016,13 @@ public func financeSummary(
         }
         balanceMinor = bal
     }
+    // How far the accounts are known: the newest typed balance or the last day of a loaded statement.
+    let loaded = Set((cleanState.ledger?.statements ?? []).map(\.importId))
+    let known = (cleanState.ledger?.accounts.compactMap(\.anchorDate) ?? [])
+        + (cleanState.imports ?? []).filter { loaded.contains($0.id) }.compactMap(\.periodEnd)
     if let accountsTotal {
         balanceMinor = accountsTotal
-    } else if let anchored = cleanState.ledger?.accounts.compactMap(\.anchorDate).max(), (latestBalance?.date ?? "") < anchored {
+    } else if let newest = known.max(), (latestBalance?.date ?? "") < newest {
         // Some account still has no balance, and an older hand total says nothing about the money now.
         balanceMinor = nil
     }

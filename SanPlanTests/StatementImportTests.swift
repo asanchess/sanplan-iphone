@@ -320,7 +320,7 @@ final class StatementImportTests: XCTestCase {
 
         // Each account keeps its own balance; there is no common checkpoint record.
         XCTAssertTrue(state.records.allSatisfy { $0.kind != "balance" })
-        state = try emptyingTheRest(state)
+        state = try typingBalances(state)
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950 + 19_540_000)
 
         let summary = try financeSummary(state, today: "2025-11-30")
@@ -380,20 +380,21 @@ final class StatementImportTests: XCTestCase {
         XCTAssertThrowsError(try StatementImport.edit("k-4", bad, in: state))
     }
 
-    func testDeleteImportRemovesOnlyItsRecordsAndItsBalance() throws {
+    func testDeleteImportRemovesOnlyItsRecordsAndKeepsTypedBalances() throws {
         let manual = FinanceRecord(id: "m1", kind: "expense", title: "обед", amountMinor: 300_000, date: "2025-11-05", category: "Кафе и рестораны")
         var state = FinanceState(records: [manual])
         state = try importing(Self.kaspiText, id: "k", into: state)
         state = try importing(Self.halykText, id: "h", into: state)
         XCTAssertEqual(state.imports?.map(\.id), ["k", "h"])
+        XCTAssertTrue(state.ledger?.accounts.allSatisfy { $0.anchorDate == nil } == true, "A statement never sets a balance")
+        state = try typingBalances(state)
 
         state = try StatementImport.deleteImport("k", from: state)
         XCTAssertEqual(state.imports?.map(\.id), ["h"])
         XCTAssertTrue(state.records.allSatisfy { $0.importId != "k" })
         XCTAssertNotNil(state.records.first { $0.id == "m1" })
         XCTAssertEqual(state.records.filter { $0.importId == "h" }.count, 6)
-        state = try emptyingTheRest(state)
-        XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 19_540_000)
+        XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950 + 19_540_000)
     }
 
     func testNewerStatementOfTheSameAccountShowsADifferenceInsteadOfMovingTheBalance() throws {
@@ -403,7 +404,9 @@ final class StatementImportTests: XCTestCase {
             .replacingOccurrences(of: "Closing balance: 195 400,00", with: "Closing balance: 100 000,00")
             .replacingOccurrences(of: ".11.2025", with: ".12.2025")
         state = try importing(december, id: "h2", into: state)
-        state = try emptyingTheRest(state, on: "2025-12-31")
+        let own = try XCTUnwrap(state.ledger?.accounts.first { $0.bank == "Halyk" }?.id)
+        state = try FinanceLedger.setAnchor(own, minor: 19_540_000, date: "2025-11-30", in: state)
+        state = try typingBalances(state, on: "2025-12-31")
         XCTAssertEqual(FinanceLedger.total(on: "2025-12-31", in: state), 39_080_000)
         XCTAssertEqual(FinanceLedger.diffs(in: state).map(\.bank), [10_000_000])
         XCTAssertEqual(FinanceLedger.diffs(in: state).map(\.date), ["2025-12-31"])
@@ -424,7 +427,7 @@ final class StatementImportTests: XCTestCase {
         state = try importing(longer, id: "k2", into: state)
         XCTAssertEqual(state.records.filter { $0.importId == "k2" }.map(\.date), ["2025-11-12"], "Only the day the first statement did not have")
         XCTAssertEqual(state.imports?.first { $0.id == "k2" }?.count, 1)
-        state = try emptyingTheRest(state)
+        state = try typingBalances(state)
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950, "One account counts once")
     }
 
@@ -433,7 +436,7 @@ final class StatementImportTests: XCTestCase {
         let overdrawn = Self.halykText.replacingOccurrences(of: "Closing balance: 195 400,00", with: "Closing balance: -5 000,00")
         state = try importing(overdrawn, id: "h", into: state)
         XCTAssertEqual(state.imports?.first { $0.id == "h" }?.closingMinor, -500_000)
-        state = try emptyingTheRest(state)
+        state = try typingBalances(state, halyk: -500_000)
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950 - 500_000)
     }
 
@@ -444,7 +447,7 @@ final class StatementImportTests: XCTestCase {
         XCTAssertNil(FinanceLedger.total(on: "2025-11-30", in: state), "A partial sum reads as a debt")
         XCTAssertNil(try financeSummary(state, today: "2025-11-30").balanceMinor, "Nor does an older hand total stand in")
 
-        state = try emptyingTheRest(state)
+        state = try typingBalances(state)
         XCTAssertEqual(FinanceLedger.missingBalances(in: state), [])
         XCTAssertEqual(try financeSummary(state, today: "2025-11-30").balanceMinor, 35_754_950)
     }
@@ -454,8 +457,8 @@ final class StatementImportTests: XCTestCase {
             FinanceRecord(id: id, kind: "expense", title: "кофе", amountMinor: 120_000, date: "2025-12-01", category: "Кафе и рестораны")
         }
         var state = try importing(Self.halykText, id: "h", into: FinanceState())
-        let id = try XCTUnwrap(state.ledger?.accounts.first { $0.anchorDate != nil }?.id)
-        state = try emptyingTheRest(state)
+        let id = try XCTUnwrap(state.ledger?.accounts.first { $0.bank == "Halyk" }?.id)
+        state = try typingBalances(state)
         state.records.append(spent("before"))
 
         var today = try FinanceLedger.setAnchor(id, minor: 1_000_000, date: "2025-12-01", today: "2025-12-01", in: state)
@@ -524,11 +527,12 @@ final class StatementImportTests: XCTestCase {
         return try StatementImport.apply(preview, to: state, importId: id, fileName: "\(id).pdf", today: "2025-12-01")
     }
 
-    /// Accounts a statement only mentions (cash, a deposit) get an empty balance, as the owner would type it.
-    private func emptyingTheRest(_ state: FinanceState, on date: String = "2025-11-30") throws -> FinanceState {
+    /// What the owner types after an upload: each bank's closing balance, nothing in cash and on the deposit.
+    private func typingBalances(_ state: FinanceState, on date: String = "2025-11-30", halyk: Int64 = 19_540_000) throws -> FinanceState {
         var state = state
         for account in state.ledger?.accounts ?? [] where account.anchorDate == nil {
-            state = try FinanceLedger.setAnchor(account.id, minor: 0, date: date, in: state)
+            let minor: Int64 = account.bank == "Halyk" ? halyk : account.bank == "Kaspi" && account.kind == "card" ? 35_754_950 : 0
+            state = try FinanceLedger.setAnchor(account.id, minor: minor, date: date, in: state)
         }
         return state
     }
