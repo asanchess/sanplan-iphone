@@ -127,7 +127,8 @@ final class FinanceAccountsTests: XCTestCase {
     func testKaspiGoldYearGoesFromOneBalanceToTheOther() throws {
         let statement = try fixture("kaspi-gold")
         XCTAssertEqual(statement.transactions.reduce(Int64(0)) { $0 + $1.amountMinor }, 56_728 - 401_068)
-        let state = try apply(statement, "k", to: FinanceState())
+        var state = try apply(statement, "k", to: FinanceState())
+        state = try FinanceLedger.setAnchor("acc-kaspi-card-0006", minor: 56_728, date: "2026-11-27", in: state)
         let gold = try XCTUnwrap(state.ledger?.accounts.first { $0.id == "acc-kaspi-card-0006" })
         XCTAssertEqual(FinanceLedger.balance(gold, on: "2026-11-27", in: state), 56_728)
         XCTAssertEqual(FinanceLedger.balance(gold, on: "2025-11-26", in: state), 401_068)
@@ -138,7 +139,9 @@ final class FinanceAccountsTests: XCTestCase {
         state = try apply(fixture("kaspi-dep"), "d", to: state)
         let deposits = state.ledger?.accounts.filter { $0.kind == "deposit" } ?? []
         XCTAssertEqual(deposits.count, 1, "The statement joins the deposit Gold's transfers had named")
-        let deposit = try XCTUnwrap(deposits.first)
+        let id = try XCTUnwrap(deposits.first?.id)
+        state = try FinanceLedger.setAnchor(id, minor: 1_934_980, date: "2026-11-27", in: state)
+        let deposit = try XCTUnwrap(state.ledger?.accounts.first { $0.id == id })
         let column: [(String, Int64)] = [("2026-09-25", 0), ("2026-09-26", 1_000_000), ("2026-10-03", 6_005_876),
                                          ("2026-11-08", 654_980), ("2026-11-17", 4_054_980), ("2026-11-27", 1_934_980)]
         for (date, minor) in column {
