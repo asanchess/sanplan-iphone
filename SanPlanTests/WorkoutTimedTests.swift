@@ -111,6 +111,7 @@ final class WorkoutTimedTests: XCTestCase {
         XCTAssertEqual(live.status, "Отдых · дальше Бег")
     }
 
+    @MainActor
     func testWorkoutLink() {
         XCTAssertEqual(DeepLinks.link(for: DeepLinks.workoutURL), .workout)
         XCTAssertNil(DeepLinks.link(for: URL(string: "arna://other")!))
