@@ -323,7 +323,7 @@ public final class AlarmCoordinator: ObservableObject {
                 do {
                     try await service.cancel(id: orphan)
                 } catch {
-                    currentErrors.append("Не удалось снять неучтённый будильник ARNA: \(error.localizedDescription)")
+                    currentErrors.append("Не удалось снять неучтённый будильник A-san: \(error.localizedDescription)")
                 }
             }
             for (uuidStr, _) in registry.records {
@@ -437,7 +437,7 @@ public final class AlarmCoordinator: ObservableObject {
         syncErrors = currentErrors
 
         if currentErrors.isEmpty {
-            statusMessage = "Синхронизация завершена: активно \(activeAlarmCount) будильников ARNA."
+            statusMessage = "Синхронизация завершена: активно \(activeAlarmCount) будильников A-san."
         } else {
             statusMessage = "Синхронизация завершена с замечаниями (\(currentErrors.count)). Проверьте отчет."
         }
@@ -506,7 +506,7 @@ public final class AlarmCoordinator: ObservableObject {
         queuedPlans = nil
         guard !isSyncing else {
             deleteAllRequested = true
-            statusMessage = "Удаляю будильники ARNA…"
+            statusMessage = "Удаляю будильники A-san…"
             return
         }
         deleteAllRequested = false
@@ -519,7 +519,7 @@ public final class AlarmCoordinator: ObservableObject {
         if let systemIDs = try? await service.fetchSystemAlarmIDs() {
             let known = Set(registry.records.keys.compactMap { UUID(uuidString: $0) })
             for orphan in systemIDs.subtracting(known).subtracting([LiveRestAlarmService.sharedRestAlarmId]) {
-                do { try await service.cancel(id: orphan) } catch { failedList.append("Будильник ARNA") }
+                do { try await service.cancel(id: orphan) } catch { failedList.append("Будильник A-san") }
             }
         }
 

@@ -209,11 +209,11 @@ public final class PlanStore: ObservableObject {
             if case .unauthorized = err {
                 handleAPIError(err)
             } else {
-                errorMessage = "Google Календарь сейчас недоступен. Показаны только планы ARNA."
+                errorMessage = "Google Календарь сейчас недоступен. Показаны только планы A-san."
             }
         } catch {
             guard started == generation else { return }
-            errorMessage = "Google Календарь сейчас недоступен. Показаны только планы ARNA."
+            errorMessage = "Google Календарь сейчас недоступен. Показаны только планы A-san."
         }
     }
 

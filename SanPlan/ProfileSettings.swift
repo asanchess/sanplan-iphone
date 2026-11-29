@@ -156,7 +156,7 @@ struct ProfileSettingsScreen: View {
             .accessibilityIdentifier("profile-short-tour")
             ProfileToggleRow(name: "Реплики маскота", note: "Короткие фразы, когда что-то сделано", isOn: $mascotLines)
                 .accessibilityIdentifier("profile-mascot-lines")
-            ProfileRow("Версия ARNA") { ProfileValue(appVersion) }
+            ProfileRow("Версия A-san") { ProfileValue(appVersion) }
         }
         }
     }

@@ -286,7 +286,7 @@ struct SummaryScreen: View {
             .padding(.vertical, 8)
             .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             if reminderDenied {
-                Text("Уведомления выключены в настройках iPhone. Включите их для ARNA, чтобы напоминание приходило.")
+                Text("Уведомления выключены в настройках iPhone. Включите их для A-san, чтобы напоминание приходило.")
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.destructive)
             }

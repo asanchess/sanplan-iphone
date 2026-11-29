@@ -221,7 +221,7 @@ public struct FinanceScreen: View {
             isPresented: $showExportSheet,
             document: exportedDocument,
             contentType: .json,
-            defaultFilename: "ARNA-финансы-\(todayString).json"
+            defaultFilename: "A-san-финансы-\(todayString).json"
         ) { result in
             switch result {
             case .success:
@@ -642,7 +642,7 @@ public struct FinanceScreen: View {
 
                 Text(client == nil
                      ? "Текст разбирается на устройстве."
-                     : "Фразу читает Gemini (Google) через сервер ARNA. Сервер её не хранит, Google может хранить по своим правилам. Остатки и история остаются на телефоне.")
+                     : "Фразу читает Gemini (Google) через сервер A-san. Сервер её не хранит, Google может хранить по своим правилам. Остатки и история остаются на телефоне.")
                     .font(DS.Fonts.text(12, .medium, relativeTo: .caption2))
                     .foregroundColor(DS.Colors.textSecondary)
             }
