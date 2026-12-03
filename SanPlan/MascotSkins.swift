@@ -43,7 +43,7 @@ enum MascotArcs {
         MascotArc(id: "shinobi", title: "Шиноби", skins: [MascotSkin(id: "naruto", title: "Наруто")]),
         MascotArc(id: "pirate", title: "Пират", skins: [MascotSkin(id: "luffy", title: "Луффи")]),
         MascotArc(id: "reaper", title: "Жнец душ", skins: [MascotSkin(id: "ichigo", title: "Ичиго")]),
-        MascotArc(id: "hunter", title: "Охотник", skins: [MascotSkin(id: "killua", title: "Киллуа")]),
+        MascotArc(id: "hunter", title: "Охотник", skins: [MascotSkin(id: "tanjiro", title: "Танджиро")]),
     ]
 
     static let baseSkin = "base"
@@ -102,6 +102,15 @@ enum MascotArcs {
     }
 }
 
+/// Timing of the drawn frames (docs/design/mascot/*/README.md): walk 12 frames at 80 ms, jump 8 frames.
+enum MascotFrames {
+    static let walkCount = 12
+    static let walkStep = 0.08
+    static let jumpCount = 8
+    static let blinkEvery = 4.6
+    static let blinkLasts = 0.14
+}
+
 enum MascotPoseKey: String, CaseIterable {
     case cheer, point, rest, shrug, think, yawn
 }
@@ -155,7 +164,8 @@ final class MascotWardrobe: ObservableObject {
             persists = true
             countedWeeks = defaults.integer(forKey: Self.weeksKey)
             isCounted = defaults.object(forKey: Self.weeksKey) != nil
-            skinID = defaults.string(forKey: Self.skinKey) ?? MascotArcs.baseSkin
+            let stored = defaults.string(forKey: Self.skinKey) ?? MascotArcs.baseSkin
+            skinID = stored == "killua" ? "tanjiro" : stored  // the hunter skin was renamed
         }
         if !openSkins.contains(skinID) { skinID = MascotArcs.baseSkin }
     }
@@ -186,6 +196,12 @@ final class MascotWardrobe: ObservableObject {
         }
         countedWeeks = weeks
         defaults.set(weeks, forKey: Self.weeksKey)
+    }
+
+    /// A frame of the worn skin (`idle`, `blink`, `walk-1`…`walk-12`, `jump-1`…`jump-8`), or nil while it is not drawn.
+    func frame(_ name: String) -> String? {
+        let asset = "mascot-\(skinID)-\(name)"
+        return MascotAssets.exists(asset) ? asset : nil
     }
 
     /// The image the walking hero shows in this pose: the worn skin, or the base mascot while that skin is not drawn.

@@ -87,6 +87,8 @@ struct PetLayer: View {
     let reminders: @MainActor () -> [String]
     /// A rare line of its own; nil when nothing is worth saying.
     let selfTalk: @MainActor () -> String?
+    /// A line from the server agent for this tab; nil when it may not be asked or has nothing.
+    let agentLine: @MainActor (MainTab) async -> String?
 
     @AppStorage("pet.visible") private var visible = true
     @AppStorage("pet.hiddenEdge") private var hiddenRaw = ""
@@ -128,11 +130,13 @@ struct PetLayer: View {
     @State private var liveArea: CGSize = .zero
 
     init(area: CGSize, tab: MainTab, reminders: @escaping @MainActor () -> [String],
-         selfTalk: @escaping @MainActor () -> String? = { nil }) {
+         selfTalk: @escaping @MainActor () -> String? = { nil },
+         agentLine: @escaping @MainActor (MainTab) async -> String? = { _ in nil }) {
         self.area = area
         self.tab = tab
         self.reminders = reminders
         self.selfTalk = selfTalk
+        self.agentLine = agentLine
         _center = ObservedObject(wrappedValue: MascotCenter.shared)
         _wardrobe = ObservedObject(wrappedValue: MascotWardrobe.shared)
         _tour = ObservedObject(wrappedValue: TourCenter.shared)
@@ -181,7 +185,8 @@ struct PetLayer: View {
                 // Read once per body, not on every animation frame.
                 let isNight = night
                 if hiddenEdge == nil || move != nil {
-                    TimelineView(.animation(minimumInterval: nil, paused: move == nil && effect == nil)) { context in
+                    // 12 ticks a second are enough for 80 ms frames; standing needs them for the blink.
+                    TimelineView(.animation(minimumInterval: move == nil && effect == nil ? 1.0 / 12 : nil, paused: reduceMotion && move == nil && effect == nil)) { context in
                         let p = position(at: context.date)
                         ZStack(alignment: .topLeading) {
                             hero(walking: move?.walking == true, date: context.date)
@@ -229,15 +234,19 @@ struct PetLayer: View {
     }
 
     private func hero(walking: Bool, date: Date) -> some View {
-        let phase = walking && !reduceMotion ? sin(date.timeIntervalSinceReferenceDate * 2 * .pi / 0.62) : 0
+        let drawn = frameImage(walking: walking, date: date)
         let fx = effectOffset(at: date)
-        return Image(wardrobe.heroImage(pose))
+        // Drawn frames carry the motion themselves; only the old still-image fallback bobs.
+        let phase = drawn.isFrame || !walking || reduceMotion ? 0 : sin(date.timeIntervalSinceReferenceDate * 2 * .pi / 0.62)
+        // Walk frames are drawn facing left, still poses facing right.
+        let flip = drawn.walkFrame ? !facingLeft : facingLeft
+        return Image(drawn.name)
             .resizable()
             .scaledToFit()
             .frame(width: size.width, height: size.height, alignment: .bottom)
-            .rotationEffect(.degrees(phase * 4 + fx.angle), anchor: .bottom)
+            .rotationEffect(.degrees(phase * 4 + (drawn.isFrame ? 0 : fx.angle)), anchor: .bottom)
             .offset(y: -abs(phase) * 3 - fx.lift)
-            .scaleEffect(x: facingLeft ? -1 : 1, y: 1)
+            .scaleEffect(x: flip ? -1 : 1, y: 1)
             .shadow(color: .black.opacity(0.45), radius: 4, y: 4)
             .padding(10)
             .drawingGroup()
@@ -253,13 +262,37 @@ struct PetLayer: View {
             .accessibilityIdentifier("pet")
     }
 
+    /// Which drawn frame to show now: 12 walk frames at 80 ms, 8 jump frames over the jump, otherwise the still
+    /// `idle` (with a short blink every few seconds) while the hero only stands; a pose it was asked to take wins.
+    /// Falls back to the still pose image while the skin has no frames. Reduce Motion: stills only.
+    private func frameImage(walking: Bool, date: Date) -> (name: String, isFrame: Bool, walkFrame: Bool) {
+        let still = (name: wardrobe.heroImage(pose), isFrame: false, walkFrame: false)
+        guard !reduceMotion else { return still }
+        let now = date.timeIntervalSinceReferenceDate
+        if walking, let name = wardrobe.frame("walk-\(Int(now / MascotFrames.walkStep) % MascotFrames.walkCount + 1)") {
+            return (name, true, true)
+        }
+        if let effect, effect == .jump {
+            let t = date.timeIntervalSince(effectStart)
+            let n = min(max(Int(t / effect.duration * Double(MascotFrames.jumpCount)), 0), MascotFrames.jumpCount - 1) + 1
+            if let name = wardrobe.frame("jump-\(n)") { return (name, true, false) }
+        }
+        if pose == .think && bubble == nil {
+            let blink = now.truncatingRemainder(dividingBy: MascotFrames.blinkEvery) < MascotFrames.blinkLasts
+            if let name = wardrobe.frame(blink ? "blink" : "idle") { return (name, true, false) }
+        }
+        return still
+    }
+
     /// Jump/dance on wins, a wave on open, a surprised hop on a big expense; nothing with Reduce Motion.
     private func effectOffset(at date: Date) -> (lift: CGFloat, angle: Double) {
         guard let effect, !reduceMotion else { return (0, 0) }
         let t = date.timeIntervalSince(effectStart)
         guard t >= 0, t < effect.duration else { return (0, 0) }
         switch effect {
-        case .jump: return (CGFloat(abs(sin(t * 2 * .pi / 0.8))) * 14, sin(t * 2 * .pi / 0.6) * 8)
+        case .jump:
+            // The frames draw the crouch and the push; the arc over the whole jump adds the air.
+            return (CGFloat(sin(t / effect.duration * .pi)) * 16, sin(t * 2 * .pi / 0.6) * 8)
         case .wave: return (0, sin(t * 2 * .pi / 0.3) * 10)
         case .hop: return (CGFloat(sin(t * .pi / effect.duration)) * 18, 0)
         }
@@ -534,7 +567,17 @@ struct PetLayer: View {
         if !night, SectionPrefs.mascotLines(), Date().timeIntervalSince(lastTalk) >= 90,
            let line = selfTalk() ?? reminders().randomElement() {
             lastTalk = Date()
-            say(line, pose: .point)
+            let asked = tab
+            let gen = generation
+            Task { @MainActor in
+                // The server agent first (a few times a day); the local line is the same fallback as before.
+                if let spoken = await agentLine(asked), gen == generation, bubble == nil, move == nil, grab == nil {
+                    MascotAgent.shared.noteShown()
+                    say(spoken, pose: .point)
+                } else if gen == generation {
+                    say(line, pose: .point)
+                }
+            }
             return
         }
         idleStep += 1
