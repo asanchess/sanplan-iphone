@@ -71,6 +71,8 @@ struct ProfileSettingsScreen: View {
     @AppStorage(SectionPrefs.Key.noteStartsAsList) private var noteStartsAsList = false
     @AppStorage(SectionPrefs.Key.deletedKeepDays) private var keepDays = 30
     @AppStorage(SectionPrefs.Key.mascotLines) private var mascotLines = true
+    @AppStorage(MascotVoice.neutralKey) private var mascotNeutral = false
+    @AppStorage(MascotAgentRules.limitKey) private var agentLimit = MascotAgentRules.dailyLimit
 
     @State private var section: ProfileSettingsSection
     /// Closes the whole profile sheet (the tour and the deep links need the tabs).
@@ -156,6 +158,18 @@ struct ProfileSettingsScreen: View {
             .accessibilityIdentifier("profile-short-tour")
             ProfileToggleRow(name: "Реплики маскота", note: "Короткие фразы, когда что-то сделано", isOn: $mascotLines)
                 .accessibilityIdentifier("profile-mascot-lines")
+            if mascotLines {
+                ProfileToggleRow(name: "Нейтральный тон", note: "Без характера образа", isOn: $mascotNeutral)
+                    .accessibilityIdentifier("profile-mascot-neutral")
+                ProfileRow("Подсказки ИИ в день", note: "ИИ получает только раздел, час, число открытых дел и недель серии") {
+                    Picker("Подсказки ИИ в день", selection: $agentLimit) {
+                        ForEach(MascotAgentRules.limitChoices, id: \.self) { Text($0 == 0 ? "Нет" : "\($0)").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
+                    .accessibilityIdentifier("profile-mascot-agent")
+                }
+            }
             ProfileRow("Версия ARNA") { ProfileValue(appVersion) }
         }
         }

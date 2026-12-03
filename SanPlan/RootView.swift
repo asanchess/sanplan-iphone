@@ -260,8 +260,10 @@ public struct RootView: View {
                     let hour = Calendar.current.component(.hour, from: Date())
                     guard MascotAgent.shared.canAsk(hour: hour) else { return nil }
                     let day = model.plans.daySummary(for: model.today)
+                    let voice = MascotVoice.current(skin: MascotWardrobe.shared.skinID)
                     let request = MascotSayRequest(
-                        skin: MascotWardrobe.shared.skinID, screen: MascotAgentRules.screen(tab), event: "idle", hour: hour,
+                        skin: voice == MascotVoice.neutral ? MascotArcs.baseSkin : voice,
+                        screen: MascotAgentRules.screen(tab), event: hour < 11 ? "morning" : "idle", hour: hour,
                         open: min(day.open.count, 99), streak: min(MascotWardrobe.shared.countedWeeks, 999))
                     return await MascotAgent.shared.line(client: model.auth.client, request: request)
                 })

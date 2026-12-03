@@ -25,6 +25,9 @@ struct MascotSayResponse: Decodable {
 
 enum MascotAgentRules {
     static let dailyLimit = 5
+    /// «Подсказки агента» in the settings: how many a day, 0 switches the agent off.
+    static let limitKey = "mascot.agent.limit"
+    static let limitChoices = [5, 2, 0]
 
     /// The tab name the server knows.
     static func screen(_ tab: MainTab) -> String {
@@ -38,8 +41,8 @@ enum MascotAgentRules {
     }
 
     /// Whether another agent line may be asked for now.
-    static func allowed(enabled: Bool, shownToday: Int, hour: Int) -> Bool {
-        enabled && shownToday < dailyLimit && !MascotClock.isNight(hour: hour)
+    static func allowed(enabled: Bool, shownToday: Int, hour: Int, limit: Int = dailyLimit) -> Bool {
+        enabled && shownToday < min(limit, dailyLimit) && !MascotClock.isNight(hour: hour)
     }
 
     /// A line is worth showing only when it is a real, short sentence.
@@ -76,7 +79,8 @@ final class MascotAgent {
     }
 
     func canAsk(hour: Int) -> Bool {
-        MascotAgentRules.allowed(enabled: SectionPrefs.mascotLines(), shownToday: shownToday, hour: hour)
+        MascotAgentRules.allowed(enabled: SectionPrefs.mascotLines(), shownToday: shownToday, hour: hour,
+                                 limit: defaults.object(forKey: MascotAgentRules.limitKey) as? Int ?? MascotAgentRules.dailyLimit)
     }
 
     /// Call when an agent line was actually shown, so only shown lines count against the day.

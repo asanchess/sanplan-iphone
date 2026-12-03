@@ -1,0 +1,84 @@
+import XCTest
+@testable import SanPlan
+
+/// The walking mascot's rules: feet follow the distance, perching covers no buttons, one morning greeting,
+/// voices per skin, the owner's agent limit and the new weekly-streak reaction.
+@MainActor
+final class MascotBehaviorTests: XCTestCase {
+    private let size = CGSize(width: 64, height: 84)
+    private let bounds = CGRect(x: 0, y: 40, width: 390, height: 660)
+
+    func testWalkFramesFollowTheDistance() {
+        XCTAssertEqual(MascotStride.frame(distance: 0), 1)
+        XCTAssertEqual(MascotStride.frame(distance: 4.9), 1)
+        XCTAssertEqual(MascotStride.frame(distance: 5), 2)
+        XCTAssertEqual(MascotStride.frame(distance: 59), 12)
+        XCTAssertEqual(MascotStride.frame(distance: 60), 1)
+        XCTAssertEqual(MascotStride.frame(distance: -3), 1)
+    }
+
+    func testStandsOnTheTopEdgeOfAnElement() {
+        let card = CGRect(x: 16, y: 300, width: 358, height: 120)
+        let spot = MascotPerch.spot(target: card, size: size, bounds: bounds, avoid: [])
+        XCTAssertEqual(spot, CGPoint(x: card.maxX - 64 - 8, y: 300 - 84 + 8))
+    }
+
+    func testNeverStandsOverAButton() {
+        let card = CGRect(x: 16, y: 300, width: 358, height: 120)
+        let button = CGRect(x: 290, y: 240, width: 80, height: 44)
+        let spot = MascotPerch.spot(target: card, size: size, bounds: bounds, avoid: [button])
+        XCTAssertEqual(spot, CGPoint(x: card.minX + 8, y: 224), "takes the other end of the card")
+        let row = CGRect(x: 0, y: 200, width: 390, height: 100)
+        XCTAssertEqual(MascotPerch.spot(target: card, size: size, bounds: bounds, avoid: [row])?.y, card.maxY - 8,
+                       "goes under the card when the whole row above is taken")
+    }
+
+    func testNoPlaceMeansNoVisit() {
+        XCTAssertNil(MascotPerch.spot(target: bounds, size: size, bounds: bounds, avoid: []))
+        XCTAssertNil(MascotPerch.spot(target: CGRect(x: 16, y: 900, width: 300, height: 80), size: size, bounds: bounds, avoid: []),
+                     "scrolled off screen")
+    }
+
+    func testOneGreetingInTheMorning() {
+        XCTAssertTrue(MascotMorning.due(hour: 7, today: "2026-12-03", last: nil))
+        XCTAssertTrue(MascotMorning.due(hour: 10, today: "2026-12-03", last: "2026-12-02"))
+        XCTAssertFalse(MascotMorning.due(hour: 8, today: "2026-12-03", last: "2026-12-03"))
+        XCTAssertFalse(MascotMorning.due(hour: 6, today: "2026-12-03", last: nil))
+        XCTAssertFalse(MascotMorning.due(hour: 11, today: "2026-12-03", last: nil))
+    }
+
+    func testEveryVoiceHasShortLinesForEveryEvent() {
+        for voice in [MascotVoice.neutral, "base", "naruto", "luffy", "ichigo", "tanjiro"] {
+            for event in MascotEvent.allCases {
+                let pool = MascotVoice.pool(event, voice: voice)
+                XCTAssertGreaterThanOrEqual(pool.count, 2, "\(voice) \(event)")
+                XCTAssertTrue(pool.allSatisfy { !$0.isEmpty && $0.count <= 40 }, "\(voice) \(event)")
+            }
+            XCTAssertLessThanOrEqual(MascotVoice.greeting(voice: voice).count, 40)
+        }
+        XCTAssertNotEqual(MascotVoice.pool(.planDone, voice: "luffy"), MascotVoice.pool(.planDone, voice: "ichigo"))
+    }
+
+    func testNeutralToneWinsOverTheSkin() {
+        let suite = "mascot-voice-tests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        XCTAssertEqual(MascotVoice.current(skin: "luffy", defaults: defaults), "luffy")
+        defaults.set(true, forKey: MascotVoice.neutralKey)
+        XCTAssertEqual(MascotVoice.current(skin: "luffy", defaults: defaults), MascotVoice.neutral)
+    }
+
+    func testOwnerMayLowerOrSwitchOffTheAgent() {
+        XCTAssertTrue(MascotAgentRules.allowed(enabled: true, shownToday: 1, hour: 12, limit: 2))
+        XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 2, hour: 12, limit: 2))
+        XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 0, hour: 12, limit: 0))
+        XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 5, hour: 12, limit: 50), "never above five")
+    }
+
+    func testEveryTabHasSomethingToShow() {
+        for tab in MainTab.allCases {
+            XCTAssertFalse(MascotTargets.of(tab).isEmpty)
+        }
+        XCTAssertTrue(MascotEvent.streakWeek.important)
+    }
+}

@@ -189,6 +189,11 @@ final class MascotWardrobe: ObservableObject {
     /// A screen that counted the weeks reports them; arcs never close again once open.
     func update(countedWeeks weeks: Int) {
         guard persists else { return }
+        // The first count only records what was already earned; later growth is a new week.
+        let grew = defaults.object(forKey: Self.weeksKey) != nil && weeks > countedWeeks
+        if grew, let line = MascotReactions.line(for: .streakWeek, after: nil, voice: MascotVoice.current(skin: skinID)) {
+            MascotCenter.shared.react(line, event: .streakWeek)
+        }
         isCounted = true
         guard weeks > countedWeeks else {
             if defaults.object(forKey: Self.weeksKey) == nil { defaults.set(countedWeeks, forKey: Self.weeksKey) }

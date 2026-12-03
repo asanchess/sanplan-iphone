@@ -147,9 +147,11 @@ enum MascotReminders {
 enum MascotEvent: CaseIterable {
     case planDone, setDone, workoutDone, limitKept
     case planAdded, expense, bigExpense, noteSaved, habitChecked, envelopeEnough, envelopeBought
+    /// One more counted week of the streak.
+    case streakWeek
 
     /// Said every time; the rest at most once per `MascotThrottle.gap`.
-    var important: Bool { self == .planDone || self == .workoutDone || self == .limitKept }
+    var important: Bool { self == .planDone || self == .workoutDone || self == .limitKept || self == .streakWeek }
 
     var lines: [String] {
         switch self {
@@ -175,6 +177,8 @@ enum MascotEvent: CaseIterable {
                                       "Хватает! Вот это да", "Копилка справилась"]
         case .envelopeBought: return ["Куплено! Поздравляю", "Цель достигнута, ура", "Покупка из конверта. Мощь",
                                       "Мечта сбылась, нян", "Отмечено: куплено"]
+        case .streakWeek: return ["Неделя засчитана!", "Серия растёт", "Ещё неделя в копилке",
+                                  "Плюс неделя к арке", "Неделя пройдена. GG"]
         }
     }
 }
@@ -247,9 +251,10 @@ enum MascotReactions {
     }
 
     /// A line for the event, never the same as the last one; nil when the lines are switched off.
-    static func line(for event: MascotEvent, after last: String?, enabled: Bool = SectionPrefs.mascotLines()) -> String? {
+    static func line(for event: MascotEvent, after last: String?, enabled: Bool = SectionPrefs.mascotLines(),
+                     voice: String = "base") -> String? {
         guard enabled else { return nil }
-        let pool = event.lines.filter { $0 != last }
+        let pool = MascotVoice.pool(event, voice: voice).filter { $0 != last }
         return pool.randomElement()
     }
 }
@@ -368,7 +373,8 @@ struct MascotEventWatcher: View {
 
     private func say(_ event: MascotEvent?) {
         guard let event, MascotThrottle.allows(event, now: Date(), lastMinor: lastMinor),
-              let line = MascotReactions.line(for: event, after: lastLine) else { return }
+              let line = MascotReactions.line(for: event, after: lastLine,
+                                              voice: MascotVoice.current(skin: MascotWardrobe.shared.skinID)) else { return }
         if !event.important { lastMinor = Date() }
         lastLine = line
         MascotCenter.shared.react(line, event: event)
