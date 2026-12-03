@@ -92,7 +92,7 @@ jobs:
           for skin in base naruto luffy ichigo tanjiro; do
             xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot "$skin"
             for shot in 1 2 3 4 5 6; do
-              sleep 1
+              sleep 2
               xcrun simctl io "$simulator" screenshot "artifacts/mascot/$skin-$shot.png"
             done
           done

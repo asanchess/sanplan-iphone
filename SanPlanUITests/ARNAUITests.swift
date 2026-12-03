@@ -241,6 +241,8 @@ final class ARNAUITests: XCTestCase {
             return restLabel.exists
         }
         XCTAssertTrue(restStarted, "Rest phase did not start")
+        // The late alert must be gone before the timer is read: over a «+30 s» tap it sends the tap elsewhere.
+        dismissSystemAlertIfPresent(timeout: 8)
         XCTAssertTrue(button("Пропустить отдых").exists, "Skip rest control missing")
         XCTAssertTrue(exactButton("Пауза").exists, "Pause control missing")
         XCTAssertTrue(exactButton("Добавить 60 секунд").exists, "+60 s control missing")
