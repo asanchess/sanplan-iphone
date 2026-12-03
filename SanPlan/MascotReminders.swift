@@ -337,7 +337,8 @@ struct MascotEventWatcher: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             // The streak is counted here, not only when «Профиль» is opened; the pause lets the data arrive.
-            .task(id: "\(day)|\(plans.plans.count)|\(workouts.records.count)") {
+            // Only finished weeks count, so once a day and when the data first arrives is enough.
+            .task(id: "\(day)|\(plans.plans.isEmpty)|\(workouts.records.isEmpty)") {
                 try? await Task.sleep(for: .seconds(4))
                 guard !Task.isCancelled, !ScreenshotRoute.demoData, !plans.plans.isEmpty || !workouts.records.isEmpty else { return }
                 MascotWardrobe.shared.update(countedWeeks: MascotArcs.countedWeeks(plans: plans, records: workouts.records, today: day))

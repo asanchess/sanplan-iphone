@@ -144,6 +144,8 @@ struct PetLayer: View {
     @State private var tick = 0
     @State private var liveTab: MainTab = .today
     @State private var liveCovered = false
+    /// A weekly-streak line that came while the hero could not be seen: it happens once, so it waits.
+    @State private var owed: MascotReaction?
     @State private var lastHint = ""
     @AppStorage(MascotMorning.key) private var greetedDay = ""
 
@@ -637,7 +639,8 @@ struct PetLayer: View {
         guard hiddenEdge == nil else { return }
         let from = position(at: Date())
         go(to: CGPoint(x: laneX(from.x), y: laneY), duration: 0.55, walking: false, arc: 24, lane: true) {
-            pose = night ? .rest : .think
+            // A line said during the hop keeps its own pose.
+            if bubble == nil { pose = night ? .rest : .think }
         }
     }
 
@@ -668,7 +671,10 @@ struct PetLayer: View {
 
     /// While a line is up the newest reaction waits its turn; hidden or grabbed, it is dropped.
     private func react(_ reaction: MascotReaction) {
-        guard heroShown, hiddenEdge == nil, grab == nil else { return }
+        guard heroShown, !liveCovered, hiddenEdge == nil, grab == nil else {
+            if reaction.event == .streakWeek { owed = reaction }
+            return
+        }
         if bubble != nil || heading {
             pending = (reaction.text, reaction.event)
             return
@@ -727,6 +733,11 @@ struct PetLayer: View {
     private func wander() {
         guard heroShown, !liveCovered, move == nil, grab == nil, hiddenEdge == nil, bubble == nil, !heading, !asking, visit == nil else { return }
         if !onLane { returnToLane(); return }
+        if let reaction = owed {
+            owed = nil
+            perform(reaction.text, event: reaction.event)
+            return
+        }
         if night {
             pose = .rest
             return
