@@ -63,7 +63,7 @@ final class MascotAgent {
         self.dayString = dayString
     }
 
-    static func today() -> String {
+    nonisolated static func today() -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
