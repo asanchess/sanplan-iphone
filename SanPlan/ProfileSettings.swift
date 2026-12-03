@@ -156,7 +156,7 @@ struct ProfileSettingsScreen: View {
             }
             .buttonStyle(ProfileRowButtonStyle())
             .accessibilityIdentifier("profile-short-tour")
-            ProfileToggleRow(name: "Реплики маскота", note: "Короткие фразы, когда что-то сделано", isOn: $mascotLines)
+            ProfileToggleRow(name: "Реплики маскота", note: "Подсказки и реакции на ваши дела. Выключите, и маскот будет молчать сам", isOn: $mascotLines)
                 .accessibilityIdentifier("profile-mascot-lines")
             if mascotLines {
                 ProfileToggleRow(name: "Нейтральный тон", note: "Без характера образа", isOn: $mascotNeutral)

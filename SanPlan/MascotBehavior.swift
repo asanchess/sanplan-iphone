@@ -15,14 +15,23 @@ enum MascotStride {
 
 /// Which elements a hint is about: the `tourTarget` ids of a tab, the first one on screen wins.
 enum MascotTargets {
-    static func of(_ tab: MainTab) -> [String] {
-        switch tab {
-        case .today: return ["today.next", "today.hero"]
-        case .plans: return ["plans.composer", "plans.days"]
-        case .workout: return ["workout.hero", "workout.plan"]
-        case .money: return ["money.canSpend", "money.composer"]
-        case .notes: return ["notes.pinned", "notes.capture"]
+    /// The elements a line is about, by what it says; none means the hero speaks where it stands.
+    static func of(line: String, tab: MainTab) -> [String] {
+        let text = line.lowercased()
+        func says(_ words: String...) -> Bool { words.contains { text.contains($0) } }
+        let plans = tab == .today ? ["today.next"] : tab == .plans ? ["plans.composer", "plans.days"] : []
+        // These two open with the plan's own title, which may hold any word.
+        if text.hasPrefix("дальше") || text.hasPrefix("через ") { return plans }
+        if says("серия «", "привычк") { return tab == .today ? ["today.habits"] : [] }
+        if says("потрат", "лимит", "сегодня можно") {
+            return tab == .money ? ["money.canSpend"] : tab == .today ? ["today.rings"] : []
         }
+        if says("тренировк", "подход", "следующий:") {
+            return tab == .workout ? ["workout.hero", "workout.plan"] : tab == .today ? ["today.hero"] : []
+        }
+        if says("план") { return plans }
+        if says("заметк", "закреп") { return tab == .notes ? ["notes.pinned", "notes.capture"] : [] }
+        return []
     }
 
     /// Buttons and inputs the mascot must never stand over.
@@ -53,6 +62,13 @@ enum MascotPerch {
     }
 }
 
+/// «5 591 ₸» stays on one line in the bubble: the spaces inside an amount do not break.
+enum MascotText {
+    static func unbroken(_ text: String) -> String {
+        text.replacingOccurrences(of: "(?<=[0-9]) (?=[0-9₸])", with: "\u{00a0}", options: .regularExpression)
+    }
+}
+
 /// One greeting a day, with a yawn, the first time the app is open in the morning.
 enum MascotMorning {
     static let key = "mascot.morning.day"
@@ -75,6 +91,13 @@ enum MascotVoice {
     static func pool(_ event: MascotEvent, voice: String) -> [String] {
         if voice == neutral { return neutralLines(event) }
         return skinLines[voice]?[event] ?? event.lines
+    }
+
+    /// A reminder in the skin's manner: a short opener of its own, the facts unchanged.
+    static func framed(_ line: String, voice: String) -> String {
+        let openers = ["naruto": "Доклад.", "luffy": "Капитан!", "ichigo": "Короче.", "tanjiro": "Смотри-ка."]
+        guard let opener = openers[voice] else { return line }
+        return "\(opener) \(line)"
     }
 
     static func greeting(voice: String) -> String {

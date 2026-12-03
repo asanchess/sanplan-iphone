@@ -14,7 +14,7 @@ struct ProfileMascotScreen: View {
             VStack(alignment: .leading, spacing: 20) {
                 ProfileHeader(kicker: "Профиль", title: "Маскот", backLabel: "Назад") { dismiss() }
                 ProfileGroup(nil) {
-                    ProfileToggleRow(name: "Показывать героя", note: "Гуляет внизу экрана и молчит, пока не спросите", isOn: $petVisible)
+                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, подсказывает по делу и отзывается на ваши дела. Частота и тон: Настройки, «Общие»", isOn: $petVisible)
                         .accessibilityIdentifier("pet-toggle")
                 }
                 VStack(alignment: .leading, spacing: 8) {

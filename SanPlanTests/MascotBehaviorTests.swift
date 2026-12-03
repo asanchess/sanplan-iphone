@@ -102,10 +102,31 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertEqual(MascotCenter.shared.reaction?.event, .streakWeek)
     }
 
-    func testEveryTabHasSomethingToShow() {
-        for tab in MainTab.allCases {
-            XCTAssertFalse(MascotTargets.of(tab).isEmpty)
-        }
+    func testWalksOnlyToWhatTheLineIsAbout() {
+        XCTAssertEqual(MascotTargets.of(line: "Дальше «Посылка» в 17:30, можно потратить 5 591 ₸.", tab: .today), ["today.next"])
+        XCTAssertEqual(MascotTargets.of(line: "Лимит на сегодня почти кончился", tab: .today), ["today.rings"])
+        XCTAssertEqual(MascotTargets.of(line: "Сегодня можно потратить 4 500 ₸.", tab: .money), ["money.canSpend"])
+        XCTAssertEqual(MascotTargets.of(line: "Серия «Зарядка» под угрозой", tab: .today), ["today.habits"])
+        XCTAssertEqual(MascotTargets.of(line: "Сегодня ещё без тренировки.", tab: .workout).first, "workout.hero")
+        XCTAssertEqual(MascotTargets.of(line: "Через 15 мин: Созвон", tab: .money), [], "the plan is not on this screen")
+        XCTAssertEqual(MascotTargets.of(line: "Дальше «Тренировка» в 18:00.", tab: .today), ["today.next"])
+        XCTAssertEqual(MascotTargets.of(line: "Привет.", tab: .today), [])
+    }
+
+    func testRemindersSoundLikeTheSkinAndKeepTheFacts() {
+        let line = "Все планы на сегодня выполнены."
+        let spoken = ["naruto", "luffy", "ichigo", "tanjiro"].map { MascotVoice.framed(line, voice: $0) }
+        XCTAssertEqual(Set(spoken).count, 4)
+        XCTAssertTrue(spoken.allSatisfy { $0.hasSuffix(line) })
+        XCTAssertEqual(MascotVoice.framed(line, voice: MascotVoice.neutral), line)
+        XCTAssertEqual(MascotVoice.framed(line, voice: "base"), line)
+    }
+
+    func testAmountsDoNotWrap() {
+        XCTAssertEqual(MascotText.unbroken("можно 5 591 ₸ из 12 000 ₸."), "можно 5\u{00a0}591\u{00a0}₸ из 12\u{00a0}000\u{00a0}₸.")
+    }
+
+    func testStreakIsImportant() {
         XCTAssertTrue(MascotEvent.streakWeek.important)
     }
 }

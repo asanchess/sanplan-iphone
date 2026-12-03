@@ -10,6 +10,7 @@ struct MascotReaction: Equatable {
     let id = UUID()
     let text: String
     let event: MascotEvent?
+    let at = Date()
 }
 
 /// Shared mascot state: where the tab bar starts and the latest reaction.
@@ -144,7 +145,7 @@ struct PetLayer: View {
     @State private var tick = 0
     @State private var liveTab: MainTab = .today
     @State private var liveCovered = false
-    /// A weekly-streak line that came while the hero could not be seen: it happens once, so it waits.
+    /// A reaction that came while the hero could not be seen (the «+» sheet, the keyboard): said when it is back.
     @State private var owed: MascotReaction?
     @State private var lastHint = ""
     @AppStorage(MascotMorning.key) private var greetedDay = ""
@@ -237,7 +238,10 @@ struct PetLayer: View {
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
         .onChange(of: area, initial: true) { _, new in liveArea = new }
         .onChange(of: tab, initial: true) { _, new in liveTab = new }
-        .onChange(of: covered, initial: true) { _, new in liveCovered = new }
+        .onChange(of: covered, initial: true) { _, new in
+            liveCovered = new
+            if !new { deliverOwedSoon() }
+        }
         .onChange(of: tick) { _, new in
             if new == 1 { greetIfMorning() } else { wander() }
         }
@@ -246,7 +250,9 @@ struct PetLayer: View {
             // The line was about the other screen.
             if heading || visit != nil { leave() }
         }
-        .onChange(of: keyboardUp) { _, up in if up { reset() } }
+        .onChange(of: keyboardUp) { _, up in
+            if up { reset() } else { deliverOwedSoon() }
+        }
         // The element scrolled away or is gone: the hero hops down instead of hanging in the air.
         .task(id: visit) {
             while !Task.isCancelled, let id = visit {
@@ -280,7 +286,8 @@ struct PetLayer: View {
             try? await Task.sleep(for: .seconds(1.5))
             if ScreenshotRoute.mascotSkin != nil {
                 // Cloud pictures: one visit to the card on screen, then nothing else moves the hero.
-                show(reminders().first ?? "Посмотрим, что на сегодня.", targets: MascotTargets.of(tab))
+                let line = reminders().first ?? "Посмотрим, что на сегодня."
+                show(MascotVoice.framed(line, voice: wardrobe.skinID), targets: MascotTargets.of(line: line, tab: tab))
                 return
             }
             while !Task.isCancelled {
@@ -380,7 +387,7 @@ struct PetLayer: View {
     private func bubbleView(_ text: String, hero p: CGPoint) -> some View {
         let bubbleWidth = min(220, max(width - 16, 120))
         let origin = bubbleOrigin(hero: p, width: bubbleWidth)
-        return Text(text)
+        return Text(MascotText.unbroken(text))
             .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
             .lineSpacing(2)
             .foregroundColor(DS.Colors.hex(0x1B1430))
@@ -565,55 +572,53 @@ struct PetLayer: View {
 
     private func tapped() {
         if hiddenEdge != nil { recall(); return }
-        guard grab == nil, !heading else { return }
+        guard grab == nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         let lines = reminders()
         guard !lines.isEmpty else {
             say("На сегодня напомнить нечего.", pose: .shrug)
             return
         }
-        let index = lineIndex % lines.count
-        let line = lines[index]
+        let line = lines[lineIndex % lines.count]
         lineIndex += 1
+        let spoken = MascotVoice.framed(line, voice: MascotVoice.current(skin: wardrobe.skinID))
         if night {
-            say(line, pose: .yawn)
-        } else if index == 0, visit == nil {
-            // The first line is about this screen: go and show where.
-            show(line, targets: MascotTargets.of(tab))
+            say(spoken, pose: .yawn)
         } else {
-            say(line, pose: .point)
+            show(spoken, targets: MascotTargets.of(line: line, tab: tab))
         }
     }
 
     // MARK: Visiting an element
 
-    /// Walks under the first of the elements that is on screen, hops up next to it and says the line there.
-    /// Without a free place (or with Reduce Motion) it just says the line where it stands.
+    /// Says the line at once and, if the element it is about is on screen, walks under it and hops up next to it.
+    /// Without such an element or a free place (or with Reduce Motion) it speaks where it stands.
     private func show(_ text: String, targets: [String], unprompted: Bool = false) {
-        guard !reduceMotion, hiddenEdge == nil, grab == nil, move == nil, onLane, let place = perch(targets) else {
+        guard !reduceMotion, hiddenEdge == nil, grab == nil, move == nil, !heading, visit == nil, onLane,
+              let place = perch(targets) else {
             say(text, pose: .point, unprompted: unprompted)
             return
         }
-        bubble = nil
-        speech += 1
-        heading = true
-        let under = CGPoint(x: min(max(place.spot.x, 8), max(width - size.width - 8, 8)), y: laneY)
+        // Never under the «+»: the walk stays on the part of the lane that is free.
+        let under = CGPoint(x: laneX(place.spot.x), y: laneY)
         let from = position(at: Date())
-        pose = .think
-        go(to: under, duration: max(0.5, Double(abs(under.x - from.x)) * 0.012), walking: true, lane: true) {
-            go(to: place.spot, duration: 0.6, walking: false, arc: 30, lane: false) {
+        let walk = min(max(0.4, Double(abs(under.x - from.x)) * 0.008), 2.2)
+        let hop = 0.6
+        say(text, pose: .point, unprompted: unprompted, travel: walk + hop)
+        heading = true
+        go(to: under, duration: walk, walking: true, lane: true) {
+            go(to: place.spot, duration: hop, walking: false, arc: 30, lane: false) {
                 heading = false
-                // It may have scrolled while the hero was on the way.
-                guard let now = TourFrames.shared.frame(place.id),
+                visitFrame = place.frame
+                visit = place.id
+                // It may have scrolled while the hero was on the way, or the line may already be over.
+                guard let now = TourFrames.shared.frame(place.id), bubble != nil,
                       abs(now.minX - place.frame.minX) + abs(now.minY - place.frame.minY) <= 12 else {
-                    say(text, pose: .point, unprompted: unprompted)
                     comeBack()
                     return
                 }
                 visitFrame = now
-                visit = place.id
                 facingLeft = false
-                say(text, pose: .point, unprompted: unprompted)
             }
         }
     }
@@ -672,7 +677,8 @@ struct PetLayer: View {
     /// While a line is up the newest reaction waits its turn; hidden or grabbed, it is dropped.
     private func react(_ reaction: MascotReaction) {
         guard heroShown, !liveCovered, hiddenEdge == nil, grab == nil else {
-            if reaction.event == .streakWeek { owed = reaction }
+            // The newest one waits, but never pushes out the once-a-week streak.
+            if owed?.event != .streakWeek { owed = reaction }
             return
         }
         if bubble != nil || heading {
@@ -680,6 +686,22 @@ struct PetLayer: View {
             return
         }
         perform(reaction.text, event: reaction.event)
+    }
+
+    /// Says the waiting reaction if it is still about something that just happened (the streak never goes stale).
+    private func deliverOwed() {
+        guard let reaction = owed, heroShown, !liveCovered, hiddenEdge == nil, grab == nil, bubble == nil, !heading else { return }
+        owed = nil
+        guard reaction.event == .streakWeek || Date().timeIntervalSince(reaction.at) < 60 else { return }
+        perform(reaction.text, event: reaction.event)
+    }
+
+    /// The sheet or the keyboard has just gone: let it slide away first.
+    private func deliverOwedSoon() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.6))
+            deliverOwed()
+        }
     }
 
     private func perform(_ text: String, event: MascotEvent?) {
@@ -695,7 +717,7 @@ struct PetLayer: View {
     }
 
     /// Shows the line over the hero wherever it is; a walk in progress goes on.
-    private func say(_ text: String, pose newPose: MascotPoseKey, unprompted: Bool = false) {
+    private func say(_ text: String, pose newPose: MascotPoseKey, unprompted: Bool = false, travel: Double = 0) {
         // What the hero says on its own counts against the owner's daily number.
         if unprompted { MascotAgent.shared.noteShown() }
         speech += 1
@@ -703,7 +725,7 @@ struct PetLayer: View {
         pose = newPose
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { bubble = text }
         UIAccessibility.post(notification: .announcement, argument: text)
-        let hold = min(max(3.5, Double(text.count) * 0.06), 6)
+        let hold = ScreenshotRoute.mascotSkin != nil ? 12 : min(max(3.5, Double(text.count) * 0.06), 6) + travel
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(hold))
             guard token == speech else { return }
@@ -733,9 +755,8 @@ struct PetLayer: View {
     private func wander() {
         guard heroShown, !liveCovered, move == nil, grab == nil, hiddenEdge == nil, bubble == nil, !heading, !asking, visit == nil else { return }
         if !onLane { returnToLane(); return }
-        if let reaction = owed {
-            owed = nil
-            perform(reaction.text, event: reaction.event)
+        if owed != nil {
+            deliverOwed()
             return
         }
         if night {
@@ -748,7 +769,8 @@ struct PetLayer: View {
             lastTalk = Date()
             if let line = selfTalk(), line != lastHint {
                 lastHint = line
-                show(line, targets: MascotTargets.of(liveTab), unprompted: true)
+                show(MascotVoice.framed(line, voice: MascotVoice.current(skin: wardrobe.skinID)),
+                     targets: MascotTargets.of(line: line, tab: liveTab), unprompted: true)
                 return
             }
             let asked = liveTab
@@ -760,13 +782,14 @@ struct PetLayer: View {
                 asking = false
                 guard let spoken, gen == generation, asked == liveTab, !liveCovered, heroShown, bubble == nil, move == nil,
                       grab == nil else { return }
-                show(spoken, targets: MascotTargets.of(asked), unprompted: true)
+                show(spoken, targets: MascotTargets.of(line: spoken, tab: asked), unprompted: true)
             }
             return
         }
         idleStep += 1
         if idleStep % 2 == 1 {
-            let x = CGFloat.random(in: 8...laneMaxX)
+            // Mostly the right half: the checkboxes of the lists are on the left.
+            let x = CGFloat.random(in: max(8, laneMaxX * 0.45)...laneMaxX)
             let from = position(at: Date())
             pose = .think
             go(to: CGPoint(x: x, y: laneY), duration: max(0.9, Double(abs(x - from.x)) * 0.016), walking: true, lane: true)
