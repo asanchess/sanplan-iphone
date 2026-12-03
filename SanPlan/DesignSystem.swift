@@ -346,11 +346,7 @@ public struct ProfileAvatarButton: View {
 
     public var body: some View {
         Button(action: action) {
-            Image(MascotWardrobe.shared.heroImage(.think))
-                .resizable()
-                .scaledToFit()
-                .frame(height: 76)
-                .padding(.top, 2)
+            avatar
                 .frame(width: 42, height: 42, alignment: .top)
                 .clipped()
                 .background(DS.Colors.surfaceRaised)
@@ -361,6 +357,20 @@ public struct ProfileAvatarButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Профиль и настройки")
+    }
+
+    /// Drawn skins have their own head crop: their full frames carry wide empty margins.
+    @ViewBuilder private var avatar: some View {
+        let head = "mascot-\(MascotWardrobe.shared.skinID)-head"
+        if MascotAssets.exists(head) {
+            Image(head).resizable().scaledToFit()
+        } else {
+            Image(MascotWardrobe.shared.heroImage(.think))
+                .resizable()
+                .scaledToFit()
+                .frame(height: 76)
+                .padding(.top, 2)
+        }
     }
 }
 

@@ -25,6 +25,13 @@ final class MascotFramesTests: XCTestCase {
         }
     }
 
+    /// The header avatar crops to a circle, so every drawn skin needs a head picture of its own.
+    func testEveryNonBaseSkinHasAHeadForTheAvatar() {
+        for skin in skins where skin != "base" {
+            XCTAssertTrue(MascotAssets.exists("mascot-\(skin)-head"), "\(skin) has no head")
+        }
+    }
+
     func testHunterSkinIsTanjiro() {
         XCTAssertNotNil(MascotArcs.skin("tanjiro"))
         XCTAssertNil(MascotArcs.skin("killua"))
