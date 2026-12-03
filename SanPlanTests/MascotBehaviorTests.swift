@@ -33,6 +33,15 @@ final class MascotBehaviorTests: XCTestCase {
                        "goes under the card when the whole row above is taken")
     }
 
+    /// «Сегодня» as it really is: the next-plans block under the card with its «Вернуться» button on the right.
+    func testStandsBesideTheCardButtonNotOnIt() {
+        let next = CGRect(x: 20, y: 300, width: 350, height: 200)
+        let button = CGRect(x: 250, y: 226, width: 100, height: 44)
+        let spot = MascotPerch.spot(target: next, size: size, bounds: bounds, avoid: [button])
+        XCTAssertNotNil(spot)
+        XCTAssertFalse(CGRect(origin: spot!, size: size).insetBy(dx: 4, dy: 9).intersects(button))
+    }
+
     func testNoPlaceMeansNoVisit() {
         XCTAssertNil(MascotPerch.spot(target: bounds, size: size, bounds: bounds, avoid: []))
         XCTAssertNil(MascotPerch.spot(target: CGRect(x: 16, y: 900, width: 300, height: 80), size: size, bounds: bounds, avoid: []),

@@ -123,6 +123,7 @@ struct TodayHeroCard: View {
         .overlay(alignment: .bottomTrailing) {
             Button(action: primary) { chip }
                 .buttonStyle(PressScaleStyle())
+                .tourTarget("today.heroButton")
                 .padding(18)
                 .accessibilityLabel("\(hero.action): \(hero.title)")
         }

@@ -27,7 +27,10 @@ enum MascotTargets {
 
     /// Buttons and inputs the mascot must never stand over.
     static let keepClear = ["header.title", "header.help", "header.progress", "header.profile", "shell.capture",
-                            "plans.composer", "money.composer", "notes.capture", "notes.search"]
+                            "plans.composer", "money.composer", "notes.capture", "notes.search",
+                            // The card's own button and the rows of switches above the cards.
+                            "today.heroButton", "today.rings", "workout.sections", "money.sections", "money.statements",
+                            "plans.sections", "plans.days", "plans.modes"]
 }
 
 /// Where the mascot stands next to an element without covering buttons: on its top edge, else under it.
