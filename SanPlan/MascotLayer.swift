@@ -85,6 +85,8 @@ private enum PetEffect {
 struct PetLayer: View {
     let area: CGSize
     let tab: MainTab
+    /// A sheet of the shell is over the tabs: the hero is not seen, so it neither walks nor speaks on its own.
+    let covered: Bool
     /// Read at the moment of the tap, so the line is about the data as it is now.
     let reminders: @MainActor () -> [String]
     /// A rare line of its own; nil when nothing is worth saying.
@@ -137,14 +139,20 @@ struct PetLayer: View {
     @State private var visitFrame: CGRect = .zero
     /// Waiting for the server agent: no walking off meanwhile.
     @State private var asking = false
+    /// The idle loop only counts; the work is done in `onChange`, which sees the current tab and settings
+    /// (a `.task` keeps the values from the first appearance).
+    @State private var tick = 0
+    @State private var liveTab: MainTab = .today
+    @State private var liveCovered = false
     @State private var lastHint = ""
     @AppStorage(MascotMorning.key) private var greetedDay = ""
 
-    init(area: CGSize, tab: MainTab, reminders: @escaping @MainActor () -> [String],
+    init(area: CGSize, tab: MainTab, covered: Bool = false, reminders: @escaping @MainActor () -> [String],
          selfTalk: @escaping @MainActor () -> String? = { nil },
          agentLine: @escaping @MainActor (MainTab) async -> String? = { _ in nil }) {
         self.area = area
         self.tab = tab
+        self.covered = covered
         self.reminders = reminders
         self.selfTalk = selfTalk
         self.agentLine = agentLine
@@ -199,7 +207,7 @@ struct PetLayer: View {
                 if hiddenEdge == nil || move != nil {
                     // 12 ticks a second are enough for 80 ms frames; standing needs them for the blink.
                     TimelineView(.animation(minimumInterval: move == nil && effect == nil ? 1.0 / 12 : nil,
-                                            paused: scenePhase != .active || (reduceMotion && move == nil && effect == nil))) { context in
+                                            paused: scenePhase != .active || covered || (reduceMotion && move == nil && effect == nil))) { context in
                         let p = position(at: context.date)
                         ZStack(alignment: .topLeading) {
                             hero(date: context.date)
@@ -226,6 +234,11 @@ struct PetLayer: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { layerFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
         .onChange(of: area, initial: true) { _, new in liveArea = new }
+        .onChange(of: tab, initial: true) { _, new in liveTab = new }
+        .onChange(of: covered, initial: true) { _, new in liveCovered = new }
+        .onChange(of: tick) { _, new in
+            if new == 1 { greetIfMorning() } else { wander() }
+        }
         .onChange(of: tab) { _, _ in
             lineIndex = 0
             // The line was about the other screen.
@@ -248,6 +261,11 @@ struct PetLayer: View {
             react(new)
         }
         .onChange(of: scenePhase) { _, phase in
+            // A call or the app switcher cancels a drag without ending it.
+            if phase != .active, grab != nil {
+                reset()
+                returnToLane()
+            }
             if phase == .active {
                 play(.wave)
                 greetIfMorning()
@@ -258,10 +276,9 @@ struct PetLayer: View {
         .task {
             play(.wave)
             try? await Task.sleep(for: .seconds(1.5))
-            greetIfMorning()
             while !Task.isCancelled {
+                tick += 1
                 try? await Task.sleep(for: .seconds(6.5))
-                wander()
             }
         }
     }
@@ -280,7 +297,7 @@ struct PetLayer: View {
             .resizable()
             .scaledToFit()
             .frame(width: size.width, height: size.height, alignment: .bottom)
-            .rotationEffect(.degrees(phase * 4 + (drawn.isFrame ? 0 : fx.angle)), anchor: .bottom)
+            .rotationEffect(.degrees(phase * 4 + (drawn.isFrame && effect != .wave ? 0 : fx.angle)), anchor: .bottom)
             .offset(y: -abs(phase) * 3 - fx.lift)
             .scaleEffect(x: flip ? -1 : 1, y: breathe, anchor: .bottom)
             .shadow(color: .black.opacity(0.45), radius: 4, y: 4)
@@ -565,9 +582,9 @@ struct PetLayer: View {
 
     /// Walks under the first of the elements that is on screen, hops up next to it and says the line there.
     /// Without a free place (or with Reduce Motion) it just says the line where it stands.
-    private func show(_ text: String, targets: [String]) {
+    private func show(_ text: String, targets: [String], unprompted: Bool = false) {
         guard !reduceMotion, hiddenEdge == nil, grab == nil, move == nil, onLane, let place = perch(targets) else {
-            say(text, pose: .point)
+            say(text, pose: .point, unprompted: unprompted)
             return
         }
         bubble = nil
@@ -582,14 +599,14 @@ struct PetLayer: View {
                 // It may have scrolled while the hero was on the way.
                 guard let now = TourFrames.shared.frame(place.id),
                       abs(now.minX - place.frame.minX) + abs(now.minY - place.frame.minY) <= 12 else {
-                    say(text, pose: .point)
+                    say(text, pose: .point, unprompted: unprompted)
                     comeBack()
                     return
                 }
                 visitFrame = now
                 visit = place.id
                 facingLeft = false
-                say(text, pose: .point)
+                say(text, pose: .point, unprompted: unprompted)
             }
         }
     }
@@ -619,24 +636,29 @@ struct PetLayer: View {
         }
     }
 
-    /// Drops the line about an element and goes back.
+    /// Drops the line about an element and goes back. A reaction that was waiting is said now: ticking the very
+    /// task the hero points at moves the element, and the cheer must not be lost with it.
     private func leave() {
+        let next = pending
         speech += 1
         bubble = nil
         pending = nil
         heading = false
         comeBack()
+        if let next { perform(next.text, event: next.event) }
     }
 
     // MARK: Morning
 
     private func greetIfMorning() {
-        guard heroShown, hiddenEdge == nil, grab == nil, move == nil, bubble == nil, SectionPrefs.mascotLines() else { return }
+        let hour = Calendar.current.component(.hour, from: Date())
+        guard heroShown, !liveCovered, hiddenEdge == nil, grab == nil, move == nil, bubble == nil,
+              MascotAgent.shared.canSpeak(hour: hour) else { return }
         let today = MascotAgent.today()
-        guard MascotMorning.due(hour: Calendar.current.component(.hour, from: Date()), today: today, last: greetedDay) else { return }
+        guard MascotMorning.due(hour: hour, today: today, last: greetedDay) else { return }
         greetedDay = today
         lastTalk = Date()
-        say(MascotVoice.greeting(voice: MascotVoice.current(skin: wardrobe.skinID)), pose: .yawn)
+        say(MascotVoice.greeting(voice: MascotVoice.current(skin: wardrobe.skinID)), pose: .yawn, unprompted: true)
     }
 
     /// While a line is up the newest reaction waits its turn; hidden or grabbed, it is dropped.
@@ -662,11 +684,12 @@ struct PetLayer: View {
     }
 
     /// Shows the line over the hero wherever it is; a walk in progress goes on.
-    private func say(_ text: String, pose newPose: MascotPoseKey) {
+    private func say(_ text: String, pose newPose: MascotPoseKey, unprompted: Bool = false) {
+        // What the hero says on its own counts against the owner's daily number.
+        if unprompted { MascotAgent.shared.noteShown() }
         speech += 1
         let token = speech
         pose = newPose
-        bubbleSize = .zero
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { bubble = text }
         UIAccessibility.post(notification: .announcement, argument: text)
         let hold = min(max(3.5, Double(text.count) * 0.06), 6)
@@ -697,30 +720,31 @@ struct PetLayer: View {
 
     /// Strolls along the lane; at night sits and sleeps. Speaks on its own only with something useful, rarely.
     private func wander() {
-        guard heroShown, move == nil, grab == nil, hiddenEdge == nil, bubble == nil, !heading, !asking, visit == nil else { return }
+        guard heroShown, !liveCovered, move == nil, grab == nil, hiddenEdge == nil, bubble == nil, !heading, !asking, visit == nil else { return }
         if !onLane { returnToLane(); return }
         if night {
             pose = .rest
             return
         }
         // Not in the first minute, then at most once in ten minutes.
-        if SectionPrefs.mascotLines(), Date().timeIntervalSince(lastTalk) >= MascotSelfTalk.gap {
+        if MascotAgent.shared.canSpeak(hour: Calendar.current.component(.hour, from: Date())),
+           Date().timeIntervalSince(lastTalk) >= MascotSelfTalk.gap {
             lastTalk = Date()
             if let line = selfTalk(), line != lastHint {
                 lastHint = line
-                show(line, targets: MascotTargets.of(tab))
+                show(line, targets: MascotTargets.of(liveTab), unprompted: true)
                 return
             }
-            let asked = tab
+            let asked = liveTab
             let gen = generation
             asking = true
             Task { @MainActor in
                 // The server agent, a few times a day; nothing is said when it has nothing.
                 let spoken = await agentLine(asked)
                 asking = false
-                guard let spoken, gen == generation, asked == tab, heroShown, bubble == nil, move == nil, grab == nil else { return }
-                MascotAgent.shared.noteShown()
-                show(spoken, targets: MascotTargets.of(asked))
+                guard let spoken, gen == generation, asked == liveTab, !liveCovered, heroShown, bubble == nil, move == nil,
+                      grab == nil else { return }
+                show(spoken, targets: MascotTargets.of(asked), unprompted: true)
             }
             return
         }

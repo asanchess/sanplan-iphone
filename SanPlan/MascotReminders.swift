@@ -336,6 +336,12 @@ struct MascotEventWatcher: View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            // The streak is counted here, not only when «Профиль» is opened; the pause lets the data arrive.
+            .task(id: "\(day)|\(plans.plans.count)|\(workouts.records.count)") {
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled, !ScreenshotRoute.demoData, !plans.plans.isEmpty || !workouts.records.isEmpty else { return }
+                MascotWardrobe.shared.update(countedWeeks: MascotArcs.countedWeeks(plans: plans, records: workouts.records, today: day))
+            }
             .onChange(of: plans.daySummary(for: day)) { old, new in
                 say(MascotReactions.plan(old: old, new: new))
             }

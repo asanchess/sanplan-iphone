@@ -190,7 +190,8 @@ final class MascotWardrobe: ObservableObject {
     func update(countedWeeks weeks: Int) {
         guard persists else { return }
         // The first count only records what was already earned; later growth is a new week.
-        let grew = defaults.object(forKey: Self.weeksKey) != nil && weeks > countedWeeks
+        // A jump of several weeks is data arriving, not a week just earned.
+        let grew = defaults.object(forKey: Self.weeksKey) != nil && weeks == countedWeeks + 1
         if grew, let line = MascotReactions.line(for: .streakWeek, after: nil, voice: MascotVoice.current(skin: skinID)) {
             MascotCenter.shared.react(line, event: .streakWeek)
         }

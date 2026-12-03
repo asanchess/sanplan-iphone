@@ -78,12 +78,13 @@ final class MascotAgent {
         defaults.string(forKey: Self.dayKey) == dayString() ? defaults.integer(forKey: Self.countKey) : 0
     }
 
-    func canAsk(hour: Int) -> Bool {
+    /// Whether the mascot may speak on its own now (its own hints and the server agent share one daily number).
+    func canSpeak(hour: Int) -> Bool {
         MascotAgentRules.allowed(enabled: SectionPrefs.mascotLines(), shownToday: shownToday, hour: hour,
                                  limit: defaults.object(forKey: MascotAgentRules.limitKey) as? Int ?? MascotAgentRules.dailyLimit)
     }
 
-    /// Call when an agent line was actually shown, so only shown lines count against the day.
+    /// Call when an unprompted line was actually shown, so only shown lines count against the day.
     func noteShown() {
         let today = dayString()
         let count = defaults.string(forKey: Self.dayKey) == today ? defaults.integer(forKey: Self.countKey) : 0

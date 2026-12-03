@@ -56,6 +56,11 @@ final class MascotBehaviorTests: XCTestCase {
             }
             XCTAssertLessThanOrEqual(MascotVoice.greeting(voice: voice).count, 40)
         }
+        for skin in ["naruto", "luffy", "ichigo", "tanjiro"] {
+            for event in MascotEvent.allCases {
+                XCTAssertNotEqual(MascotVoice.pool(event, voice: skin), event.lines, "\(skin) talks in its own voice: \(event)")
+            }
+        }
         XCTAssertNotEqual(MascotVoice.pool(.planDone, voice: "luffy"), MascotVoice.pool(.planDone, voice: "ichigo"))
     }
 
@@ -73,6 +78,19 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 2, hour: 12, limit: 2))
         XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 0, hour: 12, limit: 0))
         XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 5, hour: 12, limit: 50), "never above five")
+    }
+
+    func testOnlyOneNewWeekIsCelebrated() {
+        let suite = "mascot-week-tests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let wardrobe = MascotWardrobe(defaults: defaults)
+        let before = MascotCenter.shared.reaction?.id
+        wardrobe.update(countedWeeks: 3)
+        wardrobe.update(countedWeeks: 9)
+        XCTAssertEqual(MascotCenter.shared.reaction?.id, before, "the first count and a jump are data arriving")
+        wardrobe.update(countedWeeks: 10)
+        XCTAssertEqual(MascotCenter.shared.reaction?.event, .streakWeek)
     }
 
     func testEveryTabHasSomethingToShow() {

@@ -249,7 +249,7 @@ public struct RootView: View {
         .background(MascotEventWatcher(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes))
         .overlay {
             GeometryReader { proxy in
-                PetLayer(area: proxy.size, tab: selectedTab, reminders: {
+                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture, reminders: {
                     let input = MascotReminders.input(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes)
                     return [MascotReminders.summary(input, tab: selectedTab)].compactMap { $0 }
                         + MascotReminders.lines(input, focus: selectedTab, hidden: sections.hidden)
@@ -258,7 +258,7 @@ public struct RootView: View {
                 }, agentLine: { tab in
                     guard !isScreenshotSignedInMode else { return nil }
                     let hour = Calendar.current.component(.hour, from: Date())
-                    guard MascotAgent.shared.canAsk(hour: hour) else { return nil }
+                    guard MascotAgent.shared.canSpeak(hour: hour) else { return nil }
                     let day = model.plans.daySummary(for: model.today)
                     let voice = MascotVoice.current(skin: MascotWardrobe.shared.skinID)
                     let request = MascotSayRequest(

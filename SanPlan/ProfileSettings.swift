@@ -161,8 +161,8 @@ struct ProfileSettingsScreen: View {
             if mascotLines {
                 ProfileToggleRow(name: "Нейтральный тон", note: "Без характера образа", isOn: $mascotNeutral)
                     .accessibilityIdentifier("profile-mascot-neutral")
-                ProfileRow("Подсказки ИИ в день", note: "ИИ получает только раздел, час, число открытых дел и недель серии") {
-                    Picker("Подсказки ИИ в день", selection: $agentLimit) {
+                ProfileRow("Сам заговаривает в день", note: "Реакции на ваши дела не считаются. ИИ получает только раздел, час, число дел и недель серии") {
+                    Picker("Сам заговаривает в день", selection: $agentLimit) {
                         ForEach(MascotAgentRules.limitChoices, id: \.self) { Text($0 == 0 ? "Нет" : "\($0)").tag($0) }
                     }
                     .pickerStyle(.segmented)
