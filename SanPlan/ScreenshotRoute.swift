@@ -28,6 +28,17 @@ public enum ScreenshotRoute {
         #endif
     }
 
+    /// `--screenshot-mascot <skin>`: the mascot wears that skin and shows a hint on its own, for the cloud pictures.
+    public static var mascotSkin: String? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard demoData, let index = arguments.firstIndex(of: "--screenshot-mascot"), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+        #else
+        return nil
+        #endif
+    }
+
     /// True when this exact screen was asked for.
     public static func `is`(_ id: String) -> Bool { screen == id }
 

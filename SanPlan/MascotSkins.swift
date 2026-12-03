@@ -157,9 +157,9 @@ final class MascotWardrobe: ObservableObject {
         self.defaults = defaults
         if ScreenshotRoute.demoData {
             persists = false
-            countedWeeks = 15
+            countedWeeks = ScreenshotRoute.mascotSkin == nil ? 15 : 30
             isCounted = true
-            skinID = "naruto"
+            skinID = ScreenshotRoute.mascotSkin ?? "naruto"
         } else {
             persists = true
             countedWeeks = defaults.integer(forKey: Self.weeksKey)

@@ -276,6 +276,11 @@ struct PetLayer: View {
         .task {
             play(.wave)
             try? await Task.sleep(for: .seconds(1.5))
+            if ScreenshotRoute.mascotSkin != nil {
+                // Cloud pictures: one visit to the card on screen, then nothing else moves the hero.
+                show(reminders().first ?? "Посмотрим, что на сегодня.", targets: MascotTargets.of(tab))
+                return
+            }
             while !Task.isCancelled {
                 tick += 1
                 try? await Task.sleep(for: .seconds(6.5))
