@@ -110,6 +110,8 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertEqual(MascotTargets.of(line: "Сегодня ещё без тренировки.", tab: .workout).first, "workout.hero")
         XCTAssertEqual(MascotTargets.of(line: "Через 15 мин: Созвон", tab: .money), [], "the plan is not on this screen")
         XCTAssertEqual(MascotTargets.of(line: "Дальше «Тренировка» в 18:00.", tab: .today), ["today.next"])
+        XCTAssertEqual(MascotTargets.of(line: "На сегодня осталось 1 план. Ближайший: «Тренировка ног».", tab: .plans).first, "plans.composer")
+        XCTAssertEqual(MascotTargets.of(line: "Заметка закреплена: «План лимитов».", tab: .notes).first, "notes.pinned")
         XCTAssertEqual(MascotTargets.of(line: "Привет.", tab: .today), [])
     }
 

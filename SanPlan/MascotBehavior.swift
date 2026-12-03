@@ -17,11 +17,13 @@ enum MascotStride {
 enum MascotTargets {
     /// The elements a line is about, by what it says; none means the hero speaks where it stands.
     static func of(line: String, tab: MainTab) -> [String] {
-        let text = line.lowercased()
+        // A quoted title is the person's own words: it must not decide where to walk.
+        let text = line.lowercased().replacingOccurrences(of: "«[^»]*»", with: "«»", options: .regularExpression)
         func says(_ words: String...) -> Bool { words.contains { text.contains($0) } }
         let plans = tab == .today ? ["today.next"] : tab == .plans ? ["plans.composer", "plans.days"] : []
         // These two open with the plan's own title, which may hold any word.
         if text.hasPrefix("дальше") || text.hasPrefix("через ") { return plans }
+        if says("заметка закреплена") { return tab == .notes ? ["notes.pinned", "notes.capture"] : [] }
         if says("серия «", "привычк") { return tab == .today ? ["today.habits"] : [] }
         if says("потрат", "лимит", "сегодня можно") {
             return tab == .money ? ["money.canSpend"] : tab == .today ? ["today.rings"] : []

@@ -674,7 +674,7 @@ struct PetLayer: View {
         say(MascotVoice.greeting(voice: MascotVoice.current(skin: wardrobe.skinID)), pose: .yawn, unprompted: true)
     }
 
-    /// While a line is up the newest reaction waits its turn; hidden or grabbed, it is dropped.
+    /// While a line is up the newest reaction waits its turn; if the hero cannot be seen, it waits until he can.
     private func react(_ reaction: MascotReaction) {
         guard heroShown, !liveCovered, hiddenEdge == nil, grab == nil else {
             // The newest one waits, but never pushes out the once-a-week streak.
