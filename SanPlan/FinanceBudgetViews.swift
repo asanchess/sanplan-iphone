@@ -218,7 +218,7 @@ struct CleanHeader: View {
 
     private var note: (text: String, warns: Bool) {
         guard let s = snapshot, let clean = s.cleanMinor else {
-            return ("Остаток не указан: добавь его через «+» или загрузи выписку", true)
+            return ("Остаток не указан: добавь его через «+»", true)
         }
         if clean < 0 { return ("Не хватает \(FinanceText.money(-clean)) на план месяца", true) }
         // A stale balance comes first: the number itself may be wrong. The breakdown still says there are no limits.
@@ -333,7 +333,7 @@ struct CleanBreakdownSheet: View {
                     }
                 }
             } else {
-                Text("Остаток на счетах ещё не известен. Добавь его через «+» («у меня сейчас 150000») или загрузи выписку во вкладке «Операции».")
+                Text("Остаток на счетах ещё не известен. Укажи его по каждому счёту в «Счета и остатки» (пустой — 0). Без счетов — добавь через «+» («у меня сейчас 150000»).")
                     .font(.subheadline)
                     .foregroundColor(DS.Colors.textSecondary)
             }
