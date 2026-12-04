@@ -97,6 +97,7 @@ struct WorkoutTimerCard: View {
                             .shadow(color: DS.Colors.drop, radius: 3, y: 2)
                             .contentTransition(.numericText(countsDown: elapsed == nil))
                             .animation(.snappy, value: elapsed ?? remaining)
+                            .accessibilityIdentifier("workout.clock")
                         Text(setHeader(exercise))
                             .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                             .monospacedDigit()

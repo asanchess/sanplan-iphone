@@ -683,7 +683,7 @@ final class ARNAUITests: XCTestCase {
 
     @MainActor
     private func restSeconds() -> Int? {
-        let timer = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]{2}:[0-9]{2}$")).firstMatch
+        let timer = app.staticTexts["workout.clock"]
         guard timer.waitForExistence(timeout: 3) else { return nil }
         let parts = timer.label.split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return nil }
