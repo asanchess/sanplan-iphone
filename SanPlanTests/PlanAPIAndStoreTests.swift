@@ -409,7 +409,7 @@ final class PlanStoreBehaviourTests: XCTestCase {
         await store.reload()
 
         XCTAssertEqual(store.plans.map(\.id), ["p1"])
-        XCTAssertEqual(store.errorMessage, "Google Календарь сейчас недоступен. Показаны только планы ARNA.")
+        XCTAssertEqual(store.errorMessage, "Google Календарь сейчас недоступен. Показаны только планы A-san.")
         XCTAssertTrue(store.remoteEvents.isEmpty)
     }
 

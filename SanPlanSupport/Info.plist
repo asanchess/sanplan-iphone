@@ -58,7 +58,7 @@
     <key>MinimumOSVersion</key>
     <string>26.0</string>
     <key>NSAlarmKitUsageDescription</key>
-    <string>ARNA ставит системные будильники для планов и конца отдыха на тренировке.</string>
+    <string>A-san ставит системные будильники для планов и конца отдыха на тренировке.</string>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>NSSpeechRecognitionUsageDescription</key>

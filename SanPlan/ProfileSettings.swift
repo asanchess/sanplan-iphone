@@ -170,7 +170,7 @@ struct ProfileSettingsScreen: View {
                     .accessibilityIdentifier("profile-mascot-agent")
                 }
             }
-            ProfileRow("Версия ARNA") { ProfileValue(appVersion) }
+            ProfileRow("Версия A-san") { ProfileValue(appVersion) }
         }
         }
     }
