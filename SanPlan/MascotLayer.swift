@@ -115,7 +115,7 @@ struct PetLayer: View {
     @AppStorage("pet.scale") private var scale = MascotSize.standard
     private var factor: CGFloat { MascotSize.clamp(scale) }
     private var size: CGSize { CGSize(width: 64 * factor, height: 84 * factor) }
-    private var peek: CGFloat { 72 * factor }
+    private var peek: CGFloat { 56 }
     private static let space = "mascot-layer"
     /// UI tests tap buttons near the bottom: the walking hero would be in the way there.
     private static let offForTests = ProcessInfo.processInfo.arguments.contains("--no-pet")

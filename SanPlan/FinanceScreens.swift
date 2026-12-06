@@ -196,6 +196,10 @@ public struct FinanceScreen: View {
                         .padding(.bottom, 24)
                     }
                     .tourScrollHost()
+                    // Scrolled content stops at the status bar instead of passing over the clock.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        Color.clear.frame(height: 0).background(DS.Colors.canvas.ignoresSafeArea(edges: .top))
+                    }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: drafts.isEmpty) { _, isEmpty in
                         guard !isEmpty else { return }
