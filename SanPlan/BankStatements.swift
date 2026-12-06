@@ -528,7 +528,7 @@ public enum BankStatementParser {
     static func wholeOrMinor(_ raw: String) -> Int64? {
         let digits = raw.filter { $0.isNumber || $0 == "," || $0 == "." }.replacingOccurrences(of: ",", with: ".")
         let parts = digits.split(separator: ".", omittingEmptySubsequences: false)
-        guard let whole = Int64(parts[0]), parts.count <= 2 else { return nil }
+        guard let whole = Int64(parts[0]), whole <= FinanceConstants.maxAmountMinor / 100, parts.count <= 2 else { return nil }
         var cents: Int64 = 0
         if parts.count == 2 {
             guard (1...2).contains(parts[1].count), let c = Int64(parts[1]) else { return nil }
@@ -559,7 +559,7 @@ public enum BankStatementParser {
     static func minor(_ raw: String) -> Int64? {
         let digits = raw.filter { $0.isNumber || $0 == "," || $0 == "." }
         let parts = digits.replacingOccurrences(of: ",", with: ".").split(separator: ".")
-        guard parts.count == 2, parts[1].count == 2, let whole = Int64(parts[0]), let cents = Int64(parts[1]) else { return nil }
+        guard parts.count == 2, parts[1].count == 2, let whole = Int64(parts[0]), whole <= FinanceConstants.maxAmountMinor / 100, let cents = Int64(parts[1]) else { return nil }
         let value = whole * 100 + cents
         return value <= FinanceConstants.maxAmountMinor ? value : nil
     }

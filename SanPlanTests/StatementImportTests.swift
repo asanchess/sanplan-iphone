@@ -6,6 +6,14 @@ import XCTest
 /// Anonymised statements in the cell-per-line layout of the real Kaspi Gold and Halyk PDFs (as their text extracts).
 /// No real data lives in the repository.
 final class StatementImportTests: XCTestCase {
+    /// Digits glued together in a PDF row must be refused, not overflow `* 100` and crash the import.
+    func testAmountParsersRefuseOverflowingDigitRuns() {
+        XCTAssertNil(BankStatementParser.minor("99999999999999999,00"))
+        XCTAssertNil(BankStatementParser.wholeOrMinor("99999999999999999"))
+        XCTAssertEqual(BankStatementParser.minor("2 500,00"), 250_000)
+        XCTAssertEqual(BankStatementParser.wholeOrMinor("1 234,5"), 123_450)
+    }
+
     static let kaspiText = """
     АО «Kaspi Bank», БИК CASPKZKA, www.kaspi.kz
     СПРАВКА

@@ -163,6 +163,14 @@ final class FinanceDomainTests: XCTestCase {
         XCTAssertEqual(try parseKzt("15 000 ₸"), 1500000)
     }
 
+    /// A long digit run typed into an amount field used to overflow `* 100` (a crash) or turn into 0.
+    func testParseKztRefusesHugeNumbersInsteadOfCrashing() {
+        XCTAssertThrowsError(try parseKzt("9999999999999999"))
+        XCTAssertThrowsError(try parseKzt("99999999999999999999"))
+        XCTAssertThrowsError(try parseKzt("999999999999999 млн"))
+        XCTAssertEqual(try? parseKzt("1000000000"), 100_000_000_000)
+    }
+
     func testParseFinanceTextSingleExpense() throws {
         let drafts = try parseFinanceText("Потратил 2500 на обед", today: "2026-05-01")
         XCTAssertEqual(drafts.count, 1)

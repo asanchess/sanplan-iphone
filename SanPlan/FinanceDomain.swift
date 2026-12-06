@@ -1210,7 +1210,11 @@ public func parseKzt(_ value: Any?) throws -> Int64 {
                 throw FinanceError.invalidAmount("Проверь пробелы в сумме.")
             }
         }
-        let intVal = Int64(intPart.replacingOccurrences(of: " ", with: "")) ?? 0
+        // Too many digits must be refused, not read as 0 or overflow `* 100` below.
+        guard let intVal = Int64(intPart.replacingOccurrences(of: " ", with: "")),
+              intVal <= FinanceConstants.maxAmountMinor / 100 else {
+            throw FinanceError.invalidAmount("Сумма вне допустимого диапазона.")
+        }
         var fracStr = parts.count > 1 ? parts[1] : ""
         if fracStr.count > 2 {
             fracStr = String(fracStr.prefix(2))
