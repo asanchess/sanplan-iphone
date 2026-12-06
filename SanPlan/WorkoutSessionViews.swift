@@ -396,9 +396,15 @@ struct WorkoutActionButtons: View {
                     TrainingMainButton(title: "Начать подход", icon: "play.fill") {
                         store.dispatch(command: .acknowledge())
                     }
-                    // For a set already done while the alert was showing.
-                    PillButton("Подход сделан, отдых", icon: "bed.double.fill", style: .secondary) {
-                        store.dispatch(command: .startRest())
+                    // For a set already done while the alert was showing. After the workout's last set nothing is left to rest for.
+                    if WorkoutDomain.nextIsLastSet(session) {
+                        PillButton("Подход сделан, завершить", icon: "checkmark", style: .secondary) {
+                            store.dispatch(command: .finishSet())
+                        }
+                    } else {
+                        PillButton("Подход сделан, отдых", icon: "bed.double.fill", style: .secondary) {
+                            store.dispatch(command: .startRest())
+                        }
                     }
                 }
             }

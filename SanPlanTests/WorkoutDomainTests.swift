@@ -32,6 +32,21 @@ final class WorkoutDomainTests: XCTestCase {
         ], now: now)
     }
 
+    func testAlertBeforeTheFinalSetOffersToFinishNotToRest() throws {
+        var state = try twoExerciseWorkout(now: 1_000_000)
+        state = try WorkoutDomain.workoutCommand(state: state, command: .startRest(), now: 1_001_000)
+        state = try WorkoutDomain.workoutCommand(state: state, command: .tick(), now: 1_061_000)
+        XCTAssertEqual(state.phase, .alerting)
+        XCTAssertFalse(WorkoutDomain.nextIsLastSet(state), "the bench's second set follows")
+        state = try WorkoutDomain.workoutCommand(state: state, command: .startRest(), now: 1_062_000)
+        state = try WorkoutDomain.workoutCommand(state: state, command: .tick(), now: 1_122_000)
+        XCTAssertEqual(state.phase, .alerting)
+        XCTAssertTrue(WorkoutDomain.nextIsLastSet(state), "the row's only set is the last of the workout")
+        state = try WorkoutDomain.workoutCommand(state: state, command: .finishSet(), now: 1_123_000)
+        XCTAssertEqual(state.phase, .complete)
+        XCTAssertEqual(state.exercises[1].doneCount, 1)
+    }
+
     func testStartRestDuringWarmUpRestsAfterTheFirstSet() throws {
         let state = try twoExerciseWorkout(now: 1_000_000)
         let resting = try WorkoutDomain.workoutCommand(state: state, command: .startRest(), now: 1_010_000)
