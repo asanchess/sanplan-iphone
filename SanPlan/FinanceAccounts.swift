@@ -482,12 +482,13 @@ public enum FinanceLedger {
         return (state.ledger?.accounts ?? []).filter { $0.anchorDate == nil && used.contains($0.id) }.map(\.name)
     }
 
-    /// Money went to or came from an own account that no statement or balance of the app covers (a transfer
-    /// with one side unknown): every sum of the known accounts is then partial.
+    /// Money went out to an own account that no statement or balance of the app covers: every sum of the known
+    /// accounts is then partial. Money that came in from such an account is already in a known one.
     public static func hasUnknownOwnAccount(in state: FinanceState) -> Bool {
         // «pendingPair»: a transfer out waiting for the statement of the other bank, which is not there yet.
         state.records.contains {
-            $0.excluded == true && $0.pairedWith == nil && ($0.status == "pendingPair" || ($0.transfer.map { $0.from == nil || $0.to == nil } ?? false))
+            $0.kind == "expense" && $0.excluded == true && $0.pairedWith == nil
+                && ($0.status == "pendingPair" || ($0.transfer.map { $0.to == nil } ?? false))
         }
     }
 
