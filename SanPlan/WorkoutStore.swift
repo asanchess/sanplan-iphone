@@ -189,11 +189,14 @@ public final class WorkoutStore: ObservableObject {
             }
             do {
                 let decoded = WorkoutProgram.migrated(try JSONDecoder().decode(WorkoutTrainingPlan.self, from: data))
-                if let session = decoded.session {
-                    try WorkoutDomain.validateState(session)
-                }
                 training = decoded
                 activeSession = decoded.session
+                // A broken workout in progress costs only that workout, not the whole plan.
+                if let session = decoded.session, (try? WorkoutDomain.validateState(session)) == nil {
+                    training?.session = nil
+                    activeSession = nil
+                    errorMessage = "Незавершённую тренировку не удалось восстановить, план сохранён."
+                }
             } catch {
                 moveAside(trainingURL)
                 training = nil

@@ -256,6 +256,19 @@ final class WorkoutStoreHistoryTests: XCTestCase {
         XCTAssertEqual(makeStore().records.map { $0.id }, ["a"])
     }
 
+    func testABrokenSavedWorkoutKeepsThePlan() throws {
+        let folder = base.appendingPathComponent("ARNA", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var session = try WorkoutDomain.createWorkout(exercises: [SessionExercise(name: "Жим", rests: [60])], now: t0)
+        session.setIndex = 5
+        let saved = WorkoutTrainingPlan(version: WorkoutProgram.currentVersion, days: [day()], session: session)
+        try JSONEncoder().encode(saved).write(to: folder.appendingPathComponent(WorkoutStore.trainingFile))
+        let store = makeStore()
+        XCTAssertNil(store.activeSession)
+        XCTAssertEqual(store.program.days.map { $0.weekday }, [2])
+        XCTAssertNotNil(store.errorMessage)
+    }
+
     func testUndoLabelsForCommands() {
         XCTAssertEqual(WorkoutStore.undoLabel(for: "finishSet"), "Тренировка завершена")
         XCTAssertEqual(WorkoutStore.undoLabel(for: "startRest"), "Подход отмечен")
