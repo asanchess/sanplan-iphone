@@ -189,11 +189,14 @@ public final class WorkoutStore: ObservableObject {
             }
             do {
                 let decoded = WorkoutProgram.migrated(try JSONDecoder().decode(WorkoutTrainingPlan.self, from: data))
-                if let session = decoded.session {
-                    try WorkoutDomain.validateState(session)
-                }
                 training = decoded
                 activeSession = decoded.session
+                // A broken workout in progress costs only that workout, not the whole plan.
+                if let session = decoded.session, (try? WorkoutDomain.validateState(session)) == nil {
+                    training?.session = nil
+                    activeSession = nil
+                    errorMessage = "Незавершённую тренировку не удалось восстановить, план сохранён."
+                }
             } catch {
                 moveAside(trainingURL)
                 training = nil
@@ -657,7 +660,11 @@ public final class WorkoutStore: ObservableObject {
         guard let current = activeSession else { return }
         let at = command.type == "recoverClock" ? now : WorkoutDomain.userCommandTime(now, state: current)
         change(Self.undoLabel(for: command.type), now: at) {
-            activeSession = try WorkoutDomain.workoutCommand(state: current, command: command, now: at)
+            // A tap on a button drawn for the phase before (the rest ran out at that moment, a double tap) no longer applies:
+            // it is dropped instead of showing the domain's English error.
+            if let next = try? WorkoutDomain.workoutCommand(state: current, command: command, now: at) {
+                activeSession = next
+            }
         }
     }
 

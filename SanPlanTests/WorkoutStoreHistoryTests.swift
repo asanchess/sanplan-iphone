@@ -91,6 +91,20 @@ final class WorkoutStoreHistoryTests: XCTestCase {
         XCTAssertNil(store.undoOffer)
     }
 
+    func testAStaleTapIsDroppedWithoutAnEnglishError() {
+        let store = makeStore()
+        store.startWorkout(day: day(), now: t0)
+        store.dispatch(command: .startNow(), now: t0 + 1_000)
+        store.dispatch(command: .startRest(), now: t0 + 5_000)
+        let resting = store.activeSession
+        // Double tap on «Подход сделан, отдых», then «Продолжить» drawn before the pause.
+        store.dispatch(command: .startRest(), now: t0 + 5_200)
+        store.dispatch(command: .resume(), now: t0 + 5_400)
+        XCTAssertEqual(store.activeSession, resting)
+        XCTAssertNil(store.errorMessage)
+        XCTAssertEqual(store.undoOffer?.label, "Подход отмечен")
+    }
+
     func testAFinishedWorkoutIsArchivedAndFollowsLaterEdits() throws {
         let store = makeStore()
         let health = HealthSpy()
@@ -240,6 +254,19 @@ final class WorkoutStoreHistoryTests: XCTestCase {
         XCTAssertTrue(store.records.isEmpty)
         store.saveRecord(record(id: "a", start: t0), now: t0)
         XCTAssertEqual(makeStore().records.map { $0.id }, ["a"])
+    }
+
+    func testABrokenSavedWorkoutKeepsThePlan() throws {
+        let folder = base.appendingPathComponent("ARNA", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var session = try WorkoutDomain.createWorkout(exercises: [SessionExercise(name: "Жим", rests: [60])], now: t0)
+        session.setIndex = 5
+        let saved = WorkoutTrainingPlan(version: WorkoutProgram.currentVersion, days: [day()], session: session)
+        try JSONEncoder().encode(saved).write(to: folder.appendingPathComponent(WorkoutStore.trainingFile))
+        let store = makeStore()
+        XCTAssertNil(store.activeSession)
+        XCTAssertEqual(store.program.days.map { $0.weekday }, [2])
+        XCTAssertNotNil(store.errorMessage)
     }
 
     func testUndoLabelsForCommands() {

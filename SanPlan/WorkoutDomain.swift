@@ -835,6 +835,15 @@ public enum WorkoutDomain {
         nextSet(state) == nil
     }
 
+    /// True when the set after the current one is the last of the workout: a set done during the alert then ends it.
+    public static func nextIsLastSet(_ state: WorkoutSessionState) -> Bool {
+        guard let next = nextSet(state) else { return false }
+        var advanced = state
+        advanced.exerciseIndex = next.exercise
+        advanced.setIndex = next.set
+        return isLastSet(advanced)
+    }
+
     static func nextSet(_ state: WorkoutSessionState) -> (exercise: Int, set: Int)? {
         if state.setIndex + 1 < state.exercises[state.exerciseIndex].rests.count {
             return (state.exerciseIndex, state.setIndex + 1)
