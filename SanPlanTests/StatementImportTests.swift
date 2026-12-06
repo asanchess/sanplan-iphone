@@ -313,6 +313,8 @@ final class StatementImportTests: XCTestCase {
         // Halyk «Transfer to another card» 20 000 goes to a card of the owner that no statement shows yet.
         var state = try importing(Self.halykText, id: "h", into: FinanceState())
         state = try typingBalances(state)
+        let lines = state.records.map { "\($0.id) h=\($0.hint ?? "-") s=\($0.status ?? "-") x=\($0.excluded == true) p=\($0.pairedWith ?? "-") t=\($0.transfer.map { "\($0.from ?? "nil")>\($0.to ?? "nil")" } ?? "-")" }
+        XCTAssertTrue(FinanceLedger.hasUnknownOwnAccount(in: state), lines.joined(separator: " | "))
         XCTAssertNil(try financeSummary(state, today: "2025-11-30").balanceMinor, "A partial sum reads as a debt")
         state = try importing(Self.kaspiText, id: "k", into: state)
         state = try typingBalances(state)
