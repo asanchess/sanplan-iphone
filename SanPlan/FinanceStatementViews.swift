@@ -454,7 +454,9 @@ struct MonthInsightsCard: View {
                 comparisonRow("Прошлый месяц", insights.previousExpenseMinor, color: DS.Colors.textMuted)
                 if insights.previousExpenseMinor > 0 {
                     let delta = Double(insights.expenseMinor - insights.previousExpenseMinor) / Double(insights.previousExpenseMinor) * 100
-                    Text(delta >= 0 ? "На \(Int(delta.rounded())) % больше, чем в прошлом месяце" : "На \(Int((-delta).rounded())) % меньше, чем в прошлом месяце")
+                    let percent = Int(abs(delta).rounded())
+                    Text(percent == 0 ? "Столько же, сколько в прошлом месяце"
+                         : delta > 0 ? "На \(percent) % больше, чем в прошлом месяце" : "На \(percent) % меньше, чем в прошлом месяце")
                         .font(DS.Fonts.text(14, .medium, relativeTo: .caption))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
