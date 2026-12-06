@@ -45,4 +45,21 @@ final class MascotFramesTests: XCTestCase {
         defaults.set(30, forKey: MascotWardrobe.weeksKey)
         XCTAssertEqual(MascotWardrobe(defaults: defaults).skinID, "tanjiro")
     }
+
+    func testHeroSizeStaysInsideTheSliderRange() {
+        XCTAssertEqual(MascotSize.clamp(0.2), 1.0)
+        XCTAssertEqual(MascotSize.clamp(9), 2.0)
+        XCTAssertEqual(MascotSize.clamp(MascotSize.standard), CGFloat(MascotSize.standard))
+        XCTAssertGreaterThan(MascotSize.standard, 1.0)
+    }
+
+    func testEverySkinPeeksFromAllFourEdges() {
+        for skin in ["base", "naruto", "luffy", "ichigo", "tanjiro"] {
+            for edge in ["left", "right", "top", "bottom"] {
+                XCTAssertTrue(MascotAssets.exists("mascot-\(skin)-peek-\(edge)"), "\(skin) has no \(edge) peek")
+            }
+            XCTAssertEqual(MascotEdge.left.image(skin: skin), "mascot-\(skin)-peek-left")
+        }
+        XCTAssertEqual(MascotEdge.left.image(skin: "nobody"), "PetPeekLeft")
+    }
 }

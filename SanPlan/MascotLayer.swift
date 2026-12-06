@@ -49,6 +49,12 @@ enum MascotEdge: String {
     }
 
     var vertical: Bool { self == .left || self == .right }
+
+    /// The peek picture of the worn skin; the shared one while that skin has none drawn.
+    func image(skin: String) -> String {
+        let own = "mascot-\(skin)-peek-\(rawValue)"
+        return MascotAssets.exists(own) ? own : image
+    }
 }
 
 /// Night hours: the hero sleeps.
@@ -105,8 +111,11 @@ struct PetLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    private let size = CGSize(width: 64, height: 84)
-    private let peek: CGFloat = 72
+    /// Hero size, set by a slider in the profile (1 = the old size).
+    @AppStorage("pet.scale") private var scale = MascotSize.standard
+    private var factor: CGFloat { MascotSize.clamp(scale) }
+    private var size: CGSize { CGSize(width: 64 * factor, height: 84 * factor) }
+    private var peek: CGFloat { 72 * factor }
     private static let space = "mascot-layer"
     /// UI tests tap buttons near the bottom: the walking hero would be in the way there.
     private static let offForTests = ProcessInfo.processInfo.arguments.contains("--no-pet")
@@ -437,8 +446,8 @@ struct PetLayer: View {
         let origin = peekOrigin(edge)
         return Button { recall() } label: {
             Group {
-                if MascotAssets.exists(edge.image) {
-                    Image(edge.image).resizable().scaledToFit()
+                if MascotAssets.exists(edge.image(skin: wardrobe.skinID)) {
+                    Image(edge.image(skin: wardrobe.skinID)).resizable().scaledToFit()
                 } else {
                     Circle()
                         .fill(Color.white)

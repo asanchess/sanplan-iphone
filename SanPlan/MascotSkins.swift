@@ -117,6 +117,13 @@ enum MascotPoseKey: String, CaseIterable {
 
 /// Asset lookups with a cache: `UIImage(named:)` is not free and the walking hero asks every frame.
 @MainActor
+/// Hero size as a multiple of the old 64×84 pt: the default, and the range the profile slider allows.
+enum MascotSize {
+    static let standard = 1.5
+    static let range = 1.0...2.0
+    static func clamp(_ value: Double) -> CGFloat { CGFloat(min(max(value, range.lowerBound), range.upperBound)) }
+}
+
 enum MascotAssets {
     private static var cache: [String: Bool] = [:]
 

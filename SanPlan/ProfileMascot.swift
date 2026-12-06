@@ -6,6 +6,7 @@ struct ProfileMascotScreen: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var wardrobe = MascotWardrobe.shared
     @AppStorage("pet.visible") private var petVisible = true
+    @AppStorage("pet.scale") private var petScale = MascotSize.standard
 
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
@@ -16,6 +17,16 @@ struct ProfileMascotScreen: View {
                 ProfileGroup(nil) {
                     ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, подсказывает по делу и отзывается на ваши дела. Частота и тон: Настройки, «Общие»", isOn: $petVisible)
                         .accessibilityIdentifier("pet-toggle")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Размер героя")
+                            .font(DS.Fonts.text(17, .semibold))
+                            .foregroundColor(DS.Colors.textPrimary)
+                        Slider(value: $petScale, in: MascotSize.range, step: 0.1)
+                            .tint(DS.Colors.accentDeep)
+                            .accessibilityLabel("Размер героя")
+                            .accessibilityIdentifier("pet-size")
+                    }
+                    .padding(.vertical, 6)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     SectionHeader("Образы")
