@@ -485,7 +485,10 @@ public enum FinanceLedger {
     /// Money went to or came from an own account that no statement or balance of the app covers (a transfer
     /// with one side unknown): every sum of the known accounts is then partial.
     public static func hasUnknownOwnAccount(in state: FinanceState) -> Bool {
-        state.records.contains { $0.excluded == true && $0.pairedWith == nil && ($0.transfer.map { $0.from == nil || $0.to == nil } ?? false) }
+        // «pendingPair»: a transfer out waiting for the statement of the other bank, which is not there yet.
+        state.records.contains {
+            $0.excluded == true && $0.pairedWith == nil && ($0.status == "pendingPair" || ($0.transfer.map { $0.from == nil || $0.to == nil } ?? false))
+        }
     }
 
     /// All accounts with a balance, plus what was entered by hand or came from Wallet since the newest anchor.
