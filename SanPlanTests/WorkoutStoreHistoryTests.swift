@@ -91,6 +91,20 @@ final class WorkoutStoreHistoryTests: XCTestCase {
         XCTAssertNil(store.undoOffer)
     }
 
+    func testAStaleTapIsDroppedWithoutAnEnglishError() {
+        let store = makeStore()
+        store.startWorkout(day: day(), now: t0)
+        store.dispatch(command: .startNow(), now: t0 + 1_000)
+        store.dispatch(command: .startRest(), now: t0 + 5_000)
+        let resting = store.activeSession
+        // Double tap on «Подход сделан, отдых», then «Продолжить» drawn before the pause.
+        store.dispatch(command: .startRest(), now: t0 + 5_200)
+        store.dispatch(command: .resume(), now: t0 + 5_400)
+        XCTAssertEqual(store.activeSession, resting)
+        XCTAssertNil(store.errorMessage)
+        XCTAssertEqual(store.undoOffer?.label, "Подход отмечен")
+    }
+
     func testAFinishedWorkoutIsArchivedAndFollowsLaterEdits() throws {
         let store = makeStore()
         let health = HealthSpy()

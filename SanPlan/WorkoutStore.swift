@@ -657,7 +657,11 @@ public final class WorkoutStore: ObservableObject {
         guard let current = activeSession else { return }
         let at = command.type == "recoverClock" ? now : WorkoutDomain.userCommandTime(now, state: current)
         change(Self.undoLabel(for: command.type), now: at) {
-            activeSession = try WorkoutDomain.workoutCommand(state: current, command: command, now: at)
+            // A tap on a button drawn for the phase before (the rest ran out at that moment, a double tap) no longer applies:
+            // it is dropped instead of showing the domain's English error.
+            if let next = try? WorkoutDomain.workoutCommand(state: current, command: command, now: at) {
+                activeSession = next
+            }
         }
     }
 
