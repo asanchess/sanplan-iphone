@@ -207,7 +207,8 @@ struct WorkoutHistoryView: View {
 
     /// «+2 к прошлой неделе», «−15 мин …», «как в прошлый раз».
     private func delta(_ value: Double, against: String, format: (Double) -> String) -> String {
-        if abs(value) < 0.5 { return "столько же" }
+        // A difference that rounds to nothing («+0 мин», «+0 кг») reads as the same.
+        if abs(value) < 0.5 || format(abs(value)) == format(0) { return "столько же" }
         return (value > 0 ? "+" : "−") + format(abs(value)) + " " + against
     }
 
