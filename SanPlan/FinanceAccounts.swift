@@ -482,6 +482,12 @@ public enum FinanceLedger {
         return (state.ledger?.accounts ?? []).filter { $0.anchorDate == nil && used.contains($0.id) }.map(\.name)
     }
 
+    /// Money went to or came from an own account that no statement or balance of the app covers (a transfer
+    /// with one side unknown): every sum of the known accounts is then partial.
+    public static func hasUnknownOwnAccount(in state: FinanceState) -> Bool {
+        state.records.contains { $0.excluded == true && $0.pairedWith == nil && ($0.transfer.map { $0.from == nil || $0.to == nil } ?? false) }
+    }
+
     /// All accounts with a balance, plus what was entered by hand or came from Wallet since the newest anchor.
     /// Nil while an account in use has no balance (a partial sum reads as a debt), when no account has one,
     /// or when a hand reconciliation is newer than every anchor.
