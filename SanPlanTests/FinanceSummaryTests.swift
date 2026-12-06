@@ -191,6 +191,16 @@ final class FinanceSwipeTests: XCTestCase {
         XCTAssertEqual(FinanceBudgeting.freeBalanceOffer(state([bal, gym]), today: "2026-11-30")?.freeMinor, 59_000_00)
     }
 
+    func testMonthlyPaymentDatedNextMonthNotCountedBeforeItsMonth() throws {
+        let rent = FinanceRecord(id: "rent", kind: "obligation", title: "Аренда", amountMinor: 1_000_00, date: "2026-12-05", frequency: "monthly")
+        let s = state([rent])
+        let before = FinanceBudgeting.paymentStatus(s, obligation: rent, today: "2026-11-20")
+        XCTAssertEqual(before.unpaidMinor, 0)
+        XCTAssertFalse(before.isDue)
+        XCTAssertEqual(FinanceBudgeting.paymentStatus(s, obligation: rent, today: "2026-12-01").unpaidMinor, 1_000_00)
+        XCTAssertEqual(FinanceBudgeting.paymentStatus(s, obligation: rent, today: "2027-01-10").unpaidMinor, 1_000_00)
+    }
+
     func testFreeOfferAnsweredOncePerMonth() throws {
         let bal = FinanceRecord(id: "b", kind: "balance", title: "Остаток", amountMinor: 60_000_00, date: "2026-11-01")
         let s = state([bal])

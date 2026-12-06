@@ -545,7 +545,8 @@ public enum FinanceBudgeting {
             return PaymentStatus(paidMinor: paid, isPaid: !isDue || todayPaid, markedByHand: byHand,
                                  unpaidMinor: amount * Int64(left), chargesLeft: left, isDue: isDue)
         }
-        guard ob.frequency == "monthly" else {
+        // A monthly payment starts in the month of its date, like a weekly one starts on its date.
+        guard ob.frequency == "monthly", String((ob.date ?? "").prefix(7)) <= month else {
             return PaymentStatus(paidMinor: paid, isPaid: true, markedByHand: false, unpaidMinor: 0, chargesLeft: 0, isDue: false)
         }
         let byHand = marks.contains(ob.id + "|" + month)
