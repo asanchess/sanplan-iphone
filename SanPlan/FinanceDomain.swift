@@ -935,6 +935,7 @@ public func financeSummary(
     var cleanState = try validateFinance(state)
     // A transfer moves money between accounts, so the accounts' balances see every record.
     let accountsTotal = FinanceLedger.total(on: today, in: cleanState)
+    let unknownOwnAccount = FinanceLedger.hasUnknownOwnAccount(in: cleanState)
     cleanState.records.removeAll { $0.excluded == true }
     cleanState.records = cleanState.records.map(FinanceLedger.netted)
 
@@ -1028,7 +1029,7 @@ public func financeSummary(
         balanceMinor = nil
     }
     // Money went to an own account the app does not see yet: any total here is partial.
-    if FinanceLedger.hasUnknownOwnAccount(in: cleanState) { balanceMinor = nil }
+    if unknownOwnAccount { balanceMinor = nil }
 
     // 4. Goals reserved
     var reservedGoalMinor: Int64 = 0
