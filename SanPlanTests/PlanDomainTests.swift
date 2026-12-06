@@ -2,6 +2,16 @@ import XCTest
 @testable import SanPlan
 
 final class PlanDomainTests: XCTestCase {
+    func testAddDaysIgnoresDeviceDaylightSaving() {
+        let saved = NSTimeZone.default
+        defer { NSTimeZone.default = saved }
+        NSTimeZone.default = TimeZone(identifier: "Europe/Berlin")!
+        // Berlin moves clocks forward on 2026-03-29; the next day must still be the 30th.
+        XCTAssertEqual(PlanDomain.addDays(dateStr: "2026-03-29", days: 1), "2026-03-30")
+        XCTAssertEqual(PlanDomain.addDays(dateStr: "2026-03-30", days: -1), "2026-03-29")
+        XCTAssertEqual(PlanDomain.addDays(dateStr: "2026-10-25", days: 1), "2026-10-26")
+    }
+
     private let timeZone = "Asia/Qyzylorda"
 
     func testZonedEpochAndAddDays() {
