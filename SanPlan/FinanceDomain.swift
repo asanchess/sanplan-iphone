@@ -1022,11 +1022,13 @@ public func financeSummary(
         + (cleanState.imports ?? []).filter { loaded.contains($0.id) }.compactMap(\.periodEnd)
     if let accountsTotal {
         // shortcut: a transfer to an own account the owner never tracks hides the total for good; add a way to dismiss it if that bites.
-        balanceMinor = FinanceLedger.hasUnknownOwnAccount(in: cleanState) ? nil : accountsTotal
+        balanceMinor = accountsTotal
     } else if let newest = known.max(), (latestBalance?.date ?? "") < newest {
         // Some account still has no balance, and an older hand total says nothing about the money now.
         balanceMinor = nil
     }
+    // Money went to an own account the app does not see yet: any total here is partial.
+    if FinanceLedger.hasUnknownOwnAccount(in: cleanState) { balanceMinor = nil }
 
     // 4. Goals reserved
     var reservedGoalMinor: Int64 = 0
