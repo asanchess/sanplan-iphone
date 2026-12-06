@@ -1021,7 +1021,8 @@ public func financeSummary(
     let known = (cleanState.ledger?.accounts.compactMap(\.anchorDate) ?? [])
         + (cleanState.imports ?? []).filter { loaded.contains($0.id) }.compactMap(\.periodEnd)
     if let accountsTotal {
-        balanceMinor = accountsTotal
+        // shortcut: a transfer to an own account the owner never tracks hides the total for good; add a way to dismiss it if that bites.
+        balanceMinor = FinanceLedger.hasUnknownOwnAccount(in: cleanState) ? nil : accountsTotal
     } else if let newest = known.max(), (latestBalance?.date ?? "") < newest {
         // Some account still has no balance, and an older hand total says nothing about the money now.
         balanceMinor = nil

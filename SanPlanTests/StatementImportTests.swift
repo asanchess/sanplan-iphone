@@ -309,6 +309,16 @@ final class StatementImportTests: XCTestCase {
         XCTAssertEqual(h["h-5"]?.category, "Связь и интернет")
     }
 
+    func testNoTotalWhileMoneyWentToAnOwnAccountTheAppDoesNotHave() throws {
+        // Halyk «Transfer to another card» 20 000 goes to a card of the owner that no statement shows yet.
+        var state = try importing(Self.halykText, id: "h", into: FinanceState())
+        state = try typingBalances(state)
+        XCTAssertNil(try financeSummary(state, today: "2025-11-30").balanceMinor, "A partial sum reads as a debt")
+        state = try importing(Self.kaspiText, id: "k", into: state)
+        state = try typingBalances(state)
+        XCTAssertNotNil(try financeSummary(state, today: "2025-11-30").balanceMinor)
+    }
+
     func testTransferBetweenOwnStatementsLeavesTotalsAndBalancesAddUp() throws {
         var state = try importing(Self.kaspiText, id: "k", into: FinanceState())
         state = try importing(Self.halykText, id: "h", into: state)

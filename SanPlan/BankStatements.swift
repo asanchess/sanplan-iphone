@@ -391,8 +391,20 @@ public enum BankStatementParser {
             let accRange = accountMatch.flatMap { Range($0.range, in: row) }
             // The row's shape (digits 9, letters a, line breaks ⏎) lets the owner report what the PDF gave without the data.
             var unreadable: StatementError {
-                let shape = String(rawRow.prefix(220)).map { $0.isNumber ? "9" : $0.isLetter ? "a" : $0.isNewline ? "⏎" : String($0) }.joined()
-                return .mismatch("не читается строка \(n + 1) отчёта (\(yearMonth[1])-\(yearMonth[2])): \(shape)")
+                // The report's own words stay readable (they carry no data); everything else is only a shape.
+                func shape(_ s: Substring) -> String {
+                    let words = ["Expense", "Income", "Card", "account", "Расход", "Доход", "Карт", "счет", "счёт"]
+                    var out = "", rest = s
+                    while let c = rest.first {
+                        if let w = words.first(where: { rest.hasPrefix($0) }) { out += w; rest = rest.dropFirst(w.count); continue }
+                        out += c.isNumber ? "9" : c.isLetter ? "a" : c.isNewline ? "⏎" : String(c)
+                        rest = rest.dropFirst()
+                    }
+                    return out
+                }
+                let before = text[..<range.lowerBound].suffix(160)
+                let after = text[end...].prefix(160)
+                return .mismatch("не читается строка \(n + 1) отчёта (\(yearMonth[1])-\(yearMonth[2])): \(shape(rawRow.prefix(220))) ‖ до: \(shape(before)) ‖ после: \(shape(after))")
             }
             guard let money = reportAmount(row, after: accRange?.upperBound), let amount = wholeOrMinor(money.number), amount > 0,
                   let day = reportDay(rawRow, row: row) else { throw unreadable }

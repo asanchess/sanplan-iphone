@@ -106,6 +106,9 @@ public struct FinanceScreen: View {
             if !FinanceLedger.missingBalances(in: store.state).isEmpty {
                 return ("—", "Остаток указан не у всех счетов", true)
             }
+            if FinanceLedger.hasUnknownOwnAccount(in: store.state) {
+                return ("—", "Часть денег ушла на свой счёт, которого здесь нет: загрузите его выписку", true)
+            }
             return ("—", "Остаток не указан: напишите внизу «остаток 150000»", true)
         }
         let amount = FinanceText.money(clean)
