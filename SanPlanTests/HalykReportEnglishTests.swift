@@ -79,11 +79,7 @@ final class HalykReportEnglishTests: XCTestCase {
     }
 
     func testAnUnreadableRowIsDescribedByItsShapeOnly() {
-        let broken = "Analytical report on the transactions of customer
-TESTOV ARMAN for the period from 01.11.2025 to 19.11.2025
-2025-11-
-10
-Expense Card account 400000******0001 Cafe Dana Serikova"
+        let broken = "Analytical report on the transactions of customer\nTESTOV ARMAN for the period from 01.11.2025 to 19.11.2025\n2025-11-\n10\nExpense Card account 400000******0001 Cafe Dana Serikova"
         XCTAssertThrowsError(try BankStatementParser.parse(broken)) { error in
             let text = "\(error)"
             XCTAssertTrue(text.contains("не читается строка 1"), text)
