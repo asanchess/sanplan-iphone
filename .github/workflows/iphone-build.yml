@@ -9,7 +9,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Compile device app and run simulator tests
@@ -21,8 +21,20 @@ jobs:
           xcodebuild -showsdks > artifacts/sdks.txt
           printf '%s\n' "$GITHUB_SHA" > artifacts/source-commit.txt
           xcodebuild -project SanPlan.xcodeproj -scheme SanPlan -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build > artifacts/device-build.log 2>&1 || { tail -n 100 artifacts/device-build.log; exit 1; }
+          # An app with no compiled code still "builds"; refuse it.
+          size=$(wc -c < build/device/Build/Products/Release-iphoneos/SanPlan.app/SanPlan)
+          if [[ "$size" -lt 200000 ]]; then echo "App binary suspiciously small: $size bytes"; exit 1; fi
+          # The alert tones ship flat in the bundle (three tones x four volume steps).
+          ls build/device/Build/Products/Release-iphoneos/SanPlan.app/arna-tone-*.m4a > artifacts/bundled-tones.txt 2>/dev/null || true
+          tones=$(wc -l < artifacts/bundled-tones.txt | tr -d ' ')
+          if [[ "$tones" -ne 12 ]]; then echo "Expected 12 arna-tone-*.m4a in the app bundle, found $tones"; exit 1; fi
           mkdir -p build/package/Payload
           cp -R build/device/Build/Products/Release-iphoneos/SanPlan.app build/package/Payload/
+          # Unsigned builds carry no entitlements, so a sideloader re-signs without HealthKit. Seal the app ad hoc
+          # with its entitlements (extensions first) so the sideloader sees and requests them.
+          for ext in build/package/Payload/SanPlan.app/PlugIns/*.appex; do [[ -d "$ext" ]] && codesign --force --sign - "$ext"; done
+          codesign --force --sign - --entitlements SanPlanSupport/SanPlan.entitlements build/package/Payload/SanPlan.app
+          codesign -d --entitlements - --xml build/package/Payload/SanPlan.app > artifacts/app-entitlements.plist 2>/dev/null || codesign -d --entitlements :- build/package/Payload/SanPlan.app > artifacts/app-entitlements.plist
           (cd build/package && zip -qr ../../artifacts/SanPlan-unsigned.ipa Payload)
           shasum -a 256 artifacts/SanPlan-unsigned.ipa > artifacts/SHA256.txt
           xcrun simctl list devices available --json > artifacts/devices.json
@@ -31,6 +43,7 @@ jobs:
           xcrun xcresulttool get test-results summary --path artifacts/tests.xcresult > artifacts/test-summary.json
           printf 'Device build and XCTest passed. IPA unsigned; Windows sideload signing required.\n' > artifacts/RESULT.txt
       - name: Capture native interface
+        if: ${{ !cancelled() }}
         continue-on-error: true
         shell: bash
         run: |
@@ -42,14 +55,60 @@ jobs:
           xcrun simctl install "$simulator" build/simulator/Build/Products/Debug-iphonesimulator/SanPlan.app
           xcrun simctl ui "$simulator" appearance dark
           xcrun simctl status_bar "$simulator" override --time '9:41' --batteryState charged --batteryLevel 100
-          xcrun simctl launch "$simulator" com.sanplan.companion --show-system-alarms
-          sleep 3
-          xcrun simctl io "$simulator" screenshot artifacts/alarms-screen-simulator.png
+          for scheme in dark light; do
+            xcrun simctl ui "$simulator" appearance "$scheme"
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion
+            sleep 3
+            xcrun simctl io "$simulator" screenshot "artifacts/login-$scheme.png"
+            tab=0
+            for name in today money plans workout notes; do
+              xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-tab "$tab"
+              sleep 3
+              xcrun simctl io "$simulator" screenshot "artifacts/$name-$scheme.png"
+              tab=$((tab + 1))
+            done
+            for phase in preparing working alerting last; do
+              xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-tab 3 --screenshot-active-workout "$phase"
+              sleep 3
+              xcrun simctl io "$simulator" screenshot "artifacts/workout-$phase-$scheme.png"
+            done
+          done
+          # Round 6: every screen with made-up data, dark only, for side-by-side with the canvas.
+          xcrun simctl ui "$simulator" appearance dark
+          mkdir -p artifacts/screens
+          for route in today:0 summary:0 progress:0 profile:0 profile-mascot:0 profile-settings:0 money-overview:1 money-plan:1 money-ops:1 plans-plans:2 plans-habits:2 plans-goals:2 plans-alarms:2 workout-plan:3 workout-history:3 notes-list:4 notes-editor:4; do
+            id="${route%%:*}"; tab="${route##*:}"
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab "$tab" --screenshot-screen "$id"
+            sleep 4
+            xcrun simctl io "$simulator" screenshot "artifacts/screens/$id.png"
+          done
+          for phase in preparing working alerting; do
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 3 --screenshot-active-workout "$phase"
+            sleep 4
+            xcrun simctl io "$simulator" screenshot "artifacts/screens/workout-$phase.png"
+          done
+          # The living mascot: every skin walking to a card and speaking, plus one short video.
+          mkdir -p artifacts/mascot
+          for skin in base naruto luffy ichigo tanjiro; do
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot "$skin"
+            for shot in 1 2 3 4 5 6; do
+              sleep 2
+              xcrun simctl io "$simulator" screenshot "artifacts/mascot/$skin-$shot.png"
+            done
+          done
+          xcrun simctl terminate "$simulator" com.sanplan.companion || true
+          xcrun simctl io "$simulator" recordVideo --codec=h264 --force artifacts/mascot/tanjiro.mp4 &
+          recorder=$!
+          sleep 2
+          xcrun simctl launch "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot tanjiro
+          sleep 14
+          kill -INT "$recorder"
+          wait "$recorder" || true
       - name: Upload IPA and diagnostic logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: SanPlan-iPhone
           path: artifacts/
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
