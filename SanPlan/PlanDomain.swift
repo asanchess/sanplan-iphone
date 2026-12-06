@@ -209,7 +209,9 @@ public enum PlanDomain {
         guard let tz = TimeZone(secondsFromGMT: 0) else { return dateStr }
         let formatter = FormatterCache.date("yyyy-MM-dd", locale: "en_US_POSIX", timeZone: tz, gregorian: true)
         guard let parsed = formatter.date(from: dateStr) else { return dateStr }
-        guard let shifted = Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: parsed) else { return dateStr }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = tz // the device zone would shift a day across its DST change
+        guard let shifted = calendar.date(byAdding: .day, value: days, to: parsed) else { return dateStr }
         return formatter.string(from: shifted)
     }
 
