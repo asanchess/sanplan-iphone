@@ -109,7 +109,8 @@ struct WorkoutTimerCard: View {
                     TrainingDzyn()
                 }
                 if elapsed != nil {
-                    Text(session.phase == .alerting ? "Следующий подход уже идёт" : "Время подхода")
+                    Text(session.phase != .alerting ? "Время подхода"
+                         : WorkoutDomain.isLastSet(session) ? "Можно завершать" : "Следующий подход уже идёт")
                         .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
