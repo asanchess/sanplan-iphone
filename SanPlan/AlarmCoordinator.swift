@@ -186,6 +186,8 @@ public final class AlarmCoordinator: ObservableObject {
 
     private var needsResync: Bool = false
     private var queuedPlans: [NativePlan]? = nil
+    /// A removal asked for while another operation runs; it runs next and stops a sync from adding more.
+    private var deleteAllRequested: Bool = false
     private var observationTask: Task<Void, Never>?
 
     public var hasUserOptedIn: Bool {
@@ -290,7 +292,9 @@ public final class AlarmCoordinator: ObservableObject {
         isSyncing = true
         defer { finishOperation() }
 
-        let planResult = NativePlanPlanner.planAlarms(plans: plans, referenceDate: Date(), maxCap: 50)
+        // The workout reminder (Settings → Тренировка) rides along as plan-like entries of its own.
+        let now = Date()
+        let planResult = NativePlanPlanner.planAlarms(plans: plans + WorkoutReminder.plans(defaults: userDefaults, now: now), referenceDate: now, maxCap: 50)
         let desiredAlarms = planResult.scheduledAlarms
         var currentWarnings = planResult.warnings
         var currentErrors: [String] = []
@@ -311,6 +315,17 @@ public final class AlarmCoordinator: ObservableObject {
 
         // 2. Если снимок получен, очищаем записи, которые уже отработали или были удалены из системы
         if let systemIDs = systemSnapshot {
+            // AlarmManager lists only this app's alarms, so a system alarm the registry does not know
+            // (the app was killed mid-sync, or the registry was lost) is ours and can be cancelled safely.
+            // Wanted ones among them are scheduled again below as new.
+            let known = Set(registry.records.keys.compactMap { UUID(uuidString: $0) })
+            for orphan in systemIDs.subtracting(known).subtracting([LiveRestAlarmService.sharedRestAlarmId]) {
+                do {
+                    try await service.cancel(id: orphan)
+                } catch {
+                    currentErrors.append("Не удалось снять неучтённый будильник A-san: \(error.localizedDescription)")
+                }
+            }
             for (uuidStr, _) in registry.records {
                 guard let uuid = UUID(uuidString: uuidStr) else {
                     registry.records.removeValue(forKey: uuidStr)
@@ -337,6 +352,7 @@ public final class AlarmCoordinator: ObservableObject {
 
         // 3. Планирование новых или восстановление отсутствующих будущих будильников
         for uuidString in newUUIDs {
+            if deleteAllRequested { break }
             guard let alarm = desiredMap[UUID(uuidString: uuidString)!] else { continue }
             do {
                 try await scheduleAlarmKitEntry(alarm: alarm)
@@ -350,17 +366,21 @@ public final class AlarmCoordinator: ObservableObject {
                     eventDate: alarm.eventDate,
                     timeZone: alarm.timeZone
                 )
+                // Recorded at once, so an app killed mid-sync still knows what it scheduled.
+                saveRegistry(registry)
             } catch {
                 currentErrors.append("Ошибка планирования «\(alarm.planTitle)»: \(error.localizedDescription)")
             }
         }
 
-        // 4. Обновление изменившихся будильников (переименование)
+        // 4. Обновление изменившихся будильников (переименование, смена звука)
+        let soundChanged = PlanAlarmSound.changed(store: userDefaults)
         for uuidString in existingUUIDs {
+            if deleteAllRequested { break }
             guard let alarm = desiredMap[UUID(uuidString: uuidString)!],
                   let existing = currentRecords[uuidString] else { continue }
 
-            if existing.title != alarm.planTitle || existing.eventDate == nil || existing.timeZone != alarm.timeZone {
+            if existing.title != alarm.planTitle || existing.eventDate == nil || existing.timeZone != alarm.timeZone || soundChanged {
                 guard let alarmUUID = UUID(uuidString: uuidString) else { continue }
                 do {
                     try await service.cancel(id: alarmUUID)
@@ -409,6 +429,7 @@ public final class AlarmCoordinator: ObservableObject {
             }
         }
 
+        if currentErrors.isEmpty { PlanAlarmSound.markApplied(store: userDefaults) }
         saveRegistry(registry)
         updatePublishedState(from: registry)
         lastSyncDate = Date()
@@ -416,7 +437,7 @@ public final class AlarmCoordinator: ObservableObject {
         syncErrors = currentErrors
 
         if currentErrors.isEmpty {
-            statusMessage = "Синхронизация завершена: активно \(activeAlarmCount) будильников SanPlan."
+            statusMessage = "Синхронизация завершена: активно \(activeAlarmCount) будильников A-san."
         } else {
             statusMessage = "Синхронизация завершена с замечаниями (\(currentErrors.count)). Проверьте отчет."
         }
@@ -437,24 +458,24 @@ public final class AlarmCoordinator: ObservableObject {
         let testId = UUID()
         let metadata = SanPlanAlarmMetadata(
             planId: "sanplan-test-single",
-            title: "Тестовый будильник SanPlan",
+            title: "Тестовый будильник A-san",
             targetDate: fireDate,
             offsetMinutes: 0
         )
 
         let alertPresentation = AlarmPresentation.Alert(
-            title: LocalizedStringResource(stringLiteral: "Тестовый будильник SanPlan — проверка экрана блокировки"),
+            title: LocalizedStringResource(stringLiteral: "Тестовый будильник A-san — проверка экрана блокировки"),
             stopButton: AlarmButton(text: "Закрыть", textColor: .white, systemImageName: "stop.circle")
         )
         let attributes = AlarmAttributes(
             presentation: AlarmPresentation(alert: alertPresentation),
             metadata: metadata,
-            tintColor: Color(red: 0.10, green: 0.28, blue: 0.60)
+            tintColor: DS.Colors.alarmTint
         )
         let configuration = AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>.alarm(
             schedule: .fixed(fireDate),
             attributes: attributes,
-            sound: .default
+            sound: PlanAlarmSound.alertSound()
         )
 
         do {
@@ -463,7 +484,7 @@ public final class AlarmCoordinator: ObservableObject {
             registry.records[testId.uuidString] = RegisteredAlarmRecord(
                 uuidString: testId.uuidString,
                 planId: "sanplan-test-single",
-                title: "Тестовый будильник SanPlan",
+                title: "Тестовый будильник A-san",
                 fireDate: fireDate,
                 offsetMinutes: 0,
                 createdAt: Date(),
@@ -480,11 +501,27 @@ public final class AlarmCoordinator: ObservableObject {
 
     /// Удаляет ИСКЛЮЧИТЕЛЬНО зарегистрированные будильники SanPlan, не затрагивая личные будильники пользователя.
     public func deleteAllOwnAlarms() async {
-        guard !isSyncing else { return }
+        // Nothing queued may bring alarms back once removal is asked for.
+        needsResync = false
+        queuedPlans = nil
+        guard !isSyncing else {
+            deleteAllRequested = true
+            statusMessage = "Удаляю будильники A-san…"
+            return
+        }
+        deleteAllRequested = false
         isSyncing = true
         defer { finishOperation() }
         var registry = loadRegistry()
         var failedList: [String] = []
+
+        // System alarms the registry lost track of are this app's too (AlarmManager lists only ours).
+        if let systemIDs = try? await service.fetchSystemAlarmIDs() {
+            let known = Set(registry.records.keys.compactMap { UUID(uuidString: $0) })
+            for orphan in systemIDs.subtracting(known).subtracting([LiveRestAlarmService.sharedRestAlarmId]) {
+                do { try await service.cancel(id: orphan) } catch { failedList.append("Будильник A-san") }
+            }
+        }
 
         for (uuidStr, record) in registry.records {
             guard let uuid = UUID(uuidString: uuidStr) else {
@@ -516,7 +553,7 @@ public final class AlarmCoordinator: ObservableObject {
             hasUserOptedIn = false
             needsResync = false
             queuedPlans = nil
-            statusMessage = "Все будильники SanPlan успешно удалены."
+            statusMessage = "Все будильники A-san успешно удалены."
             syncErrors.removeAll()
         } else {
             statusMessage = "Не удалось отменить: \(failedList.joined(separator: ", ")). Они будут повторены при следующей очистке."
@@ -531,6 +568,10 @@ public final class AlarmCoordinator: ObservableObject {
 
     private func finishOperation() {
         isSyncing = false
+        if deleteAllRequested {
+            Task { [weak self] in await self?.deleteAllOwnAlarms() }
+            return
+        }
         if needsResync, let nextPlans = queuedPlans {
             needsResync = false
             queuedPlans = nil
@@ -591,13 +632,13 @@ public final class AlarmCoordinator: ObservableObject {
         let attributes = AlarmAttributes(
             presentation: AlarmPresentation(alert: alertPresentation),
             metadata: metadata,
-            tintColor: Color(red: 0.10, green: 0.28, blue: 0.60)
+            tintColor: DS.Colors.alarmTint
         )
         let configuration = AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>.alarm(
             schedule: .fixed(alarm.alarmDate),
             attributes: attributes,
             secondaryIntent: ReadFullAlarmIntent(planTitle: alarm.planTitle),
-            sound: .default
+            sound: PlanAlarmSound.alertSound()
         )
         try await service.schedule(id: alarm.id, configuration: configuration)
     }
