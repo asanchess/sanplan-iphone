@@ -1131,7 +1131,7 @@ public enum FinanceBudgeting {
             digits.removeLast(3)
         }
         groups.insert(digits, at: 0)
-        return (minor < 0 ? "-" : "") + groups.joined(separator: " ") + " ₸"
+        return (minor < 0 && tenge > 0 ? "-" : "") + groups.joined(separator: " ") + " ₸"
     }
 
     /// How banks show a person: «Иван И.», «Aigerim K», «Иванов А.А.», «А. Иванов», «ИП Сейткали», «ИВАНОВ АЛЕКСЕЙ»,

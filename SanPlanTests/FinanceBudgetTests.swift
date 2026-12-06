@@ -37,6 +37,13 @@ final class FinanceBudgetTests: XCTestCase {
 
     // MARK: «Чистыми»
 
+    /// Less than half a tenge below zero rounds to 0 and must not show «−0 ₸».
+    func testMoneyNeverShowsMinusZero() {
+        XCTAssertEqual(FinanceBudgeting.money(-30), "0 ₸")
+        XCTAssertEqual(FinanceBudgeting.money(-150_000), "-1 500 ₸")
+        XCTAssertEqual(FinanceBudgeting.money(1_234_567_00), "1 234 567 ₸")
+    }
+
     func testCleanTakesOutEnvelopesUnpaidPaymentsAndWhatIsLeftOnLimits() throws {
         let snap = try FinanceBudgeting.snapshot(november(), today: "2026-11-10")
         XCTAssertEqual(snap.onAccountsMinor, 300_000_00)
