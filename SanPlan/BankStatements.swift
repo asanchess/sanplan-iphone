@@ -389,7 +389,11 @@ public enum BankStatementParser {
             let yearMonth = groups(start, text)
             let accountMatch = account.firstMatch(in: row, range: NSRange(row.startIndex..., in: row))
             let accRange = accountMatch.flatMap { Range($0.range, in: row) }
-            let unreadable = StatementError.mismatch("не читается строка \(n + 1) отчёта (\(yearMonth[1])-\(yearMonth[2]))")
+            // The row's shape (digits 9, letters a, line breaks ⏎) lets the owner report what the PDF gave without the data.
+            var unreadable: StatementError {
+                let shape = String(rawRow.prefix(220)).map { $0.isNumber ? "9" : $0.isLetter ? "a" : $0.isNewline ? "⏎" : String($0) }.joined()
+                return .mismatch("не читается строка \(n + 1) отчёта (\(yearMonth[1])-\(yearMonth[2])): \(shape)")
+            }
             guard let money = reportAmount(row, after: accRange?.upperBound), let amount = wholeOrMinor(money.number), amount > 0,
                   let day = reportDay(rawRow, row: row) else { throw unreadable }
             let date = yearMonth[1] + "-" + yearMonth[2] + "-" + String(format: "%02d", day)

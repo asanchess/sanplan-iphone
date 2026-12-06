@@ -78,6 +78,20 @@ final class HalykReportEnglishTests: XCTestCase {
         XCTAssertEqual(s.transactions[3].details, "APTEKA 98 TEST", "A number inside the name is not the amount")
     }
 
+    func testAnUnreadableRowIsDescribedByItsShapeOnly() {
+        let broken = "Analytical report on the transactions of customer
+TESTOV ARMAN for the period from 01.11.2025 to 19.11.2025
+2025-11-
+10
+Expense Card account 400000******0001 Cafe Dana Serikova"
+        XCTAssertThrowsError(try BankStatementParser.parse(broken)) { error in
+            let text = "\(error)"
+            XCTAssertTrue(text.contains("не читается строка 1"), text)
+            XCTAssertTrue(text.contains("99⏎"), "Digits and line breaks show the cell order: \(text)")
+            XCTAssertFalse(text.contains("Serikova") || text.contains("0001"), "No names or numbers leave the phone: \(text)")
+        }
+    }
+
     func testEnglishCategoriesAndOwnTransfers() throws {
         let preview = StatementImport.preview(try BankStatementParser.parse(Self.reportText), importId: "e", rules: nil)
         let byId = Dictionary(uniqueKeysWithValues: preview.records.map { ($0.id, $0) })
