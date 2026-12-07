@@ -101,6 +101,42 @@ public enum BankStatementParser {
         return text
     }
 
+    /// Every statement in a PDF: the page text first; when the PDF gives its table column by column (Halyk's
+    /// report: all dates, then all amounts), the text again rebuilt line by line from where it sits on the page.
+    public static func parseAll(pdfAt url: URL) throws -> [ParsedStatement] {
+        guard let document = PDFDocument(url: url) else { throw StatementError.unreadable }
+        do { return try parseAll(text(of: document)) } catch {
+            let rows = rowsText(of: document)
+            guard !rows.isEmpty, let parts = try? parseAll(rows) else { throw error }
+            return parts
+        }
+    }
+
+    /// The page text rebuilt by position: pieces whose middles share a height form one row, read left to right.
+    static func rowsText(of document: PDFDocument) -> String {
+        var out: [String] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index),
+                  let lines = page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() else { continue }
+            var rows: [(y: CGFloat, pieces: [(x: CGFloat, text: String)])] = []
+            for line in lines {
+                guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+                let box = line.bounds(for: page)
+                if let i = rows.firstIndex(where: { abs($0.y - box.midY) < 4 }) {
+                    rows[i].pieces.append((box.minX, text))
+                } else {
+                    rows.append((box.midY, [(box.minX, text)]))
+                }
+            }
+            // PDF heights grow upwards: the top row has the largest y.
+            for row in rows.sorted(by: { $0.y > $1.y }) {
+                out.append(row.pieces.sorted { $0.x < $1.x }.map(\.text).joined(separator: " "))
+            }
+        }
+        return out.joined(separator: "
+")
+    }
+
     /// PDF text extraction can return lookalike glyphs (Latin «ĸ» for Cyrillic «к») and odd spaces; parse a clean copy.
     static func normalise(_ text: String) -> String {
         var result = text.precomposedStringWithCompatibilityMapping

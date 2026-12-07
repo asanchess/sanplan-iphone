@@ -236,9 +236,8 @@ struct StatementImportFlow: ViewModifier {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     return (url, Result<[PendingStatement], Error> {
-                        let text = try BankStatementParser.text(ofPDFAt: url)
                         // One file can hold several accounts; each becomes its own import.
-                        return try BankStatementParser.parseAll(text).map { statement in
+                        return try BankStatementParser.parseAll(pdfAt: url).map { statement in
                             let importId = "imp-" + UUID().uuidString.prefix(8).lowercased()
                             let preview = StatementImport.preview(statement, importId: importId, rules: rules)
                             return PendingStatement(id: importId, fileName: url.lastPathComponent, preview: preview)

@@ -247,7 +247,7 @@ public final class FinanceStore: ObservableObject {
             files.map { url -> SharedStatement in
                 let importId = "imp-" + String(UUID().uuidString.prefix(8)).lowercased()
                 do {
-                    let statement = try BankStatementParser.parse(try BankStatementParser.text(ofPDFAt: url))
+                    let statement = try BankStatementParser.parseAll(pdfAt: url)[0]
                     let preview = StatementImport.preview(statement, importId: importId, rules: rules)
                     return SharedStatement(url: url, importId: importId, outcome: .success(preview))
                 } catch {
