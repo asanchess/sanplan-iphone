@@ -68,7 +68,16 @@ struct ActiveWorkoutView: View {
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
             .padding(.top, DS.Metrics.spacing8)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if session.phase != .complete {
+                WorkoutPrimaryButtons(store: store, session: session)
+                    .padding(.horizontal, DS.Metrics.screenGutter)
+                    .padding(.vertical, DS.Metrics.spacing8)
+                    .frame(maxWidth: .infinity)
+                    .background(DS.Colors.canvas)
+            }
         }
         .sensoryFeedback(trigger: session.phase) { old, new in
             WorkoutHaptics.feedback(from: old, to: new)
@@ -140,9 +149,12 @@ struct ActiveWorkoutView: View {
             Text(title)
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                // «Закрыть без сохранения» wraps to two lines instead of being cut at 390 pt.
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14)
+                .padding(.vertical, 6)
                 .frame(minHeight: DS.Metrics.minHitTarget)
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DS.Colors.hairline, lineWidth: 1.5))
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -329,7 +341,6 @@ struct WorkoutActionButtons: View {
 
     var body: some View {
         VStack(spacing: DS.Metrics.spacing12) {
-            primary
             HStack(spacing: DS.Metrics.spacing12) {
                 if session.phase == .resting {
                     TrainingOutlineButton(title: "Пауза", icon: "pause.fill") {
@@ -356,6 +367,15 @@ struct WorkoutActionButtons: View {
             }
         }
     }
+
+}
+
+/// The phase's main button, pinned above the bottom bar so it is never scrolled away or covered by the «+» (which sits below it).
+struct WorkoutPrimaryButtons: View {
+    @ObservedObject var store: WorkoutStore
+    let session: WorkoutSessionState
+
+    var body: some View { primary }
 
     @ViewBuilder
     private var primary: some View {

@@ -694,7 +694,8 @@ public struct ArnaSegmented<Value: Hashable>: View {
                         .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .foregroundColor(isOn ? DS.Colors.canvas : DS.Colors.textSecondary)
+                        // Dark ink on the section colour in both themes: white on the salmon of «Тренировка» was about 2:1.
+                        .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textSecondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if isOn {

@@ -67,14 +67,14 @@ struct PlansComposerBar: View {
                     }
                 }
                 .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.ink)
+                // Empty field: a quiet grey pill with readable text, not the section colour at half strength.
+                .foregroundColor(hasText || isBusy ? DS.Colors.ink : DS.Colors.textSecondary)
                 .padding(.horizontal, 18)
                 .frame(height: 56)
-                .background(accent, in: Capsule())
+                .background(hasText || isBusy ? accent : DS.Colors.surfaceRaised, in: Capsule())
             }
             .buttonStyle(PressScaleStyle())
             .disabled(!hasText || isBusy)
-            .opacity(hasText || isBusy ? 1 : 0.55)
             .accessibilityLabel(isBusy ? "Разбираю" : "Разобрать")
         }
         .padding(.horizontal, DS.Metrics.screenGutter)

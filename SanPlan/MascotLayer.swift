@@ -147,6 +147,8 @@ struct PetLayer: View {
     /// The element the hero stands next to now, and where that element was.
     @State private var visit: String?
     @State private var visitFrame: CGRect = .zero
+    /// What the current line is about (global frame): the bubble stays off it.
+    @State private var aboutFrame: CGRect = .zero
     /// Waiting for the server agent: no walking off meanwhile.
     @State private var asking = false
     /// The idle loop only counts; the work is done in `onChange`, which sees the current tab and settings
@@ -194,6 +196,31 @@ struct PetLayer: View {
 
     private func laneX(_ x: CGFloat) -> CGFloat { min(max(x, 8), laneMaxX) }
 
+    /// Buttons and inputs on screen (layer coordinates): the hero never stands over them.
+    private var blockers: [CGRect] {
+        guard layerFrame.width > 0 else { return [] }
+        return MascotTargets.keepClear.compactMap { TourFrames.shared.frame($0) }
+            .map { $0.offsetBy(dx: -layerFrame.minX, dy: -layerFrame.minY) }
+    }
+
+    /// Where the hero stands on the lane near `x`: sideways to the nearest free place, else on top of what blocks it.
+    private func laneSpot(_ x: CGFloat) -> CGPoint {
+        let start = CGPoint(x: laneX(x), y: laneY)
+        let all = blockers
+        guard !all.isEmpty else { return start }
+        func hits(_ p: CGPoint) -> [CGRect] {
+            let body = CGRect(origin: p, size: size).insetBy(dx: 4, dy: 4)
+            return all.filter { $0.intersects(body) }
+        }
+        if hits(start).isEmpty { return start }
+        let free = stride(from: CGFloat(8), through: laneMaxX, by: 8)
+            .sorted { abs($0 - start.x) < abs($1 - start.x) }
+            .first { hits(CGPoint(x: $0, y: laneY)).isEmpty }
+        if let free { return CGPoint(x: free, y: laneY) }
+        let top = hits(start).map(\.minY).min() ?? laneY
+        return CGPoint(x: start.x, y: max(top - size.height - 2, topY))
+    }
+
     private var night: Bool { MascotClock.isNight(hour: Calendar.current.component(.hour, from: Date())) }
 
     /// The tour has its own mascot in the card, so the walking one steps aside while it runs.
@@ -206,7 +233,7 @@ struct PetLayer: View {
             return CGPoint(x: move.from.x + (move.to.x - move.from.x) * e,
                            y: move.from.y + (move.to.y - move.from.y) * e - CGFloat(sin(t * .pi)) * move.arc)
         }
-        return CGPoint(x: spot.x, y: onLane ? laneY : spot.y)
+        return onLane ? laneSpot(spot.x) : spot
     }
 
     // MARK: Body
@@ -421,8 +448,20 @@ struct PetLayer: View {
         let minY = topY + 8
         let maxY = max(floorY - 8 - h, minY)
         let x = min(max(p.x + size.width / 2 - bubbleWidth / 2, 8), max(width - bubbleWidth - 8, 8))
-        let candidates = [p.y - 8 - h, p.y + size.height + 8]
-        let y = candidates.first { $0 >= minY && $0 <= maxY } ?? min(max(candidates[0], minY), maxY)
+        var avoid = blockers
+        if aboutFrame != .zero { avoid.append(aboutFrame.offsetBy(dx: -layerFrame.minX, dy: -layerFrame.minY)) }
+        var candidates = [p.y - 8 - h, p.y + size.height + 8]
+        if let about = avoid.last, aboutFrame != .zero { candidates += [about.minY - 8 - h, about.maxY + 8] }
+        // The place that covers the least of the buttons and of the card the line is about.
+        func covered(_ y: CGFloat) -> CGFloat {
+            let box = CGRect(x: x, y: y, width: bubbleWidth, height: h)
+            return avoid.reduce(0) { sum, r in
+                let i = box.intersection(r)
+                return sum + (i.isNull ? 0 : i.width * i.height)
+            }
+        }
+        let fits = candidates.filter { $0 >= minY && $0 <= maxY }
+        let y = fits.min { covered($0) < covered($1) } ?? min(max(candidates[0], minY), maxY)
         return CGPoint(x: x, y: y)
     }
 
@@ -574,7 +613,7 @@ struct PetLayer: View {
         case .right: x = laneMaxX
         case .top, .bottom: x = peekOrigin(edge).x
         }
-        go(to: CGPoint(x: laneX(x), y: laneY), duration: 0.45, walking: false, lane: true) { pose = .think }
+        go(to: laneSpot(x), duration: 0.45, walking: false, lane: true) { pose = .think }
     }
 
     // MARK: Tap → summary and reminders
@@ -609,11 +648,11 @@ struct PetLayer: View {
             return
         }
         // Never under the «+»: the walk stays on the part of the lane that is free.
-        let under = CGPoint(x: laneX(place.spot.x), y: laneY)
+        let under = laneSpot(place.spot.x)
         let from = position(at: Date())
         let walk = min(max(0.4, Double(abs(under.x - from.x)) * 0.008), 2.2)
         let hop = 0.6
-        say(text, pose: .point, unprompted: unprompted, travel: walk + hop)
+        say(text, pose: .point, unprompted: unprompted, travel: walk + hop, about: place.frame)
         heading = true
         go(to: under, duration: walk, walking: true, lane: true) {
             go(to: place.spot, duration: hop, walking: false, arc: 30, lane: false) {
@@ -652,7 +691,7 @@ struct PetLayer: View {
         visit = nil
         guard hiddenEdge == nil else { return }
         let from = position(at: Date())
-        go(to: CGPoint(x: laneX(from.x), y: laneY), duration: 0.55, walking: false, arc: 24, lane: true) {
+        go(to: laneSpot(from.x), duration: 0.55, walking: false, arc: 24, lane: true) {
             // A line said during the hop keeps its own pose.
             if bubble == nil { pose = night ? .rest : .think }
         }
@@ -664,6 +703,7 @@ struct PetLayer: View {
         let next = pending
         speech += 1
         bubble = nil
+        aboutFrame = .zero
         pending = nil
         heading = false
         comeBack()
@@ -726,7 +766,8 @@ struct PetLayer: View {
     }
 
     /// Shows the line over the hero wherever it is; a walk in progress goes on.
-    private func say(_ text: String, pose newPose: MascotPoseKey, unprompted: Bool = false, travel: Double = 0) {
+    private func say(_ text: String, pose newPose: MascotPoseKey, unprompted: Bool = false, travel: Double = 0, about: CGRect = .zero) {
+        aboutFrame = about
         // What the hero says on its own counts against the owner's daily number.
         if unprompted { MascotAgent.shared.noteShown() }
         speech += 1
@@ -739,6 +780,7 @@ struct PetLayer: View {
             try? await Task.sleep(for: .seconds(hold))
             guard token == speech else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { bubble = nil }
+            aboutFrame = .zero
             if let next = pending {
                 pending = nil
                 perform(next.text, event: next.event)
@@ -753,7 +795,7 @@ struct PetLayer: View {
     private func returnToLane() {
         guard hiddenEdge == nil else { return }
         let from = position(at: Date())
-        go(to: CGPoint(x: laneX(from.x), y: laneY), duration: 0.55, walking: false, lane: true) {
+        go(to: laneSpot(from.x), duration: 0.55, walking: false, lane: true) {
             pose = night ? .rest : .think
         }
     }
@@ -801,7 +843,8 @@ struct PetLayer: View {
             let x = CGFloat.random(in: max(8, laneMaxX * 0.45)...laneMaxX)
             let from = position(at: Date())
             pose = .think
-            go(to: CGPoint(x: x, y: laneY), duration: max(0.9, Double(abs(x - from.x)) * 0.016), walking: true, lane: true)
+            let to = laneSpot(x)
+            go(to: to, duration: max(0.9, Double(abs(to.x - from.x)) * 0.016), walking: true, lane: true)
         } else {
             pose = [MascotPoseKey.think, .yawn, .shrug][idleStep % 3]
         }
@@ -819,7 +862,7 @@ struct PetLayer: View {
         heading = false
         visit = nil
         if hiddenEdge == nil {
-            spot = CGPoint(x: laneX(now.x), y: laneY)
+            spot = laneSpot(now.x)
             onLane = true
             pose = .think
         }

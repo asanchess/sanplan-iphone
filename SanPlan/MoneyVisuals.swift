@@ -585,22 +585,36 @@ struct MoneySavingsBlock: View {
                 MoneyCushionCard(cushion: MoneyVisuals.cushion(store.state, today: today))
             }
             SectionHeader("Конверты")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: DS.Metrics.spacing12) {
-                    ForEach(goals) { g in
-                        MoneyGoalCard(goal: g, today: today, receivesIncome: g.id == savingsGoal?.id && goals.count > 1) {
-                            openedEnvelope = MonthRef(id: g.id)
-                        }
-                    }
-                    MoneyNewGoalCard { creatingEnvelope = true }
-                }
-            }
-            .scrollClipDisabled()
-            .accessibilityIdentifier("money-envelopes")
             if goals.isEmpty {
-                Text("Деньги в конвертах остаются на картах, но не входят в «Чистыми».")
-                    .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
-                    .foregroundColor(DS.Colors.textSecondary)
+                // Nothing to scroll yet: say what an envelope is and offer the one step.
+                Card {
+                    VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
+                        Text("Конвертов пока нет")
+                            .font(DS.Fonts.text(17, .bold, relativeTo: .headline))
+                            .foregroundColor(DS.Colors.textPrimary)
+                        Text("Конверт — отдельная цель накопления: подушка, отпуск, техника. Деньги в конвертах остаются на картах, но не входят в «Чистыми».")
+                            .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        MoneyOutlineButton("Создать первый конверт", icon: "plus") { creatingEnvelope = true }
+                            .accessibilityIdentifier("money-new-envelope")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityIdentifier("money-envelopes")
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: DS.Metrics.spacing12) {
+                        ForEach(goals) { g in
+                            MoneyGoalCard(goal: g, today: today, receivesIncome: g.id == savingsGoal?.id && goals.count > 1) {
+                                openedEnvelope = MonthRef(id: g.id)
+                            }
+                        }
+                        MoneyNewGoalCard { creatingEnvelope = true }
+                    }
+                }
+                .scrollClipDisabled()
+                .accessibilityIdentifier("money-envelopes")
             }
             offers(goals: goals, savingsGoal: savingsGoal)
             MoneyPrimaryButton("Отложить с дохода", icon: "arrow.down.to.line") {
