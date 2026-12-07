@@ -128,8 +128,7 @@ public enum BankStatementParser {
             guard let page = document.page(at: index), let string = page.string else { continue }
             out += lines(pieces(page, string as NSString))
         }
-        return out.joined(separator: "
-")
+        return out.joined(separator: "\n")
     }
 
     /// Characters in the page's text order, joined while they stay on one line close together.
