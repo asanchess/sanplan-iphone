@@ -87,10 +87,8 @@ final class RealStatementTests: XCTestCase {
             String(s.map { $0.isNumber ? "9" : $0.isLetter ? "a" : $0 })
         }
         let page = (try? BankStatementParser.text(of: document)) ?? ""
-        for (n, line) in page.split(separator: "
-").prefix(40).enumerated() { print("SHAPE page \(n): \(shape(String(line)))") }
-        for (n, line) in BankStatementParser.rowsText(of: document).split(separator: "
-").prefix(40).enumerated() {
+        for (n, line) in page.split(separator: "\n").prefix(40).enumerated() { print("SHAPE page \(n): \(shape(String(line)))") }
+        for (n, line) in BankStatementParser.rowsText(of: document).split(separator: "\n").prefix(40).enumerated() {
             print("SHAPE rows \(n): \(shape(String(line)))")
         }
     }
