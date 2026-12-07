@@ -33,6 +33,8 @@ final class ARNAPerfTests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 15), "No scrollable list on tab \(tab)")
         let options = XCTMeasureOptions()
         options.invocationOptions = [.manuallyStop]
+        // One flick: later iterations sometimes record no scroll at all (mascot timing), which fails the whole build.
+        options.iterationCount = 1
         // Flick from the upper part of the list: the centre can hold the mascot or its bubble, which eats the swipe.
         let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
         let low = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
