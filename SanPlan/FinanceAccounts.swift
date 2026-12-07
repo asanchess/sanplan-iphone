@@ -758,7 +758,8 @@ public enum FinanceLedger {
     /// First launch of v2: imported lines, statements and accounts go; limits, payments, envelopes, categories and
     /// rules stay. Runs once (FinanceBudget.financeV2). Nil when it already ran.
     public static func resetForV2(_ state: FinanceState) throws -> FinanceState? {
-        guard state.budget?.financeV2 != true else { return nil }
+        guard state.budget?.financeV2 != true,
+              !(state.imports ?? []).isEmpty || state.records.contains(where: { $0.importId != nil }) else { return nil }
         var next = state
         next.records.removeAll { $0.importId != nil || $0.id.hasPrefix("adj-") || $0.id == StatementImport.balanceRecordId }
         next.imports = nil

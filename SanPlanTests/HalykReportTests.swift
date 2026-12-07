@@ -235,9 +235,9 @@ final class HalykReportTests: XCTestCase {
         XCTAssertEqual(state.imports?.first { $0.id == "r" }?.count, 4)
         XCTAssertEqual(StatementImport.account(of: try XCTUnwrap(state.records.first { $0.id == "h-0" }), in: state), "0002")
 
-        XCTAssertThrowsError(try importing(Self.reportText, id: "r2", into: state)) {
-            XCTAssertEqual($0 as? StatementError, .alreadyImported)
-        }
+        // The same report again replaces its own lines: nothing doubles.
+        let again = try importing(Self.reportText, id: "r2", into: state)
+        XCTAssertEqual(FinanceLedger.operationCount(again.records), FinanceLedger.operationCount(state.records))
     }
 
     func testStatementOfOneAccountAfterTheReportTakesItsLinesOver() throws {
@@ -257,7 +257,7 @@ final class HalykReportTests: XCTestCase {
         XCTAssertEqual(state.records.filter { $0.kind == "expense" && $0.date == "2025-11-05" }.count, 1)
         let card = state.ledger?.accounts.first { $0.identifiers.contains("kz:0002") }
         XCTAssertNotNil(card)
-        XCTAssertNil(card?.anchorMinor, "The owner types the balance; the statement only checks it")
+        XCTAssertEqual(card?.anchorMinor, 19_540_000, "The statement's closing balance is the account's balance")
     }
 
     func testTakingOverKeepsTheTransferPartner() throws {

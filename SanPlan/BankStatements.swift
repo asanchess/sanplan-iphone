@@ -107,33 +107,100 @@ public enum BankStatementParser {
         guard let document = PDFDocument(url: url) else { throw StatementError.unreadable }
         do { return try parseAll(text(of: document)) } catch {
             let rows = rowsText(of: document)
-            guard !rows.isEmpty, let parts = try? parseAll(rows) else { throw error }
-            return parts
+            guard !rows.isEmpty else { throw error }
+            // The rebuilt text's own complaint says more about a table PDFKit gave out of order.
+            return try parseAll(rows)
         }
     }
 
-    /// The page text rebuilt by position: pieces whose middles share a height form one row, read left to right.
+    /// A run of characters on one line with small gaps: a word or a cell's line.
+    struct Piece {
+        var text: String
+        var box: CGRect
+    }
+
+    /// The page text rebuilt by position. Halyk's report (cells over two lines, dates «2026-» over «11-24») becomes
+    /// one line per table row: every piece goes to the row whose date sits nearest in height, and a row reads column
+    /// by column, each column top to bottom. Text outside the table keeps its lines.
     static func rowsText(of document: PDFDocument) -> String {
         var out: [String] = []
         for index in 0..<document.pageCount {
-            guard let page = document.page(at: index),
-                  let lines = page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() else { continue }
-            var rows: [(y: CGFloat, pieces: [(x: CGFloat, text: String)])] = []
-            for line in lines {
-                guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let box = line.bounds(for: page)
-                if let i = rows.firstIndex(where: { abs($0.y - box.midY) < 4 }) {
-                    rows[i].pieces.append((box.minX, text))
-                } else {
-                    rows.append((box.midY, [(box.minX, text)]))
-                }
+            guard let page = document.page(at: index), let string = page.string else { continue }
+            out += lines(pieces(page, string as NSString))
+        }
+        return out.joined(separator: "
+")
+    }
+
+    /// Characters in the page's text order, joined while they stay on one line close together.
+    static func pieces(_ page: PDFPage, _ text: NSString) -> [Piece] {
+        var result: [Piece] = []
+        var current: Piece?
+        var space = false
+        for i in 0..<text.length {
+            let ch = text.substring(with: NSRange(location: i, length: 1))
+            let box = page.characterBounds(at: i)
+            if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || box.width <= 0 || box.height <= 0 {
+                space = true
+                continue
             }
-            // PDF heights grow upwards: the top row has the largest y.
-            for row in rows.sorted(by: { $0.y > $1.y }) {
-                out.append(row.pieces.sorted { $0.x < $1.x }.map(\.text).joined(separator: " "))
+            if var c = current {
+                let h = max(min(c.box.height, box.height), 1)
+                let gap = box.minX - c.box.maxX
+                if abs(c.box.midY - box.midY) < h * 0.5, gap > -h * 0.3, gap < h * 0.9 {
+                    c.text += (space || gap > h * 0.2 ? " " : "") + ch
+                    c.box = c.box.union(box)
+                    current = c
+                    space = false
+                    continue
+                }
+                result.append(c)
+            }
+            current = Piece(text: ch, box: box)
+            space = false
+        }
+        if let current { result.append(current) }
+        return result
+    }
+
+    static func lines(_ pieces: [Piece]) -> [String] {
+        func matches(_ s: String, _ pattern: String) -> Bool { s.range(of: pattern, options: .regularExpression) != nil }
+        // A row's height: the middle of its date, «2026-» with the rest of the date right below, or on one line.
+        var anchors: [CGFloat] = pieces.filter { matches($0.text, #"^\d{4}-(\d{2}-?)?(\d{2})?$"#) }.map { year in
+            let below = pieces.first { p in
+                p.box.maxY <= year.box.minY + 1 && year.box.minY - p.box.maxY < year.box.height
+                    && abs(p.box.minX - year.box.minX) < 4 && matches(p.text, #"^\d{2}(-\d{2})?$"#)
+            }
+            return below.map { (year.box.midY + $0.box.midY) / 2 } ?? year.box.midY
+        }
+        anchors.sort(by: >)
+        let gaps = zip(anchors, anchors.dropFirst()).map { $0 - $1 }.sorted()
+        let reach = (gaps.isEmpty ? 40 : gaps[gaps.count / 2]) * 0.5
+        var rows = [[Piece]](repeating: [], count: anchors.count)
+        var loose: [(y: CGFloat, pieces: [Piece])] = []
+        for p in pieces {
+            let nearest = anchors.indices.min { abs(anchors[$0] - p.box.midY) < abs(anchors[$1] - p.box.midY) }
+            if let i = nearest, abs(anchors[i] - p.box.midY) <= reach {
+                rows[i].append(p)
+            } else if let j = loose.firstIndex(where: { abs($0.y - p.box.midY) < max(p.box.height * 0.5, 2) }) {
+                loose[j].pieces.append(p)
+            } else {
+                loose.append((p.box.midY, [p]))
             }
         }
-        return out.joined(separator: "\n")
+        var out: [(y: CGFloat, text: String)] = loose.map { line in
+            (line.y, line.pieces.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " "))
+        }
+        for (i, row) in rows.enumerated() {
+            // Columns: pieces whose left edges line up; each read top to bottom (PDF heights grow upwards).
+            var columns: [[Piece]] = []
+            for p in row.sorted(by: { $0.box.minX < $1.box.minX }) {
+                if let last = columns.last?.first, p.box.minX - last.box.minX < 6 { columns[columns.count - 1].append(p) } else { columns.append([p]) }
+            }
+            let text = columns.map { $0.sorted { $0.box.midY > $1.box.midY }.map(\.text).joined(separator: " ") }.joined(separator: " ")
+            out.append((anchors[i], text))
+        }
+        return out.sorted { $0.y > $1.y }.map(\.text)
     }
 
     /// PDF text extraction can return lookalike glyphs (Latin «ĸ» for Cyrillic «к») and odd spaces; parse a clean copy.
@@ -861,9 +928,11 @@ public enum StatementImport {
         if isReport {
             kept.removeAll { r in singles.contains { $0.account == r.accountId && $0.from <= (r.date ?? "") && (r.date ?? "") <= $0.to } }
         }
+        // Only a statement at least as new as the one that brought a line replaces it; an older one adds what is missing.
+        let ends = Dictionary(imports.map { ($0.id, $0.periodEnd ?? "") }, uniquingKeysWith: { a, _ in a })
         let old = state.records.filter { r in
             guard let imp = r.importId, !BankFeed.isFeed(imp), let acc = r.accountId, accounts.contains(acc),
-                  let d = r.date, from <= d, d <= to else { return false }
+                  let d = r.date, from <= d, d <= to, (ends[imp] ?? "") <= to else { return false }
             return !isReport || reports.contains(imp)
         }
         // The same fingerprint first, then the same kind, day and amount.
@@ -923,6 +992,10 @@ public enum StatementImport {
     public static func importBatch(_ items: [(statement: ParsedStatement, fileName: String)], into state: FinanceState,
                                    today: String) throws -> (state: FinanceState, summary: BatchSummary) {
         var next = try validateFinance(state)
+        // Money imported by v2: the one-time reset (FinanceLedger.resetForV2) must never wipe it.
+        var budget = next.budget ?? FinanceBudget()
+        budget.financeV2 = true
+        next.budget = budget
         var summary = BatchSummary()
         var ids: Set<String> = []
         let ordered = items.sorted {
