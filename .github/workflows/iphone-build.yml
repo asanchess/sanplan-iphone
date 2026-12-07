@@ -12,6 +12,19 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Decrypt real statements for parser tests
+        shell: bash
+        env:
+          KEY: ${{ secrets.STATEMENT_FIXTURES_KEY }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/statements"; mkdir -p "$dir"
+          if [ -n "${KEY:-}" ]; then
+            for f in SanPlanTests/Fixtures/real/*.pdf.enc; do
+              openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out "$dir/$(basename "$f" .enc)" -pass env:KEY
+            done
+          fi
+          echo "TEST_RUNNER_STATEMENTS_DIR=$dir" >> "$GITHUB_ENV"
       - name: Compile device app and run simulator tests
         shell: bash
         run: |
