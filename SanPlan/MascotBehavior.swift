@@ -41,7 +41,7 @@ enum MascotTargets {
                             "plans.composer", "money.composer", "notes.capture", "notes.search",
                             // The card's own button and the rows of switches above the cards.
                             "today.heroButton", "today.rings", "workout.sections", "money.sections", "money.statements",
-                            "plans.sections", "plans.days", "plans.modes"]
+                            "plans.sections", "plans.days", "plans.modes", "workout.primary"]
 }
 
 /// Where the mascot stands next to an element without covering buttons: on its top edge, else under it.

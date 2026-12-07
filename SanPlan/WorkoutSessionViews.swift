@@ -77,6 +77,7 @@ struct ActiveWorkoutView: View {
                     .padding(.vertical, DS.Metrics.spacing8)
                     .frame(maxWidth: .infinity)
                     .background(DS.Colors.canvas)
+                    .tourTarget("workout.primary")
             }
         }
         .sensoryFeedback(trigger: session.phase) { old, new in
