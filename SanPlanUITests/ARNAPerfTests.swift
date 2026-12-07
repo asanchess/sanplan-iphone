@@ -33,9 +33,13 @@ final class ARNAPerfTests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 15), "No scrollable list on tab \(tab)")
         let options = XCTMeasureOptions()
         options.invocationOptions = [.manuallyStop]
+        // Flick from the upper part of the list: the centre can hold the mascot or its bubble, which eats the swipe.
+        let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        let low = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
-            list.swipeUp(velocity: .fast)
+            low.press(forDuration: 0.01, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
             stopMeasuring()
+            top.press(forDuration: 0.01, thenDragTo: low, withVelocity: .fast, thenHoldForDuration: 0)
             list.swipeDown(velocity: .fast)
         }
     }
