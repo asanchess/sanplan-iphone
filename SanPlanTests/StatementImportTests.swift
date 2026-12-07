@@ -406,7 +406,7 @@ final class StatementImportTests: XCTestCase {
         state = try importing(Self.kaspiText, id: "k", into: state)
         state = try importing(Self.halykText, id: "h", into: state)
         XCTAssertEqual(state.imports?.map(\.id), ["k", "h"])
-        XCTAssertTrue(state.ledger?.accounts.allSatisfy { $0.anchorDate == nil } == true, "A statement never sets a balance")
+        XCTAssertEqual(state.ledger?.accounts.first { $0.bank == "Halyk" }?.anchorMinor, 19_540_000, "The statement's closing balance is the account's")
         state = try typingBalances(state)
 
         state = try StatementImport.deleteImport("k", from: state)
@@ -417,26 +417,24 @@ final class StatementImportTests: XCTestCase {
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950 + 19_540_000)
     }
 
-    func testNewerStatementOfTheSameAccountShowsADifferenceInsteadOfMovingTheBalance() throws {
+    func testNewerStatementOfTheSameAccountMovesTheBalance() throws {
         var state = try importing(Self.halykText, id: "h1", into: FinanceState())
         let december = Self.halykText
             .replacingOccurrences(of: "between 01.11.2025 and 30.11.2025", with: "between 01.12.2025 and 31.12.2025")
             .replacingOccurrences(of: "Closing balance: 195 400,00", with: "Closing balance: 100 000,00")
             .replacingOccurrences(of: ".11.2025", with: ".12.2025")
         state = try importing(december, id: "h2", into: state)
-        let own = try XCTUnwrap(state.ledger?.accounts.first { $0.bank == "Halyk" }?.id)
-        state = try FinanceLedger.setAnchor(own, minor: 19_540_000, date: "2025-11-30", in: state)
-        state = try typingBalances(state, on: "2025-12-31")
-        XCTAssertEqual(FinanceLedger.total(on: "2025-12-31", in: state), 39_080_000)
-        XCTAssertEqual(FinanceLedger.diffs(in: state).map(\.bank), [10_000_000])
-        XCTAssertEqual(FinanceLedger.diffs(in: state).map(\.date), ["2025-12-31"])
+        let own = try XCTUnwrap(state.ledger?.accounts.first { $0.bank == "Halyk" })
+        XCTAssertEqual(own.anchorDate, "2025-12-31")
+        XCTAssertEqual(own.anchorMinor, 10_000_000)
+        XCTAssertEqual(FinanceLedger.balance(own, on: "2025-12-31", in: state), 10_000_000)
     }
 
-    func testTheSameStatementAgainIsRejectedAndAnOverlapAddsOnlyNewOperations() throws {
+    func testTheSameStatementAgainReplacesItAndAnOverlapAddsOnlyNewOperations() throws {
         var state = try importing(Self.kaspiText, id: "k1", into: FinanceState())
-        XCTAssertThrowsError(try importing(Self.kaspiText, id: "k2", into: state)) {
-            XCTAssertEqual($0 as? StatementError, .alreadyImported)
-        }
+        let again = try importing(Self.kaspiText, id: "k0", into: state)
+        XCTAssertEqual(again.imports?.map(\.id), ["k0"], "The same statement takes the old one's place")
+        XCTAssertEqual(FinanceLedger.operationCount(again.records), FinanceLedger.operationCount(state.records))
 
         let longer = Self.kaspiText.replacingOccurrences(of: "    - Сумма заблокирована", with: """
         12.11.25
@@ -445,8 +443,8 @@ final class StatementImportTests: XCTestCase {
             - Сумма заблокирована
         """)
         state = try importing(longer, id: "k2", into: state)
-        XCTAssertEqual(state.records.filter { $0.importId == "k2" }.map(\.date), ["2025-11-12"], "Only the day the first statement did not have")
-        XCTAssertEqual(state.imports?.first { $0.id == "k2" }?.count, 1)
+        XCTAssertEqual(state.imports?.map(\.id), ["k2"], "The newer statement replaces the older one's period")
+        XCTAssertEqual(state.records.filter { $0.importId == "k2" && $0.date == "2025-11-12" }.count, 1)
         state = try typingBalances(state)
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950, "One account counts once")
     }
@@ -520,6 +518,21 @@ final class StatementImportTests: XCTestCase {
         let restored = try StatementImport.deleteImport("k", from: decoded)
         XCTAssertEqual(restored.records, [manual])
         XCTAssertNil(restored.imports)
+    }
+
+    func testFirstLaunchOfV2DropsImportsAndKeepsThePlan() throws {
+        let manual = FinanceRecord(id: "m1", kind: "expense", title: "обед", amountMinor: 300_000, date: "2025-11-05", category: "Кафе и рестораны")
+        var state = try importing(Self.kaspiText, id: "k", into: FinanceState(records: [manual]))
+        state.budget = FinanceBudget(limits: ["Кафе и рестораны": 100_000_00])
+        state.merchantCategories = ["magnum": "Продукты"]
+        let reset = try XCTUnwrap(FinanceLedger.resetForV2(state))
+        XCTAssertEqual(reset.records, [manual])
+        XCTAssertNil(reset.imports)
+        XCTAssertTrue(reset.ledger?.accounts.isEmpty ?? true)
+        XCTAssertEqual(reset.budget?.limits, ["Кафе и рестораны": 100_000_00])
+        XCTAssertEqual(reset.merchantCategories, ["magnum": "Продукты"])
+        XCTAssertEqual(reset.budget?.financeV2, true)
+        XCTAssertNil(try FinanceLedger.resetForV2(reset), "Only once")
     }
 
     func testOperationCountWording() {

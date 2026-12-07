@@ -1142,7 +1142,7 @@ struct LimitBar: View {
                     .foregroundColor(DS.Colors.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                Text("\(FinanceText.money(status.spentMinor)) из \(FinanceText.money(status.limitMinor))")
+                Text("\(FinanceText.money(status.spentMinor)) из \(FinanceText.money(status.limitMinor))\(status.isAuto ? " · авто" : "")")
                     .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline).monospacedDigit())
                     .foregroundColor(DS.Colors.textSecondary)
                     .lineLimit(1)
@@ -1346,13 +1346,14 @@ struct LimitsEditSheet: View {
     @State private var values: [String: String] = [:]
     @State private var categories: [String] = []
     @State private var error: String? = nil
+    @State private var auto: [String: Int64] = [:]
 
     /// Income-like categories never get a limit.
     private static let skipped: Set<String> = ["Пополнения", "Зарплата"]
 
     var body: some View {
         FinanceSheet(title: "Лимиты месяца", onClose: onClose) {
-            Text("Лимит — сколько готов потратить на категорию за месяц. Обязательные платежи сюда не входят.")
+            Text("Лимит — сколько готов потратить на категорию за месяц. Пустое поле — авто: среднее за 3 месяца. Обязательные платежи сюда не входят.")
                 .font(.caption)
                 .foregroundColor(DS.Colors.textSecondary)
             PillButton("Предложить по тратам с \(FinanceText.dayMonth(FinanceBudgeting.analysisStart(store.state)))", icon: "wand.and.stars", style: .secondary) {
@@ -1366,7 +1367,8 @@ struct LimitsEditSheet: View {
                                 .font(.subheadline)
                                 .foregroundColor(DS.Colors.textPrimary)
                             Spacer()
-                            TextField("0", text: binding(category))
+                            // Empty: the 3-month average, recomputed each month.
+                            TextField(auto[category].map { "авто " + FinanceText.field($0) } ?? "0", text: binding(category))
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 110)
@@ -1408,7 +1410,8 @@ struct LimitsEditSheet: View {
     private func load() {
         let limits = store.state.budget?.limits ?? [:]
         values = limits.mapValues { FinanceText.field($0) }
-        var names = Set(limits.keys)
+        auto = FinanceBudgeting.suggestedLimits(store.state, today: today)
+        var names = Set(limits.keys).union(auto.keys.filter { !Self.skipped.contains($0) })
         let start = FinanceBudgeting.analysisStart(store.state)
         for r in store.state.records where r.kind == "expense" && r.excluded != true && r.obligationId == nil && (r.date ?? "") >= start {
             let c = r.category ?? "Без категории"

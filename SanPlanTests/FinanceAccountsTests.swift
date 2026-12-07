@@ -232,6 +232,8 @@ final class FinanceAccountsTests: XCTestCase {
 
     func testOwnersEditsSurviveANewParserVersion() throws {
         var state = try apply(fixture("halyk-report-week"), "w", to: FinanceState())
+        state.budget = FinanceBudget()
+        state.budget?.financeV2 = true
         let spent = state.records.filter { $0.kind == "expense" && $0.hint == nil }
         XCTAssertGreaterThan(spent.count, 1)
         let edited = spent[0], deleted = spent[1]

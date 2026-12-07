@@ -52,7 +52,8 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertEqual(snap.limitsRemainingMinor, 60_000_00)
         XCTAssertEqual(snap.cleanMinor, 70_000_00)
         XCTAssertEqual(snap.daysLeft, 21)
-        XCTAssertEqual(snap.flexiblePerDayMinor, 60_000_00 / 21)
+        // Per day: (accounts − unpaid payments − envelopes) ÷ days to the month's end (no payday known).
+        XCTAssertEqual(snap.flexiblePerDayMinor, (300_000_00 - 120_000_00 - 50_000_00) / 21)
         XCTAssertEqual(snap.asOf, "2026-11-01")
         XCTAssertTrue(snap.isStale, "a balance nine days old asks for a fresh statement")
     }
@@ -116,6 +117,24 @@ final class FinanceBudgetTests: XCTestCase {
     }
 
     // MARK: Limits
+
+    func testPaydayIsGuessedFromSalaryAndAutoLimitsGiveWayToManualOnes() throws {
+        var state = FinanceState(records: [
+            op("s1", "income", 300_000, "2026-09-10", category: "Зарплата"),
+            op("s2", "income", 300_000, "2026-10-10", category: "Зарплата"),
+            op("c1", "expense", 30_000, "2026-10-05", category: "Кафе и рестораны"),
+        ])
+        XCTAssertEqual(FinanceBudgeting.payday(state), 10)
+        XCTAssertEqual(FinanceBudgeting.daysToPayday(10, today: "2026-11-03"), 7)
+        XCTAssertEqual(FinanceBudgeting.daysToPayday(10, today: "2026-11-10"), 30)
+        let auto = try XCTUnwrap(FinanceBudgeting.limitStatuses(state, month: "2026-11", today: "2026-11-03").first { $0.category == "Кафе и рестораны" })
+        XCTAssertTrue(auto.isAuto)
+        XCTAssertEqual(auto.limitMinor, 15_000_00)
+        state = try FinanceBudgeting.setLimits(state, ["Кафе и рестораны": 50_000_00])
+        let manual = try XCTUnwrap(FinanceBudgeting.limitStatuses(state, month: "2026-11", today: "2026-11-03").first { $0.category == "Кафе и рестораны" })
+        XCTAssertFalse(manual.isAuto)
+        XCTAssertEqual(manual.limitMinor, 50_000_00)
+    }
 
     func testSuggestedLimitsAverageWholeMonthsAndRoundUp() {
         var state = FinanceState(records: [

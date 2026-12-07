@@ -759,7 +759,9 @@ public enum StatementImport {
         var ledger = next.ledger ?? FinanceLedgerState()
         let records = FinanceLedger.assign(preview, in: &ledger)
         next.ledger = ledger
-        let fresh = newRecords(Preview(statement: preview.statement, records: records, excludedCount: preview.excludedCount), in: next)
+        let (kept, carriedManual) = replaceOlderLines(records, of: preview.statement, in: &next)
+        ledger = next.ledger ?? ledger
+        let fresh = newRecords(Preview(statement: preview.statement, records: kept, excludedCount: preview.excludedCount), in: next)
         guard !fresh.isEmpty else { throw StatementError.alreadyImported }
         next.records.append(contentsOf: fresh)
         var imports = next.imports ?? []
@@ -776,6 +778,7 @@ public enum StatementImport {
             closingDate: closing?.date,
             account: preview.statement.account
         ))
+        if !carriedManual.isEmpty { imports[imports.count - 1].mergedManual = carriedManual }
         next.imports = imports
         let accounts = Array(Set(records.compactMap(\.accountId))).sorted()
         if let source = preview.statement.source {
@@ -785,6 +788,15 @@ public enum StatementImport {
         if let first = preview.statement.ownerFirstName {
             let owner = "\(first)|\(preview.statement.ownerSurname ?? "")".lowercased()
             if !ledger.owners.contains(owner) { ledger.owners.append(owner) }
+        }
+        // The balance is the closing balance of the account's newest statement (a balance typed later stays).
+        if preview.statement.account != ParsedStatement.allAccounts, let closing,
+           let accountId = Set(records.compactMap(\.accountId)).first,
+           let i = ledger.accounts.firstIndex(where: { $0.id == accountId }),
+           closing.date >= (ledger.accounts[i].anchorDate ?? "") {
+            ledger.accounts[i].anchorMinor = closing.amountMinor
+            ledger.accounts[i].anchorDate = closing.date
+            ledger.accounts[i].anchorSeen = nil
         }
         next.ledger = ledger
         takeOverReportLines(&next, importId: importId)
@@ -827,6 +839,122 @@ public enum StatementImport {
         let pool = state.records.filter { $0.importId.map { perAccount.contains($0) } == true && ["income", "expense"].contains($0.kind) }
         let known = Set(sameOperations(fresh, pool).map { $0.0 })
         return fresh.indices.filter { !known.contains($0) }.map { fresh[$0] }
+    }
+
+    /// A newer statement of an account replaces that account's lines for its period; a statement of one account wins
+    /// over the report over all accounts. What the owner set on a replaced line moves to the same new line. Imports
+    /// left without lines go. Returns the lines to add and the hand records merged into the imports that went.
+    static func replaceOlderLines(_ lines: [FinanceRecord], of statement: ParsedStatement,
+                                  in state: inout FinanceState) -> ([FinanceRecord], [FinanceRecord]) {
+        let imports = state.imports ?? []
+        let reports = Set(imports.filter { $0.account == ParsedStatement.allAccounts }.map(\.id))
+        let isReport = statement.account == ParsedStatement.allAccounts
+        let dates = lines.compactMap(\.date)
+        guard let from = statement.periodStart ?? dates.min(), let to = statement.periodEnd ?? dates.max() else { return (lines, []) }
+        let accounts = Set(lines.compactMap(\.accountId))
+        let singles: [(account: String, from: String, to: String)] = (state.ledger?.statements ?? []).flatMap { s -> [(account: String, from: String, to: String)] in
+            guard !reports.contains(s.importId), let item = imports.first(where: { $0.id == s.importId }),
+                  let a = item.periodStart, let b = item.periodEnd else { return [] }
+            return s.accounts.map { (account: $0, from: a, to: b) }
+        }
+        var kept = lines
+        if isReport {
+            kept.removeAll { r in singles.contains { $0.account == r.accountId && $0.from <= (r.date ?? "") && (r.date ?? "") <= $0.to } }
+        }
+        let old = state.records.filter { r in
+            guard let imp = r.importId, !BankFeed.isFeed(imp), let acc = r.accountId, accounts.contains(acc),
+                  let d = r.date, from <= d, d <= to else { return false }
+            return !isReport || reports.contains(imp)
+        }
+        // The same fingerprint first, then the same kind, day and amount.
+        let oldLines = old.filter { !$0.id.hasSuffix("-fee") && !$0.id.hasPrefix("adj-") }
+        var pairs: [(Int, Int)] = []
+        for (a, r) in kept.enumerated() {
+            guard let fp = r.fp, let b = oldLines.firstIndex(where: { $0.fp == fp }), !pairs.contains(where: { $0.1 == b }) else { continue }
+            pairs.append((a, b))
+        }
+        let restA = kept.indices.filter { a in !pairs.contains { $0.0 == a } }
+        let restB = oldLines.indices.filter { b in !pairs.contains { $0.1 == b } }
+        pairs += sameOperations(restA.map { kept[$0] }, restB.map { b -> FinanceRecord in
+            var r = oldLines[b]
+            r.amountMinor = FinanceLedger.wholeAmount(r) ?? r.amountMinor
+            return r
+        }).map { (restA[$0.0], restB[$0.1]) }
+        for (a, b) in pairs {
+            let o = oldLines[b]
+            if o.ownerEdited == true {
+                kept[a].category = o.category ?? kept[a].category
+                kept[a].ownerEdited = true
+                if o.excluded == true, o.hint == nil { kept[a].excluded = true }
+            }
+            if let note = o.note, note != ownTransferNote { kept[a].note = note }
+            if let fromFp = o.fp, let toFp = kept[a].fp, fromFp != toFp, let decision = state.ledger?.decisions.removeValue(forKey: fromFp) {
+                state.ledger?.decisions[toFp] = decision
+            }
+        }
+        let gone = Set(old.map(\.id))
+        state.records.removeAll { gone.contains($0.id) }
+        let left = Set(state.records.compactMap(\.importId))
+        let emptied = imports.filter { item in !left.contains(item.id) && old.contains { $0.importId == item.id } }
+        let ids = Set(emptied.map(\.id))
+        state.imports?.removeAll { ids.contains($0.id) }
+        state.ledger?.statements.removeAll { ids.contains($0.importId) }
+        return (kept, emptied.flatMap { $0.mergedManual ?? [] })
+    }
+
+    /// What «Загрузить все» brought, shown before the owner confirms.
+    public struct BatchSummary: Equatable {
+        public struct Account: Equatable {
+            public let name: String
+            public let balanceMinor: Int64?
+        }
+        public var accounts: [Account] = []
+        public var added = 0
+        /// Lines earlier statements (or the same file again) already had: replaced, not added twice.
+        public var replaced = 0
+        public var transfers = 0
+        public var fees = 0
+        public var review = 0
+        public var problems: [String] = []
+    }
+
+    /// Every statement of the queue at once: reports over all accounts first, then single accounts, older periods
+    /// first, so a newer statement and a single account's statement win. Nothing is saved here.
+    public static func importBatch(_ items: [(statement: ParsedStatement, fileName: String)], into state: FinanceState,
+                                   today: String) throws -> (state: FinanceState, summary: BatchSummary) {
+        var next = try validateFinance(state)
+        var summary = BatchSummary()
+        var ids: Set<String> = []
+        let ordered = items.sorted {
+            let (a, b) = ($0.statement.account == ParsedStatement.allAccounts, $1.statement.account == ParsedStatement.allAccounts)
+            return a != b ? a : ($0.statement.periodEnd ?? "") < ($1.statement.periodEnd ?? "")
+        }
+        for item in ordered {
+            let importId = "imp-" + UUID().uuidString.prefix(8).lowercased()
+            let read = Self.preview(item.statement, importId: importId, rules: next.merchantCategories)
+            let lines = FinanceLedger.operationCount(read.records)
+            let before = FinanceLedger.operationCount(next.records)
+            do {
+                next = try apply(read, to: next, importId: importId, fileName: item.fileName, today: today)
+                let added = max(0, FinanceLedger.operationCount(next.records) - before)
+                summary.added += added
+                summary.replaced += max(0, lines - added)
+                ids.insert(importId)
+            } catch StatementError.alreadyImported {
+                summary.replaced += lines
+            } catch {
+                summary.problems.append("\(item.fileName): \(error.localizedDescription)")
+            }
+        }
+        let mine = next.records.filter { $0.importId.map(ids.contains) ?? false }
+        summary.transfers = Set(mine.filter { $0.transfer != nil && $0.hint != "fee" }.map { r in r.pairedWith.map { min(r.id, $0) } ?? r.id }).count
+        summary.fees = mine.filter { $0.hint == "fee" }.count
+        summary.review = next.records.filter { $0.status == "review" }.count
+        let covered = Set((next.ledger?.statements ?? []).filter { ids.contains($0.importId) }.flatMap(\.accounts))
+        summary.accounts = (next.ledger?.accounts ?? []).filter { covered.contains($0.id) }.map {
+            BatchSummary.Account(name: $0.name, balanceMinor: FinanceLedger.balance($0, on: today, in: next))
+        }
+        return (next, summary)
     }
 
     /// The same operations written by two kinds of statement: the same kind and amount on the same day first, then

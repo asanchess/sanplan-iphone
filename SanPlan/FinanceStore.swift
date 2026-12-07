@@ -132,7 +132,6 @@ public final class FinanceStore: ObservableObject {
             try? updateState(restored, today: FinanceText.today())
         }
         takeInBankFeed(today: FinanceText.today())
-        Task { await takeInStatements(today: FinanceText.today()) }
     }
 
     // MARK: - Payments from Wallet

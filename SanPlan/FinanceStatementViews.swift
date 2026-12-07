@@ -32,13 +32,6 @@ enum MoneyFormat {
     }
 }
 
-/// A statement waiting for the owner's confirmation.
-struct PendingStatement: Identifiable {
-    let id: String
-    let fileName: String
-    let preview: StatementImport.Preview
-}
-
 // MARK: - Statements section
 
 /// Import button, merge offers and the list of imports with delete.
@@ -71,9 +64,20 @@ struct StatementsSection: View {
             }
             .accessibilityIdentifier("statement-import")
             .accessibilityHint("Импорт PDF-выписки")
-            Text("Kaspi Gold и Halyk в PDF. Файл читается на телефоне и никуда не отправляется.")
+            Text("Kaspi и Halyk в PDF, можно несколько сразу. Файлы читаются на телефоне и никуда не отправляются.")
                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
+
+            let accounts = store.state.ledger?.accounts ?? []
+            if !accounts.isEmpty {
+                Card {
+                    ForEach(accounts) { account in
+                        MoneyRow(label: account.name,
+                                 value: FinanceLedger.balance(account, on: today, in: store.state).map(FinanceText.money) ?? "—")
+                    }
+                }
+                .accessibilityIdentifier("money-account-balances")
+            }
 
             let review = store.state.records.filter { $0.status == "review" }.count
             if review > 0 {
@@ -192,8 +196,9 @@ struct StatementsSection: View {
     }
 }
 
-/// Statements picked or shared: one preview after another, then the report. It sits on the root of the Money
-/// screen, which stays when the first import swaps the empty screen for the tabs.
+/// Statements picked or shared wait in one queue «Выписки к загрузке». «Загрузить все» reads the whole queue at
+/// once and shows what it would bring; nothing is saved until the owner confirms. It sits on the root of the
+/// Money screen, which stays when the first import swaps the empty screen for the tabs.
 struct StatementImportFlow: ViewModifier {
     @ObservedObject var store: FinanceStore
     let today: String
@@ -202,148 +207,164 @@ struct StatementImportFlow: ViewModifier {
     @Binding var suggestions: [StatementImport.MergeSuggestion]
     @Binding var errorMessage: String?
 
-    @State private var pending: PendingStatement?
-    /// More statements of the picked files, shown one after another.
-    @State private var queued: [PendingStatement] = []
-    @State private var batch = ImportBatch()
-    @State private var report: ImportBatch?
+    @State private var queue: [URL] = []
+    @State private var showsQueue = false
+    @State private var result: BatchResult?
     @ObservedObject private var inbox = StatementInbox.shared
+
+    struct BatchResult {
+        let state: FinanceState
+        let summary: StatementImport.BatchSummary
+        let files: [URL]
+    }
 
     func body(content: Content) -> some View {
         content
             .onChange(of: pickedFiles) { _, urls in
                 guard !urls.isEmpty else { return }
                 pickedFiles = []
-                read(urls)
+                var failed: [String] = []
+                for url in urls {
+                    do { try store.bankStatementInbox.add(fileAt: url) } catch { failed.append(url.lastPathComponent) }
+                }
+                if !failed.isEmpty { errorMessage = "Не удалось добавить: " + failed.joined(separator: ", ") }
+                refresh(open: true)
             }
-            // A PDF shared from the bank app («Поделиться → A-san») waits in the inbox until this screen is shown.
-            .onReceive(inbox.$files) { _ in showNext() }
-            .sheet(item: $pending, onDismiss: showNext) { pending in
-                StatementPreviewSheet(pending: pending, onImport: { confirm(pending) }, onCancel: { self.pending = nil })
+            // A PDF shared from the bank app («Поделиться → A-san») joins the queue.
+            .onReceive(inbox.$files) { _ in
+                while let url = inbox.next() {
+                    try? store.bankStatementInbox.add(fileAt: url)
+                    inbox.discard(url)
+                }
+                refresh(open: true)
             }
-            .sheet(item: $report, onDismiss: showNext) { batch in
-                ImportReportSheet(store: store, today: today, batch: batch) { report = nil }
+            .onAppear { refresh(open: true) }
+            .sheet(isPresented: $showsQueue, onDismiss: { result = nil }) {
+                StatementQueueSheet(queue: queue, isReading: isReading, result: result,
+                                    onLoadAll: loadAll, onRemove: remove, onConfirm: confirm,
+                                    onClose: { showsQueue = false })
             }
     }
 
-    private func read(_ urls: [URL]) {
+    private func refresh(open: Bool) {
+        queue = store.bankStatementInbox.pending()
+        if open, !queue.isEmpty { showsQueue = true }
+        if queue.isEmpty { showsQueue = false }
+    }
+
+    private func remove(_ url: URL) {
+        store.bankStatementInbox.remove(url)
+        result = nil
+        refresh(open: false)
+    }
+
+    private func loadAll() {
         isReading = true
-        errorMessage = nil
-        let rules = store.state.merchantCategories
+        let files = queue
+        let state = store.state
+        let today = today
         Task {
-            let outcomes = await Task.detached(priority: .userInitiated) { () -> [(URL, Result<[PendingStatement], Error>)] in
-                urls.map { url -> (URL, Result<[PendingStatement], Error>) in
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    return (url, Result<[PendingStatement], Error> {
+            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<BatchResult, Error> in
+                var items: [(statement: ParsedStatement, fileName: String)] = []
+                var failures: [String] = []
+                for url in files {
+                    let name = BankStatementInbox.originalName(url)
+                    do {
                         // One file can hold several accounts; each becomes its own import.
-                        return try BankStatementParser.parseAll(pdfAt: url).map { statement in
-                            let importId = "imp-" + UUID().uuidString.prefix(8).lowercased()
-                            let preview = StatementImport.preview(statement, importId: importId, rules: rules)
-                            return PendingStatement(id: importId, fileName: url.lastPathComponent, preview: preview)
-                        }
-                    })
+                        items += try BankStatementParser.parseAll(pdfAt: url).map { (statement: $0, fileName: name) }
+                    } catch {
+                        failures.append("\(name): \(error.localizedDescription)")
+                    }
+                }
+                return Result {
+                    var (next, summary) = try StatementImport.importBatch(items, into: state, today: today)
+                    summary.problems = failures + summary.problems
+                    return BatchResult(state: next, summary: summary, files: files)
                 }
             }.value
-            var failures: [String] = []
-            for (url, outcome) in outcomes {
-                inbox.discard(url)
-                switch outcome {
-                case .success(let statements): queued.append(contentsOf: statements)
-                case .failure(let error):
-                    failures.append(urls.count > 1 ? "\(url.lastPathComponent): \(error.localizedDescription)" : error.localizedDescription)
-                }
-            }
-            if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") }
             isReading = false
-            showNext()
-        }
-    }
-
-    /// The next statement of the picked files, then the next shared file, then what all of them brought.
-    private func showNext() {
-        guard !isReading, pending == nil, report == nil else { return }
-        if !queued.isEmpty {
-            pending = queued.removeFirst()
-        } else if let url = inbox.next() {
-            read([url])
-        } else if !batch.isEmpty {
-            report = batch
-            batch = ImportBatch()
-        }
-    }
-
-    private func confirm(_ pending: PendingStatement) {
-        let before = FinanceLedger.operationCount(store.state.records)
-        let lines = FinanceLedger.operationCount(pending.preview.records)
-        do {
-            let next = try StatementImport.apply(pending.preview, to: store.state, importId: pending.id, fileName: pending.fileName, today: today)
-            let importId = pending.id
-            try store.replaceState(with: next, today: today)
-            let added = max(0, FinanceLedger.operationCount(store.state.records) - before)
-            batch.importIds.insert(importId)
-            batch.added += added
-            batch.already += max(0, lines - added)
-            suggestions += StatementImport.mergeSuggestions(in: store.state, importId: importId)
-            UndoCenter.shared.show("Выписка загружена: \(MoneyFormat.operations(added))") { [store, today] in
-                try? store.replaceState(with: StatementImport.deleteImport(importId, from: store.state), today: today)
+            switch outcome {
+            case .success(let batch): result = batch
+            case .failure(let error): errorMessage = error.localizedDescription
             }
-        } catch StatementError.alreadyImported {
-            batch.already += lines
+        }
+    }
+
+    private func confirm() {
+        guard let result else { return }
+        do {
+            try store.replaceStateUndoable(with: result.state, today: today, message: "Выписки загружены")
+            for url in result.files { store.bankStatementInbox.remove(url) }
+            let ids = Set(result.state.imports?.map(\.id) ?? []).subtracting(store.state.imports?.map(\.id) ?? [])
+            for id in ids { suggestions += StatementImport.mergeSuggestions(in: store.state, importId: id) }
         } catch {
             errorMessage = error.localizedDescription
         }
-        self.pending = nil
+        self.result = nil
+        refresh(open: false)
+        showsQueue = false
     }
 }
 
-struct StatementPreviewSheet: View {
-    let pending: PendingStatement
-    let onImport: () -> Void
-    let onCancel: () -> Void
-
-    private var statement: ParsedStatement { pending.preview.statement }
+/// «Выписки к загрузке»: the queue, then what loading all of it would bring, then «Загрузить».
+struct StatementQueueSheet: View {
+    let queue: [URL]
+    let isReading: Bool
+    let result: StatementImportFlow.BatchResult?
+    let onLoadAll: () -> Void
+    let onRemove: (URL) -> Void
+    let onConfirm: () -> Void
+    let onClose: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent("Банк", value: statement.bank.rawValue)
-                    if let start = statement.periodStart, let end = statement.periodEnd {
-                        LabeledContent("Период", value: "\(MoneyFormat.date(start)) – \(MoneyFormat.date(end))")
-                    }
-                    if let closing = statement.closingBalance {
-                        LabeledContent("Остаток на \(MoneyFormat.date(closing.date))", value: MoneyFormat.kzt(closing.amountMinor))
-                    }
-                    LabeledContent("Операций", value: "\(statement.transactions.count)")
-                    if pending.preview.excludedCount > 0 {
-                        LabeledContent("Переводы между своими счетами", value: "\(pending.preview.excludedCount), не учитываются")
-                    }
-                }
-                Section("Операции") {
-                    ForEach(pending.preview.records.filter { $0.kind != "balance" }) { record in
+        FinanceSheet(title: "Выписки к загрузке", onClose: onClose) {
+            if let result {
+                summary(result.summary)
+                PillButton("Загрузить", style: .primary, action: onConfirm)
+                    .accessibilityIdentifier("statement-confirm")
+            } else {
+                Card {
+                    ForEach(queue, id: \.self) { url in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(record.title).font(.subheadline).lineLimit(1)
-                                Text("\(MoneyFormat.date(record.date)) · \(record.category ?? "")")
-                                    .font(.caption2)
-                                    .foregroundColor(DS.Colors.textSecondary)
-                            }
+                            Text(BankStatementInbox.originalName(url))
+                                .font(.subheadline)
+                                .foregroundColor(DS.Colors.textPrimary)
+                                .lineLimit(1)
                             Spacer()
-                            Text((record.kind == "income" ? "+" : "−") + MoneyFormat.kzt(record.amountMinor ?? 0))
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundColor(record.excluded == true ? DS.Colors.textSecondary : (record.kind == "income" ? DS.Colors.positive : DS.Colors.textPrimary))
-                                .strikethrough(record.excluded == true)
+                            Button("Убрать") { onRemove(url) }
+                                .font(.subheadline)
+                                .foregroundColor(DS.Colors.destructive)
+                                .frame(minHeight: DS.Metrics.minHitTarget)
                         }
                     }
                 }
+                Text("Файлы читаются на телефоне и никуда не отправляются.")
+                    .font(.caption)
+                    .foregroundColor(DS.Colors.textSecondary)
+                if isReading {
+                    ProgressView("Читаю выписки…")
+                } else {
+                    PillButton("Загрузить все", style: .primary, action: onLoadAll)
+                        .accessibilityIdentifier("statement-load-all")
+                }
             }
-            .navigationTitle("Выписка")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена", action: onCancel) }
-                ToolbarItem(placement: .confirmationAction) { Button("Импортировать", action: onImport).bold() }
+        }
+    }
+
+    @ViewBuilder
+    private func summary(_ s: StatementImport.BatchSummary) -> some View {
+        Card {
+            ForEach(Array(s.accounts.enumerated()), id: \.offset) { _, account in
+                MoneyRow(label: account.name, value: account.balanceMinor.map(FinanceText.money) ?? "остаток неизвестен")
             }
+            MoneyRow(label: "Новых операций", value: "\(s.added)", emphasized: true)
+            MoneyRow(label: "Уже были, заменены", value: "\(s.replaced)")
+            MoneyRow(label: "Свои переводы", value: "\(s.transfers)")
+            MoneyRow(label: "Комиссии", value: "\(s.fees)")
+            MoneyRow(label: "На проверку", value: "\(s.review)")
+        }
+        ForEach(s.problems, id: \.self) { problem in
+            Text(problem).font(.caption).foregroundColor(DS.Colors.destructive)
         }
     }
 }

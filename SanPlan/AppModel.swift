@@ -280,7 +280,6 @@ public final class AppModel: ObservableObject {
         finance.reloadIfUnavailable()
         finance.retryMoveIfNeeded()
         finance.takeInBankFeed(today: FinanceText.today())
-        Task { await finance.takeInStatements(today: FinanceText.today()) }
         workouts.reloadIfUnavailable()
         workouts.reconcileClock()
         if case .signedIn = auth.phase {

@@ -341,7 +341,7 @@ public enum FinanceLedger {
             // The amount includes the fee. A known card is a strong sign: any difference up to 1 000 ₸.
             let candidates = openLines {
                 $0.kind == "income" && $0.accountId == targets[0].id && ($0.amountMinor ?? 0) <= sent
-                    && sent - ($0.amountMinor ?? 0) <= 100_000 && days($0, r) <= 1
+                    && sent - ($0.amountMinor ?? 0) <= 100_000 && days($0, r) <= 2
             }
             func rank(_ i: Int) -> (Int64, Int) { (sent - (records[i].amountMinor ?? 0), days(records[i], r)) }
             let arrived = candidates.min { rank($0) < rank($1) }
@@ -355,7 +355,7 @@ public enum FinanceLedger {
 
         // 3. Kaspi's own deposit: always the owner's money, with or without the deposit's statement.
         let isDeposit = { (id: String?) in ledger.accounts.contains { $0.id == id && $0.kind == "deposit" } }
-        for gap in 0...1 {
+        for gap in 0...2 {
             for e in openLines({ $0.hint == "deposit" && $0.kind == "expense" }) {
                 let r = records[e]
                 if let n = openLines({ $0.hint == "deposit" && $0.kind == "income" }).first(where: {
@@ -392,7 +392,7 @@ public enum FinanceLedger {
         }
         func automatic(_ e: FinanceRecord, _ n: FinanceRecord) -> Bool {
             let (sent, got) = (e.amountMinor ?? 0, n.amountMinor ?? 0)
-            return possible(e, n) && days(e, n) <= 1 && (sent == got || sent - got == fee(e.date ?? ""))
+            return possible(e, n) && days(e, n) <= 2 && (sent == got || sent - got == fee(e.date ?? ""))
         }
         // Only a pair that is each other's single candidate is joined without asking.
         var joined = true
@@ -699,9 +699,9 @@ public enum FinanceLedger {
     /// Reads stored statements again where it is needed: the parser got better, or the website saved a record
     /// without its account fields. The owner's edits stay. Nil when nothing changed.
     public static func upkeep(_ state: FinanceState) -> FinanceState? {
-        var next = state
-        var changed = false
-        for source in state.ledger?.statements ?? [] {
+        var next = (try? resetForV2(state)) ?? state
+        var changed = next != state
+        for source in next.ledger?.statements ?? [] {
             let id = source.importId
             let stale = source.parserVersion < parserVersion
             let bare = next.records.contains { $0.importId == id && $0.fp == nil && !$0.id.hasSuffix("-fee") }
@@ -754,6 +754,26 @@ public enum FinanceLedger {
     }
 
     // MARK: - Starting over
+
+    /// First launch of v2: imported lines, statements and accounts go; limits, payments, envelopes, categories and
+    /// rules stay. Runs once (FinanceBudget.financeV2). Nil when it already ran.
+    public static func resetForV2(_ state: FinanceState) throws -> FinanceState? {
+        guard state.budget?.financeV2 != true else { return nil }
+        var next = state
+        next.records.removeAll { $0.importId != nil || $0.id.hasPrefix("adj-") || $0.id == StatementImport.balanceRecordId }
+        next.imports = nil
+        if var ledger = next.ledger {
+            ledger.accounts = []
+            ledger.statements = []
+            ledger.removed = []
+            ledger.decisions = [:]
+            next.ledger = ledger == FinanceLedgerState() ? nil : ledger
+        }
+        var budget = next.budget ?? FinanceBudget()
+        budget.financeV2 = true
+        next.budget = budget
+        return try validateFinance(next)
+    }
 
     /// «Очистить финансы»: envelopes with what is saved in them and the category rules stay, everything else goes.
     public static func cleared(_ state: FinanceState) throws -> FinanceState {

@@ -31,6 +31,10 @@ public struct FinanceBudget: Codable, Equatable {
     /// Every move into or out of an envelope, oldest first, so the envelope shows «отложил / забрал» and each line
     /// can be taken back. The web keeps this field untouched (it carries unknown budget fields over).
     public var envelopeLog: [EnvelopeLogEntry]?
+    /// Set once the v2 reset has run (FinanceV2.reset): imported money started over, plans kept.
+    public var financeV2: Bool?
+    /// Day of the month the salary comes, set by the owner; nil: guessed from statements.
+    public var payday: Int?
 
     public init(
         limits: [String: Int64]? = nil,
@@ -110,6 +114,8 @@ public struct FinanceBudget: Codable, Equatable {
                 && isValidMoney(abs(e.amountMinor)) && (e.raisedTargetMinor ?? 0) >= 0 && !e.id.isEmpty && seenLines.insert(e.id).inserted
         }
         out.envelopeLog = log.isEmpty ? nil : Array(log.suffix(maxLogEntries))
+        out.financeV2 = b.financeV2
+        out.payday = b.payday.flatMap { (1...31).contains($0) ? $0 : nil }
         return out == FinanceBudget() ? nil : out
     }
 
@@ -176,6 +182,8 @@ public struct LimitStatus: Equatable, Identifiable {
     public let projectedMinor: Int64
     /// Day of the month the limit runs out at the current pace; nil when it lasts or is already spent.
     public let runsOutDay: Int?
+    /// The 3-month average («авто»), not a limit the owner typed.
+    public var isAuto = false
 
     public var remainingMinor: Int64 { max(0, limitMinor - spentMinor) }
     public var overMinor: Int64 { max(0, spentMinor - limitMinor) }
@@ -199,7 +207,10 @@ public struct BudgetSnapshot: Equatable {
     /// On the accounts − envelopes − unpaid payments − what is left on the limits. Negative: the plan does not fit.
     public let cleanMinor: Int64?
     /// What is left on the limits per remaining day, today included.
+    /// (Money on non-deposit accounts − unpaid payments − envelopes) ÷ days to payday; without balances, what is
+    /// left on the limits per remaining day of the month.
     public let flexiblePerDayMinor: Int64
+    /// Days to the next payday (or to the month's end), today included.
     public let daysLeft: Int
 
     public var isStale: Bool { (statementAgeDays ?? 0) > 7 }
@@ -353,7 +364,9 @@ public enum FinanceBudgeting {
     // MARK: Limits
 
     public static func limitStatuses(_ state: FinanceState, month: String, today: String) -> [LimitStatus] {
-        guard let limits = state.budget?.limits, !limits.isEmpty, let days = dayInfo(month, today: today) else { return [] }
+        let manual = state.budget?.limits ?? [:]
+        let limits = effectiveLimits(state, today: today)
+        guard !limits.isEmpty, let days = dayInfo(month, today: today) else { return [] }
         let spentBy = totalsByCategory(flexibleExpenses(state, month: month, upTo: today))
         return limits.map { entry -> LimitStatus in
             let limit = entry.value
@@ -366,7 +379,9 @@ public enum FinanceBudgeting {
                 let day = Int((limit * Int64(days.elapsed) + spent - 1) / spent)
                 runsOut = day <= days.total ? day : nil
             }
-            return LimitStatus(category: entry.key, limitMinor: limit, spentMinor: spent, projectedMinor: projected, runsOutDay: runsOut)
+            var status = LimitStatus(category: entry.key, limitMinor: limit, spentMinor: spent, projectedMinor: projected, runsOutDay: runsOut)
+            status.isAuto = manual[entry.key] == nil
+            return status
         }
         .sorted { $0.limitMinor != $1.limitMinor ? $0.limitMinor > $1.limitMinor : $0.category < $1.category }
     }
@@ -374,7 +389,7 @@ public enum FinanceBudgeting {
     /// A first draft of limits: the average monthly spending per category over whole months since the analysis
     /// start, rounded up to 1 000 ₸. Empty until one whole month is known.
     public static func suggestedLimits(_ state: FinanceState, today: String) -> [String: Int64] {
-        let months = fullMonths(state, today: today)
+        let months = Array(fullMonths(state, today: today).suffix(3))
         guard !months.isEmpty else { return [:] }
         let inRange = Set(months)
         let expenses = counted(state).filter { $0.kind == "expense" && $0.obligationId == nil && inRange.contains(monthOf($0.date)) }
@@ -388,6 +403,38 @@ public enum FinanceBudgeting {
         return out
     }
 
+    /// Limits in force: the owner's own, and for every other category the average of the last 3 full months («авто»).
+    public static func effectiveLimits(_ state: FinanceState, today: String) -> [String: Int64] {
+        suggestedLimits(state, today: today).merging(state.budget?.limits ?? [:]) { _, manual in manual }
+    }
+
+    /// The owner's payday, or the day salary came most often.
+    public static func payday(_ state: FinanceState) -> Int? {
+        if let day = state.budget?.payday { return day }
+        var count: [Int: Int] = [:]
+        for r in state.records where r.kind == "income" && r.excluded != true && r.category == "Зарплата" {
+            if let d = r.date.flatMap(parseYmd)?.day { count[d, default: 0] += 1 }
+        }
+        return count.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
+    }
+
+    /// Days from today to the next payday, today included.
+    static func daysToPayday(_ day: Int, today: String) -> Int? {
+        guard let (y, m, d) = parseYmd(today) else { return nil }
+        let start = daysSinceEpoch(year: y, month: m, day: d)
+        var (year, month) = (y, m)
+        if d >= min(day, getDaysInMonth(year: y, month: m)) { (year, month) = m == 12 ? (y + 1, 1) : (y, m + 1) }
+        let target = daysSinceEpoch(year: year, month: month, day: min(day, getDaysInMonth(year: year, month: month)))
+        return max(1, target - start)
+    }
+
+    /// Money on every account that is not a deposit; nil while the total is unknown.
+    static func nonDepositMinor(_ total: Int64?, _ state: FinanceState, today: String) -> Int64? {
+        guard let total else { return nil }
+        let deposits = (state.ledger?.accounts ?? []).filter { $0.kind == "deposit" }
+        return total - deposits.compactMap { FinanceLedger.balance($0, on: today, in: state) }.reduce(0, +)
+    }
+
     // MARK: Header
 
     public static func snapshot(_ state: FinanceState, today: String) throws -> BudgetSnapshot {
@@ -396,7 +443,9 @@ public enum FinanceBudgeting {
         let limits = limitStatuses(state, month: month, today: today)
         let remaining = limits.reduce(Int64(0)) { $0 + $1.remainingMinor }
         let days = dayInfo(month, today: today) ?? (elapsed: 1, total: 30)
-        let daysLeft = max(1, days.total - days.elapsed + 1)
+        let daysLeft = payday(state).flatMap { daysToPayday($0, today: today) } ?? max(1, days.total - days.elapsed + 1)
+        let free = nonDepositMinor(summary.balanceMinor, state, today: today)
+            .map { $0 - summary.obligationsMinor - summary.reservedGoalMinor }
         // Accounts with a balance are as fresh as their anchor or the newest statement.
         let anchored = (state.ledger?.accounts ?? []).compactMap(\.anchorDate)
         let covered = anchored.isEmpty ? [] : anchored + (state.imports ?? []).compactMap(\.periodEnd)
@@ -412,7 +461,7 @@ public enum FinanceBudgeting {
             limits: limits,
             limitsRemainingMinor: remaining,
             cleanMinor: summary.balanceMinor.map { $0 - summary.reservedGoalMinor - summary.obligationsMinor - remaining },
-            flexiblePerDayMinor: remaining / Int64(daysLeft),
+            flexiblePerDayMinor: (free ?? remaining) / Int64(daysLeft),
             daysLeft: daysLeft
         )
         snap.outsideMinor = state.records.filter { $0.kind == "goal" }.reduce(Int64(0)) { $0 + ($1.outsideMinor ?? 0) }
