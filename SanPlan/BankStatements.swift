@@ -538,10 +538,13 @@ public enum BankStatementParser {
             transactions.append(.init(date: date, amountMinor: incoming ? amount : -amount, operation: operation, details: details,
                                       account: suffix, bankCategory: bankCategory.isEmpty ? nil : bankCategory))
         }
-        let sum = #"(\d{1,3}(?: \d{3})*(?:[.,]\d{1,2})?)"#
-        if let m = match(regex(#"(?:Expenses amount|Сумма расходов) ?(?:(?:Income amount|Сумма доходов) ?)?"# + sum
-                               + #"\D{0,5}?(?:(?:Income amount|Сумма доходов) ?)?"# + sum), flatText),
-           let expenses = wholeOrMinor(m[1]), let income = wholeOrMinor(m[2]) {
+        let sum = #"(\d{1,3}(?: \d{3})*(?:[.,]\d{1,2})?)(?!\d| \d)"#
+        // Each total right after its label (the text rebuilt by position can put other header text between the two),
+        // or both labels first, then both totals.
+        let spentLabel = #"(?:Expenses amount|Сумма расходов) ?"#, receivedLabel = #"(?:Income amount|Сумма доходов) ?"#
+        let totals = match(regex(spentLabel + sum), flatText).flatMap { e in match(regex(receivedLabel + sum), flatText).map { [e[1], $0[1]] } }
+            ?? match(regex(spentLabel + "(?:" + receivedLabel + ")?" + sum + #"\D{0,5}?(?:"# + receivedLabel + ")?" + sum), flatText).map { [$0[1], $0[2]] }
+        if let totals, let expenses = wholeOrMinor(totals[0]), let income = wholeOrMinor(totals[1]) {
             // The header adds kopecks the rows round away: allow 2 ₸ or 0.01 % of the total, whichever is more.
             guard abs(expenses - spent) <= max(200, expenses / 10_000), abs(income - received) <= max(200, income / 10_000) else {
                 throw StatementError.mismatch("суммы строк не сходятся с итогами в шапке отчёта")
