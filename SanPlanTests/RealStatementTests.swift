@@ -80,19 +80,6 @@ final class RealStatementTests: XCTestCase {
         XCTAssertTrue(flat.contains("Expenses amount") || flat.contains("Сумма расходов"), "итоги в шапке")
         XCTAssertGreaterThan(Set(report.transactions.compactMap(\.account)).count, 1, "несколько счетов")
     }
-    /// What PDFKit gives for the Halyk report, as shapes only (digits 9, letters a): for reading the CI log.
-    func testPrintHalykLayoutShape() throws {
-        let document = try XCTUnwrap(PDFDocument(url: url("halyk.pdf")))
-        func shape(_ s: String) -> String {
-            String(s.map { $0.isNumber ? "9" : $0.isLetter ? "a" : $0 })
-        }
-        let page = (try? BankStatementParser.text(of: document)) ?? ""
-        for (n, line) in page.split(separator: "\n").prefix(40).enumerated() { print("SHAPE page \(n): \(shape(String(line)))") }
-        for (n, line) in BankStatementParser.rowsText(of: document).split(separator: "\n").prefix(40).enumerated() {
-            print("SHAPE rows \(n): \(shape(String(line)))")
-        }
-    }
-
     // MARK: - All three together
 
     private func batch() throws -> (gold: ParsedStatement, deposit: ParsedStatement, report: ParsedStatement, today: String) {

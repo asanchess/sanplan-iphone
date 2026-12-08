@@ -72,8 +72,11 @@ struct StatementsSection: View {
             if !accounts.isEmpty {
                 Card {
                     ForEach(accounts) { account in
-                        MoneyRow(label: account.name,
-                                 value: FinanceLedger.balance(account, on: today, in: store.state).map(FinanceText.money) ?? "—")
+                        if let balance = FinanceLedger.balance(account, on: today, in: store.state) {
+                            MoneyRow(label: account.name, value: FinanceText.money(balance))
+                        } else {
+                            BalancePrompt(store: store, account: account, today: today, errorMessage: $errorMessage)
+                        }
                     }
                 }
                 .accessibilityIdentifier("money-account-balances")
@@ -355,7 +358,7 @@ struct StatementQueueSheet: View {
     private func summary(_ s: StatementImport.BatchSummary) -> some View {
         Card {
             ForEach(Array(s.accounts.enumerated()), id: \.offset) { _, account in
-                MoneyRow(label: account.name, value: account.balanceMinor.map(FinanceText.money) ?? "остаток неизвестен")
+                MoneyRow(label: account.name, value: account.balanceMinor.map(FinanceText.money) ?? "остаток спросим после загрузки")
             }
             MoneyRow(label: "Новых операций", value: "\(s.added)", emphasized: true)
             MoneyRow(label: "Уже были, заменены", value: "\(s.replaced)")
@@ -365,6 +368,46 @@ struct StatementQueueSheet: View {
         }
         ForEach(s.problems, id: \.self) { problem in
             Text(problem).font(.caption).foregroundColor(DS.Colors.destructive)
+        }
+    }
+}
+
+/// An account no statement gives a balance for (Halyk's report): asked once; later lines move it from there.
+struct BalancePrompt: View {
+    @ObservedObject var store: FinanceStore
+    let account: FinanceAccount
+    let today: String
+    @Binding var errorMessage: String?
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(account.name): сколько на счёте сегодня?")
+                .font(.subheadline)
+                .foregroundColor(DS.Colors.textPrimary)
+            HStack {
+                TextField("0", text: $text)
+                    .keyboardType(.numbersAndPunctuation)
+                    .moneyField()
+                    .accessibilityLabel("Остаток \(account.name), тенге")
+                Text("₸").foregroundColor(DS.Colors.textSecondary)
+                PillButton("Указать остаток", style: .primary) { save() }
+            }
+        }
+    }
+
+    private func save() {
+        let clean = text.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: ".")
+        guard let value = Decimal(string: clean), abs(value) < 1_000_000_000 else {
+            errorMessage = "Проверь сумму у «\(account.name)»."
+            return
+        }
+        let minor = NSDecimalNumber(decimal: value * 100).int64Value
+        do {
+            try store.replaceStateUndoable(with: FinanceLedger.setAnchor(account.id, minor: minor, date: today, today: today, in: store.state),
+                                           today: today, message: "Остаток указан")
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }

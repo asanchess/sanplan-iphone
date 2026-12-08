@@ -593,6 +593,48 @@ struct MonthReviewSheet: View {
 
 // MARK: - План
 
+/// The day salary comes: «В день» counts to it. Filled with the day guessed from statements; a day typed here wins.
+struct PaydayCard: View {
+    @ObservedObject var store: FinanceStore
+    let apply: FinanceApply
+    @State private var text = ""
+    @State private var error: String?
+
+    var body: some View {
+        Card {
+            HStack {
+                Text("День зарплаты")
+                    .font(.subheadline)
+                    .foregroundColor(DS.Colors.textPrimary)
+                Spacer()
+                TextField("—", text: $text)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 60)
+                    .moneyField()
+                    .accessibilityLabel("День зарплаты, число месяца")
+                Text("число").foregroundColor(DS.Colors.textSecondary)
+            }
+            Text(store.state.budget?.payday == nil ? "Угадан по выпискам. «В день» считается до этого числа." : "«В день» считается до этого числа.")
+                .font(.caption)
+                .foregroundColor(DS.Colors.textSecondary)
+            if text != (FinanceBudgeting.payday(store.state).map(String.init) ?? "") {
+                PillButton("Сохранить", style: .primary) { save() }
+            }
+            if let error { Text(error).font(.caption).foregroundColor(DS.Colors.destructive) }
+        }
+        .onAppear { text = FinanceBudgeting.payday(store.state).map(String.init) ?? "" }
+    }
+
+    private func save() {
+        guard let day = Int(text), (1...31).contains(day) else {
+            error = "Число от 1 до 31."
+            return
+        }
+        error = apply("День зарплаты: \(day).") { try FinanceBudgeting.updateBudget($0) { $0.payday = day } }
+    }
+}
+
 struct FinancePlanTab: View {
     @ObservedObject var store: FinanceStore
     let today: String
@@ -612,6 +654,7 @@ struct FinancePlanTab: View {
             paymentsCard
             matchesCard
             limitsCard
+            PaydayCard(store: store, apply: apply)
             if let pending = FinanceBudgeting.pendingReviewMonth(store.state, today: today) {
                 pendingReviewCard(pending)
             }
