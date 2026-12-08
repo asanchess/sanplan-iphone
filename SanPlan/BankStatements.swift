@@ -106,11 +106,37 @@ public enum BankStatementParser {
     public static func parseAll(pdfAt url: URL) throws -> [ParsedStatement] {
         guard let document = PDFDocument(url: url) else { throw StatementError.unreadable }
         do { return try parseAll(text(of: document)) } catch {
-            let rows = rowsText(of: document)
-            guard !rows.isEmpty else { throw error }
-            // The rebuilt text's own complaint says more about a table PDFKit gave out of order.
-            return try parseAll(rows)
+            // Rows rebuilt from positions; then plain visual lines (a deposit whose cells PDFKit splits).
+            var last = error
+            for rebuilt in [rowsText(of: document), lineText(of: document)] where !rebuilt.isEmpty {
+                do { return try parseAll(rebuilt) } catch let e { last = e }
+            }
+            throw last
         }
+    }
+
+    /// The page's text lines with where they sit.
+    static func pieces(_ page: PDFPage) -> [Piece] {
+        (page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() ?? []).compactMap { line in
+            guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return Piece(text: text, box: line.bounds(for: page))
+        }
+    }
+
+    /// Pieces whose middles share a height form one line, read left to right.
+    static func lineText(of document: PDFDocument) -> String {
+        var out: [String] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            var rows: [(y: CGFloat, pieces: [Piece])] = []
+            for p in pieces(page) {
+                if let i = rows.firstIndex(where: { abs($0.y - p.box.midY) < 4 }) { rows[i].pieces.append(p) } else { rows.append((p.box.midY, [p])) }
+            }
+            for row in rows.sorted(by: { $0.y > $1.y }) {
+                out.append(row.pieces.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " "))
+            }
+        }
+        return out.joined(separator: "\n")
     }
 
     /// A run of characters on one line with small gaps: a word or a cell's line.
@@ -125,41 +151,10 @@ public enum BankStatementParser {
     static func rowsText(of document: PDFDocument) -> String {
         var out: [String] = []
         for index in 0..<document.pageCount {
-            guard let page = document.page(at: index), let string = page.string else { continue }
-            out += lines(pieces(page, string as NSString))
+            guard let page = document.page(at: index) else { continue }
+            out += lines(pieces(page))
         }
         return out.joined(separator: "\n")
-    }
-
-    /// Characters in the page's text order, joined while they stay on one line close together.
-    static func pieces(_ page: PDFPage, _ text: NSString) -> [Piece] {
-        var result: [Piece] = []
-        var current: Piece?
-        var space = false
-        for i in 0..<text.length {
-            let ch = text.substring(with: NSRange(location: i, length: 1))
-            let box = page.characterBounds(at: i)
-            if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || box.width <= 0 || box.height <= 0 {
-                space = true
-                continue
-            }
-            if var c = current {
-                let h = max(min(c.box.height, box.height), 1)
-                let gap = box.minX - c.box.maxX
-                if abs(c.box.midY - box.midY) < h * 0.5, gap > -h * 0.3, gap < h * 0.9 {
-                    c.text += (space || gap > h * 0.2 ? " " : "") + ch
-                    c.box = c.box.union(box)
-                    current = c
-                    space = false
-                    continue
-                }
-                result.append(c)
-            }
-            current = Piece(text: ch, box: box)
-            space = false
-        }
-        if let current { result.append(current) }
-        return result
     }
 
     static func lines(_ pieces: [Piece]) -> [String] {
@@ -168,7 +163,7 @@ public enum BankStatementParser {
         var anchors: [CGFloat] = pieces.filter { matches($0.text, #"^\d{4}-(\d{2}-?)?(\d{2})?$"#) }.map { year in
             let below = pieces.first { p in
                 p.box.maxY <= year.box.minY + 1 && year.box.minY - p.box.maxY < year.box.height
-                    && abs(p.box.minX - year.box.minX) < 4 && matches(p.text, #"^\d{2}(-\d{2})?$"#)
+                    && abs(p.box.minX - year.box.minX) < 4 && matches(p.text, #"^\d{2}(-\d{2})?( |$)"#)
             }
             return below.map { (year.box.midY + $0.box.midY) / 2 } ?? year.box.midY
         }
