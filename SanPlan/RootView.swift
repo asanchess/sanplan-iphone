@@ -139,6 +139,7 @@ public struct RootView: View {
                 showSettingsSheet = false
                 showProgress = false
                 showCapture = false
+                bobikShot = nil
                 mounted = []
                 undoCenter.dismiss()
                 selectedTab = .today
