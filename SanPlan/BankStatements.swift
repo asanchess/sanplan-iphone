@@ -133,8 +133,7 @@ public enum BankStatementParser {
                 out.append(row.pieces.sorted { $0.x < $1.x }.map(\.text).joined(separator: " "))
             }
         }
-        return out.joined(separator: "
-")
+        return out.joined(separator: "\n")
     }
 
     /// PDF text extraction can return lookalike glyphs (Latin «ĸ» for Cyrillic «к») and odd spaces; parse a clean copy.
