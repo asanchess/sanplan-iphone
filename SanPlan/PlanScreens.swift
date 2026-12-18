@@ -952,7 +952,14 @@ public struct PlanScreen: View {
         fieldOpen = false
         switch section {
         case .plans:
-            Task { await store.parseText(text) }
+            Task {
+                await store.parseText(text)
+                // Nothing was read: the words go back into the field instead of being lost.
+                if store.errorMessage != nil && inputs.plans.isEmpty {
+                    inputs.edit(text, for: .plans)
+                    fieldOpen = true
+                }
+            }
         case .habits:
             if let habit = PlansQuickParse.habit(from: text, today: today) {
                 goalPreview = nil

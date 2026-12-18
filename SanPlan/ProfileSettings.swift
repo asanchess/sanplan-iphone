@@ -167,7 +167,7 @@ struct ProfileSettingsScreen: View {
             }
             .buttonStyle(ProfileRowButtonStyle())
             .accessibilityIdentifier("profile-day-review")
-            ProfileToggleRow(name: "Реплики маскота", note: "Подсказки и реакции на ваши дела. Без этого отвечает только по нажатию", isOn: $mascotLines)
+            ProfileToggleRow(name: "Реплики маскота", note: "Реакции на ваши дела. По нажатию маскот объясняет экран в любом случае", isOn: $mascotLines)
                 .accessibilityIdentifier("profile-mascot-lines")
             if mascotLines {
                 ProfileToggleRow(name: "Нейтральный тон", note: "Без характера образа", isOn: $mascotNeutral)

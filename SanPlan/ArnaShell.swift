@@ -125,6 +125,8 @@ struct ArnaTabBar: View {
             .shadow(color: lit.accent.opacity(0.45), radius: 8)
             .frame(width: cell, height: Self.height)
             .offset(x: lensX)
+            // Not before the bar has been measured.
+            .opacity(width > 0 ? 1 : 0)
             .accessibilityHidden(true)
     }
 }

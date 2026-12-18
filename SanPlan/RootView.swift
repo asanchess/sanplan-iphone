@@ -498,7 +498,9 @@ public struct RootView: View {
 
     private func fieldBinding(_ tab: MainTab) -> Binding<Bool> {
         Binding(get: { openField == tab }, set: { open in
-            withAnimation(.easeOut(duration: 0.2)) { if open { openField = tab } else if openField == tab { openField = nil } }
+            // A late answer for another section must not close the field of the one on screen.
+            guard tab == selectedTab else { return }
+            withAnimation(.easeOut(duration: 0.2)) { openField = open ? tab : nil }
         })
     }
 

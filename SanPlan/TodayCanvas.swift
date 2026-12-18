@@ -232,8 +232,11 @@ struct BlockLink: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(DS.Colors.textSecondary)
             }
-            .frame(minHeight: 22)
-            .contentShape(Rectangle().inset(by: -11))
+            // 44 pt for the finger: it takes the block's top padding instead of making the block taller.
+            .frame(minHeight: DS.Metrics.minHitTarget)
+            .contentShape(Rectangle())
+            .padding(.top, -12)
+            .padding(.bottom, -4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(title). \(destination)")
