@@ -23,24 +23,24 @@ enum MascotTargets {
         let plans = tab == .today ? ["today.next"] : tab == .plans ? ["plans.composer", "plans.days"] : []
         // These two open with the plan's own title, which may hold any word.
         if text.hasPrefix("дальше") || text.hasPrefix("через ") { return plans }
-        if says("заметка закреплена") { return tab == .notes ? ["notes.pinned", "notes.capture"] : [] }
+        if says("заметка закреплена") { return tab == .notes ? ["notes.pinned"] : [] }
         if says("серия «", "привычк") { return tab == .today ? ["today.habits"] : [] }
         if says("потрат", "лимит", "сегодня можно") {
-            return tab == .money ? ["money.canSpend"] : tab == .today ? ["today.rings"] : []
+            return tab == .money ? ["money.canSpend"] : []
         }
         if says("тренировк", "подход", "следующий:") {
             return tab == .workout ? ["workout.hero", "workout.plan"] : tab == .today ? ["today.hero"] : []
         }
         if says("план") { return plans }
-        if says("заметк", "закреп") { return tab == .notes ? ["notes.pinned", "notes.capture"] : [] }
+        if says("заметк", "закреп") { return tab == .notes ? ["notes.pinned"] : [] }
         return []
     }
 
     /// Buttons and inputs the mascot must never stand over.
-    static let keepClear = ["header.title", "header.help", "header.progress", "header.profile", "shell.capture",
-                            "plans.composer", "money.composer", "notes.capture", "notes.search",
+    static let keepClear = ["header.title", "header.profile", "shell.capture",
+                            "plans.composer", "money.composer", "notes.search",
                             // The card's own button and the rows of switches above the cards.
-                            "today.heroButton", "today.rings", "workout.sections", "money.sections", "money.statements",
+                            "today.heroButton", "workout.sections", "money.sections", "money.statements",
                             "plans.sections", "plans.days", "plans.modes"]
 }
 

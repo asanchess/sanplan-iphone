@@ -1,47 +1,10 @@
 import SwiftUI
 import UIKit
 
-// Canvas pieces of «Заметки» (docs/design/canvas-r5/Notes.html): backdrop, search, pinned card, grid card, «+».
+// Canvas pieces of «Заметки» (docs/design/canvas-r5/Notes.html): search, pinned card, grid card.
 
 /// Dark brown-ink text on the yellow pinned card (canvas #2A1F0A).
 let notesCardInk = DS.Colors.hex(0x2A1F0A)
-
-/// The glow and dot pattern in the top-right corner, in the section colour.
-struct NotesBackdrop: View {
-    @Environment(\.sectionAccent) private var accent
-
-    var body: some View {
-        let color = accent
-        ZStack(alignment: .topTrailing) {
-            Color.clear
-            Circle()
-                .fill(RadialGradient(colors: [color.opacity(0.22), color.opacity(0)], center: .center, startRadius: 0, endRadius: 154))
-                .frame(width: 320, height: 320)
-                .offset(x: 90, y: -110)
-            Canvas { context, size in
-                let step: CGFloat = 11
-                var y = step / 2
-                while y < size.height {
-                    var x = step / 2
-                    while x < size.width {
-                        context.fill(Path(ellipseIn: CGRect(x: x - 1.9, y: y - 1.9, width: 3.8, height: 3.8)), with: .color(color))
-                        x += step
-                    }
-                    y += step
-                }
-            }
-            .frame(width: 230, height: 230)
-            .mask {
-                RadialGradient(colors: [.black, .clear], center: UnitPoint(x: 0.72, y: 0.28), startRadius: 0, endRadius: 159)
-            }
-            .opacity(0.3)
-            .offset(x: 30, y: -30)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
 
 /// Canvas search: a 52 pt capsule on the surface colour; the section colour rings it while typing.
 struct NotesSearchField: View {
@@ -244,48 +207,6 @@ struct NotesMasonry<Card: View>: View {
             VStack(spacing: 12) { ForEach(right) { card($0) } }
                 .frame(maxWidth: .infinity, alignment: .top)
         }
-    }
-}
-
-/// The round «+» of «Заметки» in the section colour (canvas: 58 pt, ink frame, 4 pt ink shadow, 14 pt above the bar).
-/// Opens the shared composer, which records by voice or text. Hidden while the keyboard is up.
-private struct NotesCaptureButton: ViewModifier {
-    let action: () -> Void
-    @State private var keyboardVisible = false
-    @Environment(\.tabIsActive) private var tabIsActive
-    @Environment(\.sectionAccent) private var accent
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .bottomTrailing) {
-                if tabIsActive && !keyboardVisible {
-                    Button(action: action) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundColor(DS.Colors.ink)
-                            .frame(width: 58, height: 58)
-                            .background(accent, in: Circle())
-                            .overlay(Circle().stroke(DS.Colors.edge, lineWidth: 1))
-                            .background(Circle().fill(DS.Colors.drop).offset(y: 2))
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .tourTarget("notes.capture")
-                    .keyboardShortcut("n", modifiers: .command)
-                    .accessibilityLabel("Записать")
-                    .accessibilityHint("Заметка, план или трата")
-                    .accessibilityIdentifier("notes-capture")
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 14)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
-    }
-}
-
-extension View {
-    func notesCaptureButton(action: @escaping () -> Void) -> some View {
-        modifier(NotesCaptureButton(action: action))
     }
 }
 

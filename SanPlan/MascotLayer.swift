@@ -1,9 +1,8 @@
 import SwiftUI
 import UIKit
 
-// The walking mascot no longer explains the interface: the tour (MascotTour.swift) does that.
-// On a tap it says a summary of the section and reminders from the person's own data (MascotReminders.swift),
-// reacts to events, and rarely speaks on its own (plan 20.11 §1).
+// The walking mascot: a tap asks «Объяснить этот экран?», and «Да» starts the tour of the section (MascotTour.swift).
+// It reacts to events and rarely speaks on its own (plan 20.11 §1).
 
 /// One reaction line queued by `MascotEventWatcher`.
 struct MascotReaction: Equatable {
@@ -87,15 +86,13 @@ private enum PetEffect {
 }
 
 /// The canvas hero: walks along the lane right above the tab bar, follows the finger exactly when dragged,
-/// hides behind the edge it is thrown to, and on a tap says a summary from the person's data.
+/// hides behind the edge it is thrown to, and on a tap offers to explain the screen.
 /// User activity elsewhere never cuts a line or a walk; only a drag of the hero or hiding does.
 struct PetLayer: View {
     let area: CGSize
     let tab: MainTab
     /// A sheet of the shell is over the tabs: the hero is not seen, so it neither walks nor speaks on its own.
     let covered: Bool
-    /// Read at the moment of the tap, so the line is about the data as it is now.
-    let reminders: @MainActor () -> [String]
     /// A rare line of its own; nil when nothing is worth saying.
     let selfTalk: @MainActor () -> String?
     /// A line from the server agent for this tab; nil when it may not be asked or has nothing.
@@ -139,8 +136,6 @@ struct PetLayer: View {
     @State private var safeTop: CGFloat = 0
     @State private var idleStep = 0
     @State private var lastTalk = Date().addingTimeInterval(60 - MascotSelfTalk.gap)
-    /// Which reminder line the next tap shows; back to the first one on a tab change.
-    @State private var lineIndex = 0
     @State private var liveArea: CGSize = .zero
     /// On the way to an element; reactions wait until it arrives.
     @State private var heading = false
@@ -161,13 +156,12 @@ struct PetLayer: View {
     @State private var lastHint = ""
     @AppStorage(MascotMorning.key) private var greetedDay = ""
 
-    init(area: CGSize, tab: MainTab, covered: Bool = false, reminders: @escaping @MainActor () -> [String],
+    init(area: CGSize, tab: MainTab, covered: Bool = false,
          selfTalk: @escaping @MainActor () -> String? = { nil },
          agentLine: @escaping @MainActor (MainTab) async -> String? = { _ in nil }) {
         self.area = area
         self.tab = tab
         self.covered = covered
-        self.reminders = reminders
         self.selfTalk = selfTalk
         self.agentLine = agentLine
         _center = ObservedObject(wrappedValue: MascotCenter.shared)
@@ -191,8 +185,7 @@ struct PetLayer: View {
 
     private var laneY: CGFloat { max(floorY - size.height - 8, topY) }
 
-    /// The right end of the lane stays free for the «+».
-    private var laneMaxX: CGFloat { max(8, width - size.width - 8 - 72) }
+    private var laneMaxX: CGFloat { max(8, width - size.width - 8) }
 
     private func laneX(_ x: CGFloat) -> CGFloat { min(max(x, 8), laneMaxX) }
 
@@ -282,8 +275,8 @@ struct PetLayer: View {
             if new == 1 { greetIfMorning() } else { wander() }
         }
         .onChange(of: tab) { _, _ in
-            lineIndex = 0
             // The line was about the other screen.
+            if asksHelp { answer(false) }
             if heading || visit != nil { leave() }
         }
         .onChange(of: keyboardUp) { _, up in
@@ -321,9 +314,8 @@ struct PetLayer: View {
             play(.wave)
             try? await Task.sleep(for: .seconds(1.5))
             if ScreenshotRoute.mascotSkin != nil {
-                // Cloud pictures: one visit to the card on screen, then nothing else moves the hero.
-                let line = reminders().first ?? "Посмотрим, что на сегодня."
-                show(MascotVoice.framed(line, voice: wardrobe.skinID), targets: MascotTargets.of(line: line, tab: tab))
+                // Cloud pictures: the question of a tap, then nothing else moves the hero.
+                tapped()
                 return
             }
             while !Task.isCancelled {
@@ -359,7 +351,7 @@ struct PetLayer: View {
             .onTapGesture { tapped() }
             .accessibilityElement()
             .accessibilityLabel("Маскот")
-            .accessibilityHint("Нажмите — расскажет про этот раздел. Перетащите к краю, чтобы спрятать")
+            .accessibilityHint("Нажмите — объяснит этот экран. Перетащите к краю, чтобы спрятать")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tapped() }
             .accessibilityIdentifier("pet")
@@ -423,24 +415,44 @@ struct PetLayer: View {
     private func bubbleView(_ text: String, hero p: CGPoint) -> some View {
         let bubbleWidth = min(220, max(width - 16, 120))
         let origin = bubbleOrigin(hero: p, width: bubbleWidth)
-        return Text(MascotText.unbroken(text))
-            .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
-            .lineSpacing(2)
-            .foregroundColor(DS.Colors.hex(0x1B1430))
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(MascotText.unbroken(text))
+                .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
+                .lineSpacing(2)
+                .foregroundColor(DS.Colors.hex(0x1B1430))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if asksHelp {
+                HStack(spacing: 8) {
+                    answerButton("Да", fill: DS.Colors.hex(0xFFD23F)) { answer(true) }
+                    answerButton("Нет", fill: DS.Colors.hex(0xD9CFF5)) { answer(false) }
+                }
+            }
+        }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(width: bubbleWidth, alignment: .leading)
-            .background(DS.Colors.textPrimary, in: RoundedRectangle(cornerRadius: 16))
+            .background(DS.Colors.hex(0xF1ECFF), in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(DS.Colors.edge, lineWidth: 1))
             .shadow(color: .black.opacity(0.4), radius: 10, y: 8)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bubbleSize = $0 }
             .offset(x: origin.x, y: origin.y)
             .opacity(bubbleSize.height > 0 ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .allowsHitTesting(asksHelp)
+            .accessibilityHidden(!asksHelp)
             .transition(.opacity)
+    }
+
+    private func answerButton(_ title: String, fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.hex(0x1B1430))
+                .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
+                .background(fill, in: RoundedRectangle(cornerRadius: DS.Metrics.innerRadius, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier(title == "Да" ? "pet-help-yes" : "pet-help-no")
     }
 
     private func bubbleOrigin(hero p: CGPoint, width bubbleWidth: CGFloat) -> CGPoint {
@@ -616,24 +628,41 @@ struct PetLayer: View {
         go(to: laneSpot(x), duration: 0.45, walking: false, lane: true) { pose = .think }
     }
 
-    // MARK: Tap → summary and reminders
+    // MARK: Tap → «Объяснить этот экран?»
 
     private func tapped() {
         if hiddenEdge != nil { recall(); return }
         guard grab == nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        let lines = reminders()
-        guard !lines.isEmpty else {
-            say("На сегодня напомнить нечего.", pose: .shrug)
-            return
+        // The second tap closes the question.
+        if asksHelp { answer(false); return }
+        if move?.walking == true {
+            // It stops to listen: «Да» must not walk away from the finger.
+            spot = position(at: Date())
+            generation += 1
+            move = nil
+            heading = false
+            onLane = true
         }
-        let line = lines[lineIndex % lines.count]
-        lineIndex += 1
-        let spoken = MascotVoice.framed(line, voice: MascotVoice.current(skin: wardrobe.skinID))
-        if night {
-            say(spoken, pose: .yawn)
-        } else {
-            show(spoken, targets: MascotTargets.of(line: line, tab: tab))
+        say(Self.helpQuestion, pose: .shrug)
+    }
+
+    private static let helpQuestion = "Объяснить этот экран?"
+    private var asksHelp: Bool { bubble == Self.helpQuestion }
+
+    /// «Да» starts the tour of the section on screen; «Нет» closes the question and lets a waiting line through.
+    private func answer(_ yes: Bool) {
+        let next = pending
+        speech += 1
+        pending = nil
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { bubble = nil }
+        pose = night ? .rest : .think
+        if yes {
+            TourCenter.shared.start(.section(TourSection(tab: tab)))
+        } else if let next {
+            perform(next.text, event: next.event)
+        } else if visit != nil {
+            comeBack()
         }
     }
 
@@ -775,7 +804,7 @@ struct PetLayer: View {
         pose = newPose
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { bubble = text }
         UIAccessibility.post(notification: .announcement, argument: text)
-        let hold = ScreenshotRoute.mascotSkin != nil ? 12 : min(max(3.5, Double(text.count) * 0.06), 6) + travel
+        let hold = ScreenshotRoute.mascotSkin != nil || text == Self.helpQuestion ? 12 : min(max(3.5, Double(text.count) * 0.06), 6) + travel
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(hold))
             guard token == speech else { return }

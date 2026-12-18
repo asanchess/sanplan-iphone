@@ -98,14 +98,14 @@ private struct SkinTile: View {
                     .minimumScaleFactor(0.8)
                 Text(worn ? "Надет" : (open ? arcTitle : "Закрыт"))
                     .font(DS.Fonts.text(13, .semibold, relativeTo: .caption))
-                    .foregroundColor(worn ? DS.Colors.today : DS.Colors.textMuted)
+                    .foregroundColor(worn ? DS.Colors.lilac : DS.Colors.textMuted)
                     .lineLimit(1)
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 140)
             .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 16))
             .overlay {
-                if worn { RoundedRectangle(cornerRadius: 16).strokeBorder(DS.Colors.today, lineWidth: 2) }
+                if worn { RoundedRectangle(cornerRadius: 16).strokeBorder(DS.Colors.lilac, lineWidth: 2) }
             }
             .background {
                 if worn { RoundedRectangle(cornerRadius: 16).fill(DS.Colors.drop).offset(y: 2) }

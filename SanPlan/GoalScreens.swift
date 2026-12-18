@@ -75,7 +75,7 @@ struct GoalsSection: View {
                 if open.isEmpty {
                     EmptyState(
                         title: "Целей пока нет",
-                        message: "Напишите внизу, например: «накопить 500 000 ₸ к июню».",
+                        message: "Нажмите «+» и напишите, например: «накопить 500 000 ₸ к июню».",
                         icon: "target"
                     )
                 }

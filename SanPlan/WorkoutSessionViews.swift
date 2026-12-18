@@ -966,7 +966,7 @@ struct WorkoutSummaryView: View {
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
             .padding(.vertical, DS.Metrics.spacing16)
-            .padding(.bottom, 80)
+            .padding(.bottom, 8)
         }
         .confirmationDialog(
             "Заменить тренировку на \(store.planDayToReplace.map { $0.title ?? WorkoutFormat.weekdayNames[$0.weekday - 1] } ?? "этот день")?",

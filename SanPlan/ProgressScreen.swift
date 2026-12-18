@@ -75,12 +75,12 @@ struct ProgressScreen: View {
                 forgottenSection(snap)
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
-            .padding(.top, 18)
+            .padding(.top, 8)
             .padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
-        .background { ProgressBackdrop().ignoresSafeArea() }
-        .environment(\.sectionAccent, DS.Colors.today)
+        .background { SectionBackdrop() }
+        .environment(\.sectionAccent, DS.Colors.lilac)
     }
 
     private func open(_ link: DeepLink) {
@@ -102,7 +102,7 @@ struct ProgressScreen: View {
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Назад")
             VStack(alignment: .leading, spacing: 5) {
-                SkewTag("Собрано из ваших данных", color: DS.Colors.today)
+                SkewTag("Собрано из ваших данных", color: DS.Colors.lilac)
                 Text("Прогресс")
                     .font(DS.Fonts.title)
                     .foregroundColor(DS.Colors.textPrimary)
@@ -185,7 +185,7 @@ struct ProgressScreen: View {
                     Text("АРКА · \(position.arc.name.uppercased())")
                         .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
                         .tracking(0.78)
-                        .foregroundColor(DS.Colors.today)
+                        .foregroundColor(DS.Colors.lilac)
                         .accessibilityLabel("Арка «\(position.arc.name)»")
                     Text(position.line)
                         .font(DS.Fonts.text(19, .bold, relativeTo: .headline))
@@ -198,7 +198,7 @@ struct ProgressScreen: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 5).fill(DS.Colors.canvas)
-                    RoundedRectangle(cornerRadius: 5).fill(DS.Colors.today)
+                    RoundedRectangle(cornerRadius: 5).fill(DS.Colors.lilac)
                         .frame(width: proxy.size.width * position.fraction)
                 }
             }
@@ -249,7 +249,7 @@ struct ProgressScreen: View {
                     Button { open(.goals) } label: {
                         Text("Ещё \(ReviewFormat.plural(block.more, "цель", "цели", "целей"))")
                             .font(DS.Fonts.text(15, .bold))
-                            .foregroundColor(DS.Colors.today)
+                            .foregroundColor(DS.Colors.lilac)
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(PressScaleStyle())
@@ -363,7 +363,7 @@ struct ProgressScreen: View {
 
 private enum ProgressPalette {
     /// Canvas «#33295A»: the soft main button of «Может, забыли?».
-    static let softButton = DS.Colors.dyn(0xE9E2F6, 0x33295A)
+    static let softButton = DS.Colors.hairline
 }
 
 /// A thin bar in the section colour, for goal progress.
@@ -374,7 +374,7 @@ private struct ProgressLineBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(DS.Colors.canvas)
-                Capsule().fill(DS.Colors.today)
+                Capsule().fill(DS.Colors.lilac)
                     .frame(width: proxy.size.width * min(1, max(0, fraction)))
             }
         }
@@ -408,43 +408,5 @@ private struct NotesRowStyle: ViewModifier {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
-    }
-}
-
-/// The canvas glow in the top right corner: a soft lilac circle and a fading dot pattern.
-private struct ProgressBackdrop: View {
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            DS.Colors.canvas
-            Circle()
-                .fill(RadialGradient(
-                    colors: [DS.Colors.today.opacity(0.22), DS.Colors.today.opacity(0)],
-                    center: .center, startRadius: 0, endRadius: 154
-                ))
-                .frame(width: 320, height: 320)
-                .offset(x: 90, y: -110)
-            Canvas { context, size in
-                let step: CGFloat = 11
-                var y: CGFloat = 0
-                while y < size.height {
-                    var x: CGFloat = 0
-                    while x < size.width {
-                        let rect = CGRect(x: x + step / 2 - 1.9, y: y + step / 2 - 1.9, width: 3.8, height: 3.8)
-                        context.fill(Path(ellipseIn: rect), with: .color(DS.Colors.today))
-                        x += step
-                    }
-                    y += step
-                }
-            }
-            .frame(width: 230, height: 230)
-            .opacity(0.3)
-            .mask(RadialGradient(
-                colors: [.black, .clear],
-                center: UnitPoint(x: 0.72, y: 0.28), startRadius: 0, endRadius: 159
-            ))
-            .offset(x: 30, y: -30)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

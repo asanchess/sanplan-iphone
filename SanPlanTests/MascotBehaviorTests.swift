@@ -104,7 +104,7 @@ final class MascotBehaviorTests: XCTestCase {
 
     func testWalksOnlyToWhatTheLineIsAbout() {
         XCTAssertEqual(MascotTargets.of(line: "Дальше «Посылка» в 17:30, можно потратить 5 591 ₸.", tab: .today), ["today.next"])
-        XCTAssertEqual(MascotTargets.of(line: "Лимит на сегодня почти кончился", tab: .today), ["today.rings"])
+        XCTAssertEqual(MascotTargets.of(line: "Лимит на сегодня почти кончился", tab: .today), [], "money is not on Today")
         XCTAssertEqual(MascotTargets.of(line: "Сегодня можно потратить 4 500 ₸.", tab: .money), ["money.canSpend"])
         XCTAssertEqual(MascotTargets.of(line: "Серия «Зарядка» под угрозой", tab: .today), ["today.habits"])
         XCTAssertEqual(MascotTargets.of(line: "Сегодня ещё без тренировки.", tab: .workout).first, "workout.hero")

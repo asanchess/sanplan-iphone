@@ -30,61 +30,153 @@ extension MainTab {
 
 // MARK: - Bottom bar
 
+/// The glass capsule with the sections. A finger can press an icon or slide along the bar: the lit lens follows it
+/// in the colour of the section under it, and the section opens when the finger is lifted (as in iOS 26).
 struct ArnaTabBar: View {
     @Binding var selection: MainTab
     let tabs: [MainTab]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the finger is; resets itself when the system takes the touch away.
+    @GestureState private var finger: CGPoint? = nil
+    @State private var width: CGFloat = 0
+    static let height: CGFloat = 52
+    /// Lifted further than this above or below the bar, the finger opens nothing.
+    private static let reach: CGFloat = 44
+
+    private var cell: CGFloat { max(width / CGFloat(max(tabs.count, 1)), 1) }
+    private var touched: MainTab? { finger.flatMap(tab(at:)) }
+    private var lit: MainTab { touched ?? selection }
+
+    private func tab(at point: CGPoint) -> MainTab? {
+        guard width > 0, point.y > -Self.reach, point.y < Self.height + Self.reach else { return nil }
+        return Self.tab(at: point.x, width: width, tabs: tabs)
+    }
+
+    /// The section under a point of the bar; past an end it is the last one on that side.
+    static func tab(at x: CGFloat, width: CGFloat, tabs: [MainTab]) -> MainTab? {
+        guard !tabs.isEmpty, width > 0 else { return nil }
+        return tabs[min(max(Int(x / width * CGFloat(tabs.count)), 0), tabs.count - 1)]
+    }
+
+    private func open(_ tab: MainTab) {
+        guard tab != selection else { return }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.22)) { selection = tab }
+    }
+
+    private var lensX: CGFloat {
+        if let finger, touched != nil { return min(max(finger.x - cell / 2, 0), max(width - cell, 0)) }
+        return CGFloat(tabs.firstIndex(of: selection) ?? 0) * cell
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
-                let on = tab == selection
-                Button {
-                    guard tab != selection else { return }
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.22)) { selection = tab }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.barIcon)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(on ? tab.accent : DS.Colors.textMuted)
-                            .frame(width: 52, height: 30)
-                            .background {
-                                if on {
-                                    RoundedRectangle(cornerRadius: 9)
-                                        .fill(tab.accent.opacity(0.2))
-                                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(tab.accent, lineWidth: 2))
-                                        .background(RoundedRectangle(cornerRadius: 9).fill(DS.Colors.drop).offset(y: 2))
-                                        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.14, d: 1, tx: 2, ty: 0))
-                                }
-                            }
+                let on = tab == lit
+                VStack(spacing: 2) {
+                    Image(systemName: tab.barIcon)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(on ? tab.accent : DS.Colors.textSecondary)
+                        .frame(height: 24)
+                    if on {
                         Text(tab.title)
                             .font(DS.Fonts.text(11, .bold, relativeTo: .caption2))
-                            .foregroundColor(on ? DS.Colors.textPrimary : DS.Colors.textMuted)
+                            .foregroundColor(DS.Colors.textPrimary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .minimumScaleFactor(0.7)
+                            .padding(.horizontal, 3)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(PressScaleStyle())
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.height)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                .accessibilityAddTraits(tab == selection ? [.isSelected, .isButton] : .isButton)
+                .accessibilityAction { open(tab) }
                 .accessibilityIdentifier("tab-\(tab.rawValue)")
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
+        .background(alignment: .leading) { lens }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .updating($finger) { value, state, _ in state = value.location }
+                .onEnded { value in
+                    if let target = tab(at: value.location) { open(target) }
+                }
+        )
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: lensX)
+        .sensoryFeedback(.selection, trigger: touched) { old, new in new != nil && new != (old ?? selection) }
+        .padding(5)
+        .barGlass(in: Capsule())
+        // The icons and their labels keep their size, like the system's own bar.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("arna-tab-bar")
         // The mascot's lane sits right above this edge, wherever the bar ends up.
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { MascotCenter.shared.barTop = $0 }
-        .background(
-            UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22)
-                .fill(DS.Colors.navBar)
-                .ignoresSafeArea(edges: .bottom)
-        )
     }
+
+    private var lens: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return shape
+            .fill(LinearGradient(colors: [lit.accent.opacity(0.42), lit.accent.opacity(0.16)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(lit.accent, lineWidth: 1.5))
+            .shadow(color: lit.accent.opacity(0.45), radius: 8)
+            .frame(width: cell, height: Self.height)
+            .offset(x: lensX)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The round glass «+» on the bar's line. In «Планы» and «Деньги» it opens the section's own field and turns into «×».
+struct ArnaPlusButton: View {
+    let accent: Color
+    let hint: String
+    let isOpen: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundColor(accent)
+                .rotationEffect(.degrees(isOpen ? 45 : 0))
+                .frame(width: ArnaTabBar.height + 10, height: ArnaTabBar.height + 10)
+                .barGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .animation(.easeOut(duration: 0.2), value: isOpen)
+        .tourTarget("shell.capture")
+        .keyboardShortcut("n", modifiers: .command)
+        .accessibilityLabel(isOpen ? "Закрыть поле" : "Записать")
+        .accessibilityHint(isOpen ? "" : hint)
+        .accessibilityIdentifier("shell-plus")
+    }
+}
+
+private struct BarGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(DS.Colors.surface, in: shape)
+                .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 1).allowsHitTesting(false))
+        } else {
+            content
+                .glassEffect(.regular.tint(DS.Colors.surface.opacity(0.55)).interactive(), in: shape)
+                .overlay(shape.strokeBorder(DS.Colors.edge.opacity(0.8), lineWidth: 1).allowsHitTesting(false))
+        }
+    }
+}
+
+extension View {
+    /// The bar's glass in our colours; «Уменьшение прозрачности» gets an opaque block instead.
+    func barGlass<S: InsettableShape>(in shape: S) -> some View { modifier(BarGlass(shape: shape)) }
 }
 
 /// Keeps a tab's screen alive once opened (no reload on return) and lets the new one rise in.
@@ -143,8 +235,8 @@ private struct ShellRoot: ViewModifier {
 }
 
 extension View {
-    /// Apply at the root inside a NavigationStack / NavigationSplitView column: keeps content and its
-    /// «+» above the shared bottom bar and hides the whole tab from accessibility while it is in the background.
+    /// Apply at the root inside a NavigationStack / NavigationSplitView column: keeps content
+    /// above the shared bottom bar and hides the whole tab from accessibility while it is in the background.
     func shellRoot() -> some View { modifier(ShellRoot()) }
 }
 
@@ -206,7 +298,7 @@ struct UndoToast: View {
                     .foregroundColor(DS.Colors.ink)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
-                    .background(DS.Colors.today, in: Capsule())
+                    .background(DS.Colors.lilac, in: Capsule())
                     .buttonStyle(PressScaleStyle())
                     .accessibilityIdentifier("undo-button")
             }
@@ -353,7 +445,7 @@ struct RecentlyDeletedScreen: View {
             .padding(.top, 18)
             .padding(.bottom, 24)
         }
-        .background(DS.Colors.backdrop.ignoresSafeArea())
+        .background(SectionBackdrop())
         .toolbar(.hidden, for: .navigationBar)
         // `presenting:` hands the request to the buttons even after the binding has been reset by the dismissal.
         .alert(purgeTitle, isPresented: Binding(get: { purgeRequest != nil }, set: { if !$0 { purgeRequest = nil } }),

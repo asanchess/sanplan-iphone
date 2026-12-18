@@ -6,53 +6,11 @@ import SwiftUI
 /// Canvas colours used only in «Планы».
 enum PlansStyle {
     /// Border of an empty check box and of an open timeline dot (#5A4A8A).
-    static let boxBorder = DS.Colors.dyn(0xCFC3EA, 0x5A4A8A)
+    static let boxBorder = DS.Colors.dyn(0x8E7CC2, 0x8F7FC4)
     /// A habit tile whose norm for the day is reached (#2C3F6B).
     static let doneTile = DS.Colors.dyn(0xDCE7FB, 0x2C3F6B)
-    /// Track of a goal bar (#33295A).
-    static let goalTrack = DS.Colors.dyn(0xE9E2F6, 0x33295A)
-}
-
-// MARK: - Backdrop
-
-/// The soft glow and dot pattern in the top-right corner of the canvas.
-struct PlansBackdrop: View {
-    @Environment(\.sectionAccent) private var accent
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.clear
-            // radial-gradient(circle, accent 22% → 0 at 68%) on a 320 pt circle at right -90, top -110.
-            Circle()
-                .fill(RadialGradient(colors: [accent.opacity(0.22), accent.opacity(0)], center: .center, startRadius: 0, endRadius: 154))
-                .frame(width: 320, height: 320)
-                .offset(x: 90, y: -110)
-            // 11 pt dot grid, faded out from 72% / 28% of a 230 pt square at right -30, top -30.
-            Canvas { context, size in
-                let center = CGPoint(x: size.width * 0.72, y: size.height * 0.28)
-                let fade: CGFloat = 159
-                var y: CGFloat = 5.5
-                while y < size.height {
-                    var x: CGFloat = 5.5
-                    while x < size.width {
-                        let distance = hypot(x - center.x, y - center.y)
-                        let alpha = max(0, 1 - distance / fade)
-                        if alpha > 0 {
-                            context.opacity = Double(alpha)
-                            context.fill(Path(ellipseIn: CGRect(x: x - 1.9, y: y - 1.9, width: 3.8, height: 3.8)), with: .color(accent))
-                        }
-                        x += 11
-                    }
-                    y += 11
-                }
-            }
-            .frame(width: 230, height: 230)
-            .opacity(0.3)
-            .offset(x: 30, y: -30)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
+    /// Track of a goal bar.
+    static let goalTrack = DS.Colors.hairline
 }
 
 // MARK: - Bars

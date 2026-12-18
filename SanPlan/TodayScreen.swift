@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Home, ported 1:1 from docs/design/canvas-r5/Main.html (round 6):
-/// header · «Главное сейчас» · three rings · «Дальше сегодня» · habits · goals · pinned notes · «Прогресс недели» · «Итоги дня».
-/// Habits, goals and notes are not on the canvas; they keep their phone-5 function in the same style and hide while empty.
-/// Every card that points into another section opens the exact place through `DeepLinks`.
+/// Home (docs/design/ui-2026-12/02-today.webp), one screen without scrolling on an iPhone 15:
+/// header · «Сейчас» with the rings · «Дальше по дню» · habits · the week's goal with the streak.
+/// Money, pinned notes, the week's progress and «Итоги дня» live in their own places; the evening reminder still opens «Итоги» here.
 public struct TodayScreen: View {
     @ObservedObject var plans: PlanStore
     @ObservedObject var finance: FinanceStore
@@ -24,17 +23,21 @@ public struct TodayScreen: View {
     var onOpenHabits: (() -> Void)? = nil
     /// Grows when the day-review reminder is tapped (ReviewNotifications); opens «Итоги» on the day.
     var reviewRequest: Int = 0
+    /// Opens «Планы» with the field for a new plan.
+    var onAddPlan: () -> Void = {}
     /// Owned by AppModel so Plans (spheres) sees the same week ratings.
     @ObservedObject var review: ReviewStore
     @ObservedObject private var goals = GoalStore.shared
     @ObservedObject private var habitStore = HabitStore.shared
     /// A section that is off leaves no tile, ring or line here (its data stays).
     @ObservedObject private var sections = SectionSettings.shared
-    @Environment(\.headerShortcuts) private var shortcuts
     /// Read so the whole screen is drawn again at midnight: date line, rings, «Дальше сегодня», the program day.
     @Environment(\.dayKey) private var dayKey
     @State private var summaryOpen = false
     @State private var summaryMode: SummaryScreen.Mode = .day
+    /// «ещё 4» under the first three rows was pressed.
+    @State private var showsWholeDay = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// «Настройки → Общие → Сегодня»: cards the owner switched off.
     @AppStorage(SectionPrefs.Key.todayHidden) private var hiddenCards = ""
 
@@ -43,48 +46,30 @@ public struct TodayScreen: View {
     public var body: some View {
         NavigationStack {
             ZStack {
-                DS.Colors.canvas.ignoresSafeArea()
-                TodayBackdrop()
+                SectionBackdrop()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: DS.Metrics.blockGap) {
                         ScreenHeader("Сегодня", kicker: Self.dateLine(Date())) {}
-                        // Dashboard order (owner 19.11, D-A): rings first, then «Сейчас», then the day line.
-                        if show(.rings), sections.isOn(.plans) || sections.isOn(.money) {
-                            ringsRow
-                                .tourTarget("today.rings")
-                        }
-                        if show(.now), sections.isOn(.plans) || sections.isOn(.workout) { heroCard }
+                        if show(.now), sections.isOn(.plans) || sections.isOn(.workout) { nowBlock }
                         if sections.isOn(.plans) {
-                            if show(.next) {
-                                nextSection
+                            if show(.next), !(show(.now) && dayIsEmpty) {
+                                nextBlock
                                     .tourTarget("today.next")
                             }
-                            if show(.habits) {
-                                habitsSection
-                                    .tourTarget("today.habits")
-                            }
-                            if show(.goals) { goalsSection }
-                        }
-                        if show(.notes), sections.isOn(.notes) { pinnedNotesSection }
-                        if show(.progress) {
-                            progressCard
-                                .tourTarget("today.progress")
-                        }
-                        if show(.review) {
-                            reviewButton
-                                .tourTarget("today.review")
+                            if show(.habits) { habitsBlock }
+                            if show(.goals) { goalBlock }
                         }
                     }
                     .padding(.horizontal, DS.Metrics.screenGutter)
-                    .padding(.top, 18)
-                    .padding(.bottom, 24)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
                 }
                 .tourScrollHost()
                 .refreshable { await plans.reload() }
             }
             // «ДОН!» when the last task of the day is ticked.
             .donStamp(on: AnimeWin.allDone(todayItems.filter { $0.item.kind == "task" && $0.item.date == reviewDay }.map { $0.item.completed == true }))
-            .shellCaptureButton()
+            .shellRoot()
             .toolbar(.hidden, for: .navigationBar)
         }
         .onChange(of: reviewRequest) { _, _ in openSummary(.day) }
@@ -149,14 +134,16 @@ public struct TodayScreen: View {
 
     private var reviewDay: String { PlanDomain.today(timeZone: plans.timeZone) }
 
-    private static func minuteNow(in zone: TimeZone) -> Int {
+    private var zone: TimeZone { TimeZone(identifier: plans.timeZone) ?? .current }
+
+    private static func minute(of date: Date, in zone: TimeZone) -> Int {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let parts = calendar.dateComponents([.hour, .minute], from: Date())
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
-    // MARK: Главное сейчас
+    // MARK: Сейчас
 
     private var activeSession: WorkoutSessionState? {
         workouts.activeSession.flatMap { $0.phase != .complete ? $0 : nil }
@@ -202,88 +189,82 @@ public struct TodayScreen: View {
         )
     }
 
-    /// Without «Планы» an empty hero would only point at a section that is off: then there is no hero.
+    /// The plan the hero shows; it is not repeated in «Дальше по дню».
+    private func heroPlan(_ hero: TodayHero) -> AgendaItem? { hero.kind == .plan ? openToday.first : nil }
+
+    /// Without «Планы» an empty hero would only point at a section that is off: then there is no block.
     @ViewBuilder
-    private var heroCard: some View {
+    private var nowBlock: some View {
         let hero = self.hero
         if hero.kind != .empty || sections.isOn(.plans) {
-            TodayHeroCard(hero: hero, open: { heroOpen(hero) }, primary: { heroPrimary(hero) })
-                .tourTarget("today.hero")
+            let plan = heroPlan(hero)
+            let habits = sections.isOn(.plans) ? habitsSummary : nil
+            let left = hero.kind == .empty ? (habits?.rows ?? []).filter { !$0.done }.prefix(3).map(\.title) : []
+            TimelineView(.everyMinute) { context in
+                TodayNowBlock(
+                    heading: hero.kind == .activeWorkout || hero.kind == .nextWorkout ? hero.kicker : "Сейчас",
+                    title: left.isEmpty ? hero.title : "Осталось отметить",
+                    facts: heroFacts(hero, plan: plan, now: Self.minute(of: context.date, in: zone)),
+                    lines: left,
+                    rings: show(.rings) && sections.isOn(.plans) ? rings(habits) : [],
+                    actionTitle: isTask(plan) ? "Готово" : hero.action,
+                    open: { if left.isEmpty { heroOpen(hero) } else { open(.habits) } },
+                    primary: { heroPrimary(hero, plan: plan) }
+                )
+            }
+            .tourTarget("today.hero")
         }
+    }
+
+    private func heroFacts(_ hero: TodayHero, plan: AgendaItem?, now: Int) -> [TodayFact] {
+        guard let plan else {
+            return hero.detail.components(separatedBy: " · ").filter { !$0.isEmpty }
+                .map { TodayFact(icon: $0.contains("минут") ? "clock" : "dumbbell", text: $0) }
+        }
+        guard let start = plan.startMin, plan.item.allDay != true else { return [] }
+        return [TodayFact(icon: "calendar", text: plan.displayTime), TodayFact(icon: "clock", text: TodayFormat.until(start, now: now))]
+    }
+
+    private func rings(_ habits: HabitsSummaryBlock?) -> [TodayRingModel] {
+        let day = plans.daySummary(for: reviewDay)
+        return [
+            TodayRingModel(name: "Планы", icon: "checklist", done: day.done, total: day.total, color: DS.Colors.today,
+                           action: { open(.plansAll) }),
+            TodayRingModel(name: "Привычки", icon: "repeat", done: habits?.done ?? 0, total: habits?.total ?? 0,
+                           color: DS.Colors.lilac, action: { open(.habits) }),
+        ]
+    }
+
+    /// A saved task can be ticked; an event or an unsaved draft cannot.
+    private func isTask(_ agenda: AgendaItem?) -> Bool {
+        guard let agenda else { return false }
+        return agenda.item.kind == "task" && plans.plans.contains { $0.id == agenda.id }
+    }
+
+    private func toggle(_ agenda: AgendaItem) {
+        Task { await plans.toggleTaskCompletion(id: agenda.id, completed: agenda.item.completed != true) }
     }
 
     private func heroOpen(_ hero: TodayHero) {
         switch hero.kind {
         case .activeWorkout, .workout, .nextWorkout: selectedTab = .workout
-        case .plan, .empty: if sections.isOn(.plans) { open(.plansAll) }
+        case .plan: open(.plansAll)
+        case .empty: onAddPlan()
         }
     }
 
-    private func heroPrimary(_ hero: TodayHero) {
+    private func heroPrimary(_ hero: TodayHero, plan: AgendaItem?) {
+        if let plan, isTask(plan) {
+            toggle(plan)
+            return
+        }
         if hero.kind == .workout, activeSession == nil, let day = programDay(today: true) {
             workouts.startWorkout(day: day)
         }
         heroOpen(hero)
     }
 
-    // MARK: Три круга
-
-    private var ringsRow: some View {
-        let planDay = plans.daySummary(for: reviewDay)
-        let habitDay = habitStore.daySummary(for: reviewDay)
-        return HStack(spacing: 10) {
-            if sections.isOn(.plans) {
-            TodayRing(
-                name: "Планы",
-                value: planDay.total > 0 ? "\(planDay.done)/\(planDay.total)" : "—",
-                fraction: planDay.total > 0 ? Double(planDay.done) / Double(planDay.total) : 0,
-                color: DS.Colors.plans,
-                spoken: planDay.total > 0 ? "Планы: \(planDay.done) из \(planDay.total)" : "Задач на сегодня нет",
-                action: { open(.plansAll) }
-            )
-            TodayRing(
-                name: "Привычки",
-                value: habitDay.total > 0 ? "\(habitDay.done)/\(habitDay.total)" : "—",
-                fraction: habitDay.total > 0 ? Double(habitDay.done) / Double(habitDay.total) : 0,
-                color: DS.Colors.today,
-                spoken: habitDay.total > 0 ? "Привычки: \(habitDay.done) из \(habitDay.total)" : "Привычек на сегодня нет",
-                action: { open(.habits) }
-            )
-            }
-            if sections.isOn(.money), show(.moneyRing) { moneyRing }
-        }
-    }
-
-    /// «Можно потратить сегодня» against the day's share of the limits; without limits, the balance; else a dash.
-    private var moneyRing: some View {
-        let spend = finance.canSpendToday(on: reviewDay)
-        let fallback = finance.summary?.spendableMinor ?? finance.summary?.balanceMinor
-        let value: String
-        let fraction: Double
-        let name: String
-        let spoken: String
-        if let spend {
-            value = TodayFormat.short(spend.amount)
-            let limit = spend.dayLimit ?? 0
-            fraction = limit > 0 ? min(max(Double(spend.amount) / Double(limit), 0), 1) : 0
-            name = "Осталось, ₸"
-            spoken = "\(CanSpendLine.title(amount: spend.amount)). \(spend.basis)"
-        } else if let fallback {
-            value = TodayFormat.short(fallback / 100)
-            fraction = 0
-            name = "Баланс, ₸"
-            spoken = "Баланс \(ReviewFormat.tenge(fallback)). \(finance.canSpendGap(on: reviewDay) ?? "")"
-        } else {
-            value = "—"
-            fraction = 0
-            name = "Осталось, ₸"
-            spoken = "Учёт денег не начат"
-        }
-        return TodayRing(name: name, value: value, fraction: fraction, color: DS.Colors.money, spoken: spoken,
-                         action: { open(.moneyOverview(.week)) })
-    }
-
-    // MARK: Дальше сегодня
+    // MARK: Дальше по дню
 
     /// Today's plans (done ones stay, struck through); drafts that were never saved are not shown.
     private var todayItems: [AgendaItem] {
@@ -295,241 +276,138 @@ public struct TodayScreen: View {
         }
     }
 
-    private var nextSection: some View {
-        let items = todayItems
-        let later = items.isEmpty ? Array(plans.upcomingAgenda.filter { $0.displayDate != reviewDay }.prefix(3)) : []
-        let saved = Set(plans.plans.map(\.id))
-        let zone = TimeZone(identifier: plans.timeZone) ?? .current
-        let now = Self.minuteNow(in: zone)
+    /// Nothing to list: «Сейчас» already says so and offers to plan, a second empty block would only repeat it.
+    private var dayIsEmpty: Bool { hero.kind == .empty && todayItems.isEmpty && plans.upcomingAgenda.isEmpty }
+
+    /// What is left today, then what is done; three rows until «ещё» is pressed.
+    private var nextBlock: some View {
+        let heroID = heroPlan(hero)?.id
+        let items = todayItems.filter { $0.id != heroID }
+        let left = items.filter { $0.item.completed != true }.map { dayRow($0) }
         let workoutRows = DayTimeline.marks(agenda: [], day: reviewDay,
                                             workouts: sections.isOn(.workout) ? workouts.records : [], timeZone: zone)
             .map { DayTimelineRow(id: $0.id, minute: $0.minute, title: $0.title, done: true, agenda: nil) }
-        let planRows = items.map {
-            DayTimelineRow(id: "plan-\($0.id)", minute: $0.item.allDay == true ? nil : $0.startMin,
-                           title: $0.item.title, done: $0.item.completed == true, agenda: $0)
-        }
-        let rows = (planRows + workoutRows).sorted { ($0.minute ?? Int.max) < ($1.minute ?? Int.max) }
-        let nowIndex = rows.firstIndex { ($0.minute ?? Int.max) > now } ?? rows.count
-        return VStack(alignment: .leading, spacing: 10) {
-            TodaySectionTitle(
-                title: items.isEmpty && !later.isEmpty ? "Дальше" : "Дальше сегодня",
-                link: "Все планы",
-                linkAction: { open(.plansAll) },
-                icon: (name: "alarm", label: "Будильники", action: { open(.alarms) })
-            )
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index == nowIndex { nowLine(now) }
-                timeRow(row, past: (row.minute ?? Int.max) < now, saved: saved)
+        let done = items.filter { $0.item.completed == true }.map { dayRow($0) } + workoutRows
+        let later = todayItems.isEmpty ? Array(plans.upcomingAgenda.filter { $0.displayDate != reviewDay }.prefix(3)) : []
+        let first = Array(left.prefix(3))
+        let rest = left.count - first.count + done.count
+        let shown = showsWholeDay ? left + done : first
+        return VStack(alignment: .leading, spacing: 4) {
+            BlockLink(title: todayItems.isEmpty && !later.isEmpty ? "Дальше" : "Дальше по дню", destination: "Все планы") { open(.plansAll) }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
+                if index > 0 { rowDivider }
+                nextRow(row)
             }
-            if !rows.isEmpty && nowIndex == rows.count { nowLine(now) }
-            ForEach(later) { agenda in
-                TodayCheckRow(title: agenda.item.title, trailing: Self.when(agenda), done: false, checkable: false) {
-                    open(.plansAll)
+            ForEach(Array(later.enumerated()), id: \.element.id) { index, agenda in
+                if index > 0 { rowDivider }
+                TodayNextRow(title: agenda.item.title, time: Self.when(agenda), icon: icon(agenda.item), color: color(agenda.item),
+                             done: false, open: { open(.plansAll) }, tick: nil)
+            }
+            if left.isEmpty && later.isEmpty {
+                AddTile(title: "Добавить план", action: onAddPlan)
+                    .padding(.top, 4)
+            }
+            if rest > 0 {
+                let more = left.count > 3 ? TodaySummary.moreText(rest) : "Готово · \(done.count)"
+                Button { withAnimation(.easeOut(duration: 0.2)) { showsWholeDay.toggle() } } label: {
+                    Text(showsWholeDay ? "Свернуть" : more)
+                        .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                        .contentShape(Rectangle().inset(by: -10))
                 }
-            }
-            if rows.isEmpty && later.isEmpty {
-                TodayInfoRow(title: "Ближайших планов нет", caption: "Добавить план — в разделе «Планы»", icon: "plus",
-                             iconColor: DS.Colors.plans, hint: "Открыть планы") { open(.plansAll) }
-                    .accessibilityLabel("Добавить план")
+                .buttonStyle(.plain)
+                .accessibilityHint(showsWholeDay ? "" : "Показать весь день")
             }
         }
+        .padding(12)
+        .block()
     }
 
-    /// «09:00  Тренировка»: time column, then the row; past rows are dimmed. Saved tasks stay checkable.
-    private func timeRow(_ row: DayTimelineRow, past: Bool, saved: Set<String>) -> some View {
-        let agenda = row.agenda
-        let checkable = agenda.map { $0.item.kind == "task" && saved.contains($0.id) } ?? false
-        let time = row.minute.map(TodayFormat.clock) ?? ""
-        return HStack(spacing: 10) {
-            Text(time)
-                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                .monospacedDigit()
-                .foregroundColor(past ? DS.Colors.textSecondary : DS.Colors.textPrimary)
-                .frame(width: 52, alignment: .leading)
-                .accessibilityHidden(true)
-            TodayCheckRow(
-                title: row.title,
-                trailing: "",
-                done: agenda != nil && row.done,
-                checkable: checkable,
-                busy: agenda.map { plans.pendingTaskIds.contains($0.id) } ?? false
-            ) {
-                if checkable, let agenda {
-                    Task { await plans.toggleTaskCompletion(id: agenda.id, completed: !row.done) }
-                } else {
-                    open(.plansAll)
-                }
-            }
-            .opacity(past ? 0.6 : 1)
-            .accessibilityLabel(time.isEmpty ? row.title : "\(time), \(row.title)")
-        }
+    private var rowDivider: some View {
+        Rectangle().fill(DS.Colors.hairline).frame(height: 1).padding(.leading, 44).accessibilityHidden(true)
     }
 
-    /// Thin accent line with the current time between the past and the next item.
-    private func nowLine(_ minute: Int) -> some View {
-        HStack(spacing: 10) {
-            Text(TodayFormat.clock(minute))
-                .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                .monospacedDigit()
-                .foregroundColor(DS.Colors.accent)
-                .frame(width: 52, alignment: .leading)
-            Rectangle().fill(DS.Colors.accent).frame(height: 2)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Сейчас \(TodayFormat.clock(minute))")
+    private func dayRow(_ agenda: AgendaItem) -> DayTimelineRow {
+        DayTimelineRow(id: "plan-\(agenda.id)", minute: agenda.item.allDay == true ? nil : agenda.startMin,
+                       title: agenda.item.title, done: agenda.item.completed == true, agenda: agenda)
     }
 
-    // MARK: Привычки · цели · заметки (phone-5, в стиле холста)
-
-    @ViewBuilder
-    private var habitsSection: some View {
-        if let block = TodayHabitsSummary.make(habits: habitStore.habits, marks: habitStore.marks, day: reviewDay, context: habitStore.context) {
-            VStack(alignment: .leading, spacing: 10) {
-                TodaySectionTitle(title: "Привычки · \(block.done) из \(block.total)", link: "Все привычки", linkAction: { open(.habits) })
-                ForEach(block.rows) { row in
-                    TodayCheckRow(
-                        title: row.title,
-                        trailing: row.auto ? "авто" : "",
-                        done: row.done,
-                        checkable: !row.auto,
-                        caption: row.detail
-                    ) {
-                        if row.auto {
-                            open(.habits)
-                        } else if let habit = habitStore.habits.first(where: { $0.id == row.id }) {
-                            habitStore.tapUndoable(habit, on: reviewDay)
-                        }
-                    }
-                }
-                TodayMoreLine(count: block.more)
-            }
-        }
-    }
-
-    /// Two or three active goals; the week goal comes first.
-    @ViewBuilder
-    private var goalsSection: some View {
-        let weekId = goals.weekGoal(today: reviewDay)?.goal.id
-        if let block = GoalsSummary.make(goals: goals.goals, weekGoalId: weekId, progressOf: { goals.progress(for: $0, today: reviewDay) }) {
-            VStack(alignment: .leading, spacing: 10) {
-                TodaySectionTitle(title: "Цели", link: "Все цели", linkAction: { open(.goals) })
-                ForEach(block.rows) { row in
-                    TodayInfoRow(
-                        title: row.isWeek ? "Цель недели · \(row.title)" : row.title,
-                        caption: row.text,
-                        fraction: row.fraction,
-                        hint: "Открыть цели"
-                    ) { open(.goals) }
-                }
-                TodayMoreLine(count: block.more)
-            }
-        }
-    }
-
-    /// Pinned notes are the favourites: no separate star.
-    @ViewBuilder
-    private var pinnedNotesSection: some View {
-        if let block = PinnedNotesSummary.make(notes: notes?.notes ?? []) {
-            VStack(alignment: .leading, spacing: 10) {
-                TodaySectionTitle(title: "Закреплённые заметки", link: "Все заметки", linkAction: { open(.notes) })
-                ForEach(block.rows) { row in
-                    TodayInfoRow(title: row.title, icon: "pin.fill", iconColor: DS.Colors.notes, hint: "Открыть заметки") { open(.notes) }
-                }
-                TodayMoreLine(count: block.more)
-            }
-        }
-    }
-
-    // MARK: Прогресс недели
-
-    private var weekMarks: [TodayWeekStrip.Mark] {
-        let start = ReviewCalendar.weekStart(reviewDay)
-        let end = ReviewCalendar.addDays(start, 6)
-        var active = Set<String>()
-        active.formUnion(plans.activityDays(from: start, to: end))
-        active.formUnion(finance.activityDays(from: start, to: end))
-        active.formUnion(workouts.activityDays(from: start, to: end))
-        active.formUnion(notes?.activityDays(from: start, to: end) ?? [])
-        active.formUnion(habitStore.activityDays(from: start, to: end))
-        active.formUnion(review.activityDays(from: start, to: end))
-        return ReviewCalendar.weekDays(startingAt: start).map { day in
-            if day == reviewDay { return active.contains(day) ? .todayActive : .today }
-            return day < reviewDay && active.contains(day) ? .active : .idle
-        }
-    }
-
-    /// This week up to today against the same days of the previous week.
-    private var weekSentence: String {
-        let start = ReviewCalendar.weekStart(reviewDay)
-        let beforeStart = ReviewCalendar.addDays(start, -7)
-        let beforeEnd = ReviewCalendar.addDays(reviewDay, -7)
-        return TodayWeekBrief.sentence(
-            spentNow: sections.isOn(.money) ? ReviewSummaries.financePeriod(finance.state, from: start, to: reviewDay).spentMinor : 0,
-            spentBefore: sections.isOn(.money) ? ReviewSummaries.financePeriod(finance.state, from: beforeStart, to: beforeEnd).spentMinor : 0,
-            workoutsNow: sections.isOn(.workout) ? workouts.periodSummary(from: start, to: reviewDay).completed : 0,
-            workoutsBefore: sections.isOn(.workout) ? workouts.periodSummary(from: beforeStart, to: beforeEnd).completed : 0
+    private func nextRow(_ row: DayTimelineRow) -> some View {
+        var tick: (() -> Void)?
+        if let agenda = row.agenda, isTask(agenda) { tick = { toggle(agenda) } }
+        return TodayNextRow(
+            title: row.title,
+            time: row.minute.map(TodayFormat.clock) ?? "",
+            icon: row.agenda.map { icon($0.item) } ?? "dumbbell.fill",
+            color: row.agenda.map { color($0.item) } ?? DS.Colors.workout,
+            done: row.done,
+            busy: row.agenda.map { plans.pendingTaskIds.contains($0.id) } ?? false,
+            open: { open(row.agenda == nil ? .workoutHistory(.week) : .plansAll) },
+            tick: tick
         )
     }
 
-    private var progressCard: some View {
-        let sentence = weekSentence
-        let streak = StreakLine.text(appStreak?(reviewDay))
-        return Button { shortcuts?.openProgress() } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SectionHeader("Прогресс недели")
-                    Text("Открыть")
-                        .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                        .foregroundColor(DS.Colors.today)
-                }
-                Text(sentence)
-                    .font(DS.Fonts.text(17, .semibold))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let streak {
-                    Text(streak)
-                        .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-                TodayWeekStrip(marks: weekMarks)
+    private func icon(_ item: PlanItem) -> String { TitleIcon.symbol(item.title) ?? (item.kind == "task" ? "checkmark" : "calendar") }
+    private func color(_ item: PlanItem) -> Color { item.kind == "task" ? DS.Colors.plans : DS.Colors.lilac }
+
+    // MARK: Привычки · цель недели
+
+    private var habitsSummary: HabitsSummaryBlock? {
+        if ScreenshotRoute.demoData {
+            let rows = PlansDemo.habits.map {
+                SummaryHabitRow(id: $0.id, title: $0.title, done: $0.count >= $0.goal, auto: $0.isAuto,
+                                detail: $0.goal > 1 ? "\($0.count) из \($0.goal)" : "")
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            return HabitsSummaryBlock(rows: rows, more: 0, done: rows.filter(\.done).count, total: rows.count)
         }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["Прогресс недели", sentence, streak ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Открыть прогресс")
-        .accessibilityAction { shortcuts?.openProgress() }
+        return TodayHabitsSummary.make(habits: habitStore.habits, marks: habitStore.marks, day: reviewDay, context: habitStore.context)
     }
 
-    // MARK: Итоги дня
-
-    private var reviewButton: some View {
-        let entry = review.day(reviewDay)
-        return Button { openSummary(.day) } label: {
-            HStack(spacing: 8) {
-                Text("Итоги дня")
-                if entry != nil {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .heavy))
-                        .foregroundColor(DS.Colors.today)
+    @ViewBuilder
+    private var habitsBlock: some View {
+        if let block = habitsSummary {
+            let colors = [DS.Colors.plans, DS.Colors.lilac, DS.Colors.money, DS.Colors.workout]
+            VStack(alignment: .leading, spacing: 8) {
+                BlockLink(title: block.more > 0 ? "Привычки · \(TodaySummary.moreText(block.more))" : "Привычки",
+                          destination: "Все привычки") { open(.habits) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 6) {
+                    ForEach(Array(block.rows.enumerated()), id: \.element.id) { index, row in
+                        // The colour belongs to the habit, so ticking (which moves the tile) does not repaint it.
+                        let place = habitStore.habits.firstIndex { $0.id == row.id } ?? index
+                        TodayHabitTile(row: row, color: colors[place % colors.count]) {
+                            if row.auto {
+                                open(.habits)
+                            } else if let habit = habitStore.habits.first(where: { $0.id == row.id }) {
+                                habitStore.tapUndoable(habit, on: reviewDay)
+                            }
+                        }
+                    }
                 }
             }
-            .font(DS.Fonts.text(17, .bold))
-            .foregroundColor(DS.Colors.textPrimary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.Colors.hairline, lineWidth: 1.5))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(12)
+            .block()
+            .tourTarget("today.habits")
         }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityValue(entry == nil ? "" : "сохранены")
-        .accessibilityHint("День и неделя: сводка, оценка, заметка")
+    }
+
+    /// The week's goal, else the first active one.
+    private var firstGoal: SummaryGoalRow? {
+        if ScreenshotRoute.demoData {
+            return SummaryGoalRow(id: "demo", title: "3 тренировки", text: "2 из 3", fraction: 2.0 / 3, isWeek: true)
+        }
+        let weekId = goals.weekGoal(today: reviewDay)?.goal.id
+        return GoalsSummary.make(goals: goals.goals, weekGoalId: weekId, progressOf: { goals.progress(for: $0, today: reviewDay) })?.rows.first
+    }
+
+    /// The goal and the streak in one block; nothing while there is neither.
+    @ViewBuilder
+    private var goalBlock: some View {
+        let streak = ScreenshotRoute.demoData ? 4 : appStreak?(reviewDay).days ?? 0
+        let goal = firstGoal
+        if goal != nil || streak > 0 {
+            TodayGoalBlock(goal: goal, streakDays: streak) { open(.goals) }
+        }
     }
 
     // MARK: Helpers
@@ -571,15 +449,5 @@ public struct TodayScreen: View {
         parser.locale = Locale(identifier: "ru_RU")
         parser.dateFormat = "d MMMM"
         return "\(parser.string(from: date)), \(agenda.displayTime)"
-    }
-
-    /// Amounts are stored in tiyn; whole tenge are enough for a summary.
-    static func kzt(_ minor: Int64) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.maximumFractionDigits = 0
-        let value = formatter.string(from: NSNumber(value: Double(minor) / 100)) ?? "\(minor / 100)"
-        return "\(value) ₸"
     }
 }

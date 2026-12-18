@@ -13,46 +13,11 @@ enum TrainingPalette {
     /// Number badge behind the exercise index.
     static let badge = DS.Colors.dyn(0xF3E3E0, 0x3A2A3F)
     /// Empty part of a timer or chart.
-    static let track = DS.Colors.dyn(0xE9E2F6, 0x33295A)
+    static let track = DS.Colors.hairline
     /// Dashed outline of a rest day in the week row.
     static let restDay = DS.Colors.dyn(0xCFC3EA, 0x5A4A8A)
     /// Bars that are not highlighted in a chart.
     static let quietBar = DS.Colors.hex(0x82544D)
-}
-
-/// The glow and the dot field in the top right corner of every Training screen.
-struct TrainingBackdrop: View {
-    @Environment(\.sectionAccent) private var accent
-
-    var body: some View {
-        let dot = accent
-        ZStack(alignment: .topTrailing) {
-            DS.Colors.canvas
-            Circle()
-                .fill(RadialGradient(colors: [accent.opacity(0.22), accent.opacity(0)], center: .center, startRadius: 0, endRadius: 160))
-                .frame(width: 320, height: 320)
-                .offset(x: 90, y: -110)
-            Canvas { context, size in
-                let step: CGFloat = 11
-                var y: CGFloat = step / 2
-                while y < size.height {
-                    var x: CGFloat = step / 2
-                    while x < size.width {
-                        context.fill(Path(ellipseIn: CGRect(x: x - 0.85, y: y - 0.85, width: 1.7, height: 1.7)), with: .color(dot))
-                        x += step
-                    }
-                    y += step
-                }
-            }
-            .frame(width: 230, height: 230)
-            .opacity(0.3)
-            .mask(RadialGradient(colors: [.black, .clear], center: .topTrailing, startRadius: 0, endRadius: 230))
-            .offset(x: 30, y: -30)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 }
 
 /// «ПЛАН», «ВСЕ УПРАЖНЕНИЯ»: 13 bold capitals with wide tracking.

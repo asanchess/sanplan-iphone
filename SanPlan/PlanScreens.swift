@@ -22,6 +22,8 @@ public struct PlanScreen: View {
     /// Bumped by «Сегодня» to open the habits view.
     private let habitsRequest: Int
 
+    /// The «+» of the bar opens and closes the field; the words in it stay either way.
+    @Binding private var fieldOpen: Bool
     @State private var viewMode: ViewMode = .day
     @State private var section: PlansSection = PlansSection.stored()
     @State private var isShowingAlarms: Bool = false
@@ -61,7 +63,8 @@ public struct PlanScreen: View {
         savingsOptions: [GoalSavingsOption] = [],
         weekRatings: [WeekReview] = [],
         goalsRequest: Int = 0,
-        habitsRequest: Int = 0
+        habitsRequest: Int = 0,
+        fieldOpen: Binding<Bool> = .constant(true)
     ) {
         self.store = store
         self.recorder = recorder
@@ -75,6 +78,7 @@ public struct PlanScreen: View {
         self.weekRatings = weekRatings
         self.goalsRequest = goalsRequest
         self.habitsRequest = habitsRequest
+        self._fieldOpen = fieldOpen
     }
 
     private var isDemo: Bool { ScreenshotRoute.demoData }
@@ -97,10 +101,7 @@ public struct PlanScreen: View {
 
     private var planBody: some View {
         ZStack {
-            DS.Colors.canvas.ignoresSafeArea()
-            PlansBackdrop()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+            SectionBackdrop()
 
             VStack(spacing: 0) {
                 topBar
@@ -131,8 +132,14 @@ public struct PlanScreen: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
-                        ArnaSegmented("Раздел планов", selection: $section, options: PlansSection.allCases.map { ($0, $0.rawValue) })
-                            .tourTarget("plans.sections")
+                        HStack(spacing: 8) {
+                            ArnaSegmented("Раздел планов", selection: $section, options: PlansSection.allCases.map { ($0, $0.rawValue) })
+                                .tourTarget("plans.sections")
+                            CircleIconButton(icon: "alarm", accessibilityLabel: "Будильники") {
+                                isShowingAlarms = true
+                            }
+                            .tourTarget("plans.alarms")
+                        }
 
                         if recorder.isRecordingOrPaused {
                             recorderSection
@@ -161,8 +168,9 @@ public struct PlanScreen: View {
                     if !isDemo { await store.reload() }
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if !recorder.isRecordingOrPaused {
+                    if !recorder.isRecordingOrPaused && fieldShown {
                         composer
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
             }
@@ -261,27 +269,14 @@ public struct PlanScreen: View {
 
     // MARK: - Header
 
-    /// «5 ДЕЛ · 4 ПРИВЫЧКИ · 2 ЦЕЛИ» from the canvas: tasks for today, active habits and goals.
+    /// «5 ДЕЛ · 2 ГОТОВО»: today's tasks; habits and goals count themselves on their own tabs.
     private var plansKicker: String {
-        let tasks = store.daySummary(for: today).total
-        let habitCount = isDemo ? PlansDemo.habits.count : habits.activeHabits.count
-        let goalCount = isDemo ? PlansDemo.goals.count : goals.activeGoals.count
-        // Zero counts say nothing and push the tag past the header buttons, so only non-zero parts are shown.
-        let parts: [String] = [
-            (tasks, ReviewFormat.plural(tasks, "дело", "дела", "дел")),
-            (habitCount, ReviewFormat.plural(habitCount, "привычка", "привычки", "привычек")),
-            (goalCount, ReviewFormat.plural(goalCount, "цель", "цели", "целей"))
-        ].filter { $0.0 > 0 }.map { $0.1 }
-        return parts.isEmpty ? ReviewFormat.plural(0, "дело", "дела", "дел") : parts.joined(separator: " · ")
+        let day = store.daySummary(for: today)
+        return ReviewFormat.plural(day.total, "дело", "дела", "дел") + (day.done > 0 ? " · \(day.done) готово" : "")
     }
 
     private var topBar: some View {
-        ScreenHeader("Планы", kicker: plansKicker) {
-            CircleIconButton(icon: "alarm", accessibilityLabel: "Будильники") {
-                isShowingAlarms = true
-            }
-            .tourTarget("plans.alarms")
-        }
+        ScreenHeader("Планы", kicker: plansKicker) {}
     }
 
     // MARK: - Tabs
@@ -318,7 +313,7 @@ public struct PlanScreen: View {
                 store.dayAgenda,
                 showDate: false,
                 emptyTitle: "На этот день планов нет",
-                emptyMessage: "Напишите или продиктуйте внизу.",
+                emptyMessage: "Нажмите «+» и напишите или продиктуйте.",
                 icon: "calendar"
             )
         case .week:
@@ -904,15 +899,21 @@ public struct PlanScreen: View {
     private func cancelPreview() {
         if !previewSource.isEmpty && inputs.plans.isEmpty {
             inputs.edit(previewSource, for: .plans)
+            fieldOpen = true
         }
         clearPreview()
     }
 
     // MARK: - Bottom field
 
+    private var fieldShown: Bool {
+        fieldOpen || store.isParsing || dictation.isListening(to: .plans)
+    }
+
     private var composer: some View {
         PlansComposerBar(
             placeholder: "Что запланировать?",
+            isOpen: fieldOpen,
             text: Binding(get: { inputs.plans }, set: { inputs.edit($0, for: .plans) }),
             isListening: dictation.isListening(to: .plans),
             level: dictation.level,
@@ -924,7 +925,6 @@ public struct PlanScreen: View {
                 inputs.clear(.plans)
             }
         )
-        .background(DS.Colors.canvas.opacity(0.97))
     }
 
     private func toggleDictation() {
@@ -949,6 +949,7 @@ public struct PlanScreen: View {
         parseNotice = nil
         let text = inputs.take(.plans)
         guard !text.isEmpty else { return }
+        fieldOpen = false
         switch section {
         case .plans:
             Task { await store.parseText(text) }
@@ -959,6 +960,7 @@ public struct PlanScreen: View {
                 previewSource = text
             } else {
                 inputs.edit(text, for: .plans)
+                fieldOpen = true
                 parseNotice = "Не понял привычку. Например: «вода 8 стаканов в день»."
             }
         case .goals:
@@ -969,6 +971,7 @@ public struct PlanScreen: View {
                 previewSource = text
             } else {
                 inputs.edit(text, for: .plans)
+                fieldOpen = true
                 parseNotice = "Не понял цель. Например: «накопить 500 000 ₸ к июню»."
             }
         }

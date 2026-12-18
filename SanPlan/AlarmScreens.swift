@@ -259,10 +259,7 @@ public struct AlarmsScreen: View {
     public var body: some View {
         NavigationStack {
             ZStack {
-                DS.Colors.canvas.ignoresSafeArea()
-                PlansBackdrop()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+                SectionBackdrop()
                 TimelineView(.periodic(from: .now, by: 15)) { context in
                     let rows = AlarmRows.build(
                         plans: store.plans,

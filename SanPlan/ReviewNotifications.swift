@@ -7,8 +7,10 @@ import UserNotifications
 public final class ReviewNotifications: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     public static let shared = ReviewNotifications()
 
-    /// Grows by one on every tap on the day-review reminder; TodayScreen opens the review on change.
+    /// Grows by one on every tap on the day-review reminder or on «Профиль → Итоги дня»; TodayScreen opens the review on change.
     @Published public private(set) var dayReviewRequests = 0
+
+    public func openDayReview() { dayReviewRequests += 1 }
 
     private var installed = false
 
@@ -25,7 +27,7 @@ public final class ReviewNotifications: NSObject, ObservableObject, UNUserNotifi
     public nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let identifier = response.notification.request.identifier
         await MainActor.run {
-            if identifier == ReviewReminder.identifier { self.dayReviewRequests += 1 }
+            if identifier == ReviewReminder.identifier { self.openDayReview() }
         }
     }
 }

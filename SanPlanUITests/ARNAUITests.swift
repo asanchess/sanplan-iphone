@@ -107,8 +107,7 @@ final class ARNAUITests: XCTestCase {
         assertMoneyVisible()
         let token = uniqueToken()
 
-        let field = openMoneyComposer()
-        scrollTo(field)
+        let field = openComposer(Labels.moneyComposer)
         typeInto(field, "потратил 2500 на обед \(token)")
         XCTAssertTrue(waitUntil(5) { self.value(of: field).contains(token) },
                       "Typed text did not reach the money field; value: \(value(of: field))")
@@ -152,8 +151,7 @@ final class ARNAUITests: XCTestCase {
         assertMoneyVisible()
         let token = uniqueToken()
 
-        let field = openMoneyComposer()
-        scrollTo(field)
+        let field = openComposer(Labels.moneyComposer)
         typeInto(field, "черновик \(token)")
         XCTAssertTrue(waitUntil(5) { self.value(of: field).contains(token) }, "Typed text did not reach the money field")
         hideKeyboardIfNeeded()
@@ -162,7 +160,7 @@ final class ARNAUITests: XCTestCase {
         assertTodayVisible()
         openTab("Деньги")
 
-        let again = openMoneyComposer()
+        let again = openComposer(Labels.moneyComposer)
         XCTAssertTrue(waitUntil(5) { self.value(of: again).contains(token) },
                       "Money draft was lost after switching tabs; value: \(value(of: again))")
     }
@@ -175,8 +173,7 @@ final class ARNAUITests: XCTestCase {
         assertPlansVisible()
         let token = uniqueToken()
 
-        let field = composerField(Labels.plansComposer)
-        scrollTo(field)
+        let field = openComposer(Labels.plansComposer)
         typeInto(field, "встреча \(token)")
         XCTAssertTrue(waitUntil(5) { self.value(of: field).contains(token) }, "Typed text did not reach the plans field")
         hideKeyboardIfNeeded()
@@ -440,7 +437,7 @@ final class ARNAUITests: XCTestCase {
 
     @MainActor
     private func assertTodayVisible(file: StaticString = #filePath, line: UInt = #line) {
-        let plansAction = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Добавить план", "Все планы")).firstMatch
+        let plansAction = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label BEGINSWITH %@", "Добавить план", "Все планы", "Запланировать")).firstMatch
         XCTAssertTrue(plansAction.waitForExistence(timeout: 10), "Today screen not shown", file: file, line: line)
         XCTAssertTrue(text("Сегодня").exists, "Today heading missing", file: file, line: line)
     }
@@ -452,7 +449,7 @@ final class ARNAUITests: XCTestCase {
         }
         XCTAssertTrue(shown, "Money screen not shown (no statement import, no «Можно потратить сегодня»)", file: file, line: line)
         XCTAssertTrue(text("Деньги").exists, "Money heading missing", file: file, line: line)
-        XCTAssertTrue(app.buttons["money-add"].exists, "Money «Добавить» (the section's «+») missing", file: file, line: line)
+        XCTAssertTrue(app.buttons["shell-plus"].exists, "«+» next to the bar missing", file: file, line: line)
         if app.buttons["can-spend-today"].exists {
             for tab in ["Обзор", "План", "Операции"] {
                 XCTAssertTrue(exactButton(tab).exists, "Money tab «\(tab)» missing", file: file, line: line)
@@ -462,7 +459,7 @@ final class ARNAUITests: XCTestCase {
 
     @MainActor
     private func assertPlansVisible(file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(composerField(Labels.plansComposer).waitForExistence(timeout: 10), "Plans composer not shown", file: file, line: line)
+        XCTAssertTrue(exactButton("Будильники").waitForExistence(timeout: 10), "Plans screen not shown", file: file, line: line)
         XCTAssertTrue(exactButton("Профиль и настройки").exists, "Plans profile button missing", file: file, line: line)
         XCTAssertTrue(text("Планы").exists, "Plans heading missing", file: file, line: line)
     }
@@ -563,11 +560,12 @@ final class ARNAUITests: XCTestCase {
                       "Operations feed is not shown", file: file, line: line)
     }
 
-    /// Round 6: the Money composer is the bottom bar «Новая операция», always on screen.
+    /// «+» opens the section's own field; a field with an unfinished phrase is already on screen.
     @MainActor
-    private func openMoneyComposer(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let field = composerField(Labels.moneyComposer)
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Money composer field «Новая операция» missing", file: file, line: line)
+    private func openComposer(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let field = composerField(label)
+        if !field.waitForExistence(timeout: 2) { app.buttons["shell-plus"].tap() }
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Field «\(label)» did not open", file: file, line: line)
         return field
     }
 

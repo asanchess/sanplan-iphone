@@ -6,7 +6,6 @@ public struct WorkoutScreen: View {
     @Binding var showSettings: Bool
     @ObservedObject private var store: WorkoutStore
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.shellCapture) private var capture
     @Environment(\.sectionAccent) private var accent
     /// Read so the day's plan and «Ритм недели» follow the real day after midnight.
     @Environment(\.dayKey) private var dayKey
@@ -55,13 +54,13 @@ public struct WorkoutScreen: View {
     public var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
-                TrainingBackdrop()
+                SectionBackdrop()
 
                 VStack(spacing: 0) {
                     ScreenHeader("Тренировка", kicker: rhythmKicker) {
                     }
                     .padding(.horizontal, DS.Metrics.screenGutter)
-                    .padding(.top, 18)
+                    .padding(.top, 8)
 
                     ArnaSegmented("Раздел тренировки", selection: $section, options: Part.allCases.map { ($0, $0.rawValue) })
                         .padding(.horizontal, DS.Metrics.screenGutter)
@@ -78,7 +77,7 @@ public struct WorkoutScreen: View {
 
                 WorkoutUndoToast(store: store)
             }
-            .shellCaptureButton()
+            .shellRoot()
             .toolbar(.hidden, for: .navigationBar)
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
@@ -96,9 +95,6 @@ public struct WorkoutScreen: View {
                 applyDemoDataIfAsked()
             }
         }
-        // The «+» works here as on every other tab, during a workout too (owner: «в тренировке не работает плюсик»).
-        // RootView passes `isEnabled: store.activeSession == nil`; the section turns it back on for itself.
-        .environment(\.shellCapture, capture.map { ShellCapture(isEnabled: true, action: $0.action) })
     }
 
     // MARK: - Deep links
@@ -224,8 +220,8 @@ public struct WorkoutScreen: View {
                 }
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
-            .padding(.top, 18)
-            .padding(.bottom, 108)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
         .tourScrollHost()
     }

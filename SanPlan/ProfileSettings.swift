@@ -47,7 +47,7 @@ enum ProfileSettingsSection: String, CaseIterable, Identifiable, Hashable {
     /// Shared settings stay violet; a section's own settings take its colour.
     var color: Color {
         switch self {
-        case .general: return DS.Colors.today
+        case .general: return DS.Colors.lilac
         case .plans: return DS.Colors.plans
         case .notes: return DS.Colors.notes
         case .money: return DS.Colors.money
@@ -156,6 +156,17 @@ struct ProfileSettingsScreen: View {
             }
             .buttonStyle(ProfileRowButtonStyle())
             .accessibilityIdentifier("profile-short-tour")
+            Button {
+                closeProfile()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    ReviewNotifications.shared.openDayReview()
+                }
+            } label: {
+                ProfileRow("Итоги дня", note: "Что сделано, что перенести, вечернее напоминание").contentShape(Rectangle())
+            }
+            .buttonStyle(ProfileRowButtonStyle())
+            .accessibilityIdentifier("profile-day-review")
             ProfileToggleRow(name: "Реплики маскота", note: "Подсказки и реакции на ваши дела. Без этого отвечает только по нажатию", isOn: $mascotLines)
                 .accessibilityIdentifier("profile-mascot-lines")
             if mascotLines {
@@ -267,9 +278,6 @@ struct ProfileSettingsScreen: View {
 
     private var money: some View {
         VStack(alignment: .leading, spacing: 20) {
-            ProfileGroup("На «Сегодня»") {
-                ProfileToggleRow(name: "Кольцо «Можно сегодня»", isOn: cardBinding(.moneyRing))
-            }
             ProfileGroup("Деньги") {
                 ProfileNavRow(name: "План бюджета", note: "Лимиты и обязательные платежи") { open(.moneyPlan) }
                 ProfileNavRow(name: "Операции", note: "Все траты и доходы, импорт выписки") { open(.moneyOperations) }

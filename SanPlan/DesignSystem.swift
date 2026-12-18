@@ -2,12 +2,13 @@ import SwiftUI
 import UIKit
 
 public enum DS {
-    /// Round-5 palette (soft plum, dark only). Names kept so every screen picks it up without edits.
+    /// Palette of the December 2026 rebuild: a deep background, clearly lighter blocks with a thin edge.
+    /// Contrast: block/background ≥ 1.3, edge/background ≥ 1.9, text ≥ 4.5 in both themes.
     public enum Colors {
         static func hex(_ v: UInt32, _ a: Double = 1) -> Color {
             Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
         }
-        /// Light «Повседневность» pastel by day, the round-5 plum at night: follows the iPhone appearance.
+        /// Light lilac by day, deep plum at night: follows the iPhone appearance.
         static func dyn(_ light: UInt32, _ dark: UInt32) -> Color {
             func ui(_ v: UInt32) -> UIColor {
                 UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
@@ -16,17 +17,14 @@ public enum DS {
         }
         /// Soft card shadow and thin edge that replace the hard ink frame.
         public static let drop = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.35) : UIColor(red: 0.35, green: 0.25, blue: 0.6, alpha: 0.12) })
-        public static let edge = dyn(0xE4DBF3, 0x3A2F5E)
-        /// Evening sky at the top of every screen.
-        public static let backdrop = LinearGradient(colors: [dyn(0xE6DCFA, 0x241A44), dyn(0xF6F1FD, 0x17122A)], startPoint: .top, endPoint: .center)
-        public static let canvas = dyn(0xF6F1FD, 0x17122A)
-        public static let surface = dyn(0xFFFFFF, 0x211A3A)
-        public static let surfaceRaised = dyn(0xF1EBFA, 0x2A2148)
-        public static let hairline = dyn(0xE4DBF3, 0x3A2F5E)
-        public static let navBar = dyn(0xFFFFFF, 0x1C1533)
+        public static let edge = dyn(0xA897D2, 0x4A3D78)
+        public static let canvas = dyn(0xE4DAF6, 0x130E24)
+        public static let surface = dyn(0xFFFFFF, 0x2E2553)
+        public static let surfaceRaised = dyn(0xEFE8FA, 0x3D3269)
+        public static let hairline = dyn(0xD3C8EC, 0x4A3D78)
         public static let textPrimary = dyn(0x2B2242, 0xF1ECFF)
-        public static let textSecondary = dyn(0x5F567A, 0xB8AFD4)
-        public static let textMuted = dyn(0x8C83A6, 0x8E84AE)
+        public static let textSecondary = dyn(0x544B6E, 0xC3BBDD)
+        public static let textMuted = dyn(0x635A7C, 0xAAA1C5)
         /// The hard «ink» used for the round-5 border and offset shadow.
         public static let ink = hex(0x0B0816)
         public static let accent = hex(0x8B6CF0)
@@ -36,17 +34,19 @@ public enum DS {
         public static let controlTint = hex(0x8B6CF0)
         public static let accentGradientStart = hex(0x8B6CF0)
         public static let accentGradientEnd = hex(0x6A48D7)
-        public static let positive = dyn(0x2FA57E, 0x6FD6B0)
-        public static let warning = dyn(0xC98A1E, 0xF2C879)
-        public static let destructive = dyn(0xE0533F, 0xFF8A7A)
+        public static let positive = dyn(0x1C7A59, 0x6FD6B0)
+        public static let warning = dyn(0x8A6200, 0xF2C879)
+        public static let destructive = dyn(0xC43A27, 0xFF8A7A)
 
-        /// Section accents from the canvas.
-        public static let today = dyn(0xA58CFA, 0xB9A4FF)
-        public static let plans = dyn(0x5E98F2, 0x7FB2FF)
-        public static let notes = dyn(0xE8B04A, 0xF2C879)
-        public static let money = dyn(0x3DBE92, 0x6FD6B0)
+        /// Section accents. Ink text reads on every one of them in both themes.
+        public static let today = dyn(0xAD7A00, 0xFFD23F)
+        public static let plans = dyn(0x3F7DE0, 0x7FB2FF)
+        public static let notes = dyn(0xC86A1E, 0xFFB25E)
+        public static let money = dyn(0x23906B, 0x6FD6B0)
         /// Softened coral (owner 18.11): dark ink text stays readable on it.
-        public static let workout = dyn(0xEE9A8C, 0xEE9A8C)
+        public static let workout = dyn(0xCF6450, 0xEE9A8C)
+        /// Places outside the five sections: profile, progress, habits, «Отменить».
+        public static let lilac = dyn(0x8563E8, 0xB9A4FF)
 
         public static let accentGradient = LinearGradient(
             colors: [accentGradientStart, accentGradientEnd],
@@ -79,7 +79,9 @@ public enum DS {
         public static let cardRadius: CGFloat = 20
         public static let innerRadius: CGFloat = 14
         public static let pillHeight: CGFloat = 50
-        public static let screenGutter: CGFloat = 20
+        public static let screenGutter: CGFloat = 16
+        /// Between the blocks of a screen.
+        public static let blockGap: CGFloat = 10
         public static let minHitTarget: CGFloat = 44
     }
 }
@@ -209,8 +211,7 @@ public struct CircleIconButton: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundColor(DS.Colors.textPrimary)
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                .background(DS.Colors.surface)
-                .clipShape(Circle())
+                .block(radius: DS.Metrics.minHitTarget / 2)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(accessibilityLabelText)
@@ -253,15 +254,103 @@ public struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
             content
         }
-        .padding(DS.Metrics.spacing16)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius))
+        .block()
     }
 }
 
-/// The one top bar every tab uses: a skewed accent tag over a Dela title, the screen's own actions,
-/// then «Прогресс» and the hero avatar that opens «Профиль» (supplied by the root through the environment).
+extension View {
+    /// The one look of a block: lighter than the background, with a thin edge, so nothing melts into the screen.
+    func block(radius: CGFloat = DS.Metrics.cardRadius, fill: Color = DS.Colors.surface) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(fill, in: shape)
+            .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 1).allowsHitTesting(false))
+            .contentShape(shape)
+    }
+}
+
+/// The coloured square with an icon in front of a row: ink on the colour reads in both themes.
+struct IconTile: View {
+    let icon: String
+    let color: Color
+    var size: CGFloat = 32
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.47, weight: .semibold))
+            .foregroundColor(DS.Colors.ink)
+            .frame(width: size, height: size)
+            .background(color, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A small outlined pill with a short fact: a time, a count, a streak.
+struct Chip: View {
+    let text: String
+    var icon: String? = nil
+    var iconColor: Color = DS.Colors.textSecondary
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon {
+                Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundColor(iconColor)
+            }
+            Text(text)
+                .font(DS.Fonts.text(12, .bold, relativeTo: .caption))
+                .monospacedDigit()
+                .foregroundColor(DS.Colors.textPrimary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .frame(minHeight: 24)
+        .background(DS.Colors.surfaceRaised, in: Capsule())
+        .overlay(Capsule().strokeBorder(DS.Colors.edge, lineWidth: 1))
+    }
+}
+
+/// The dashed «+ добавить» block: an empty place that can be filled.
+struct AddTile: View {
+    let title: String
+    let action: () -> Void
+    @Environment(\.sectionAccent) private var accent
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: "plus")
+                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DS.Metrics.innerRadius, style: .continuous)
+                        .strokeBorder(accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+}
+
+/// The background of every screen: deep canvas with a soft glow of the section's colour at the top.
+struct SectionBackdrop: View {
+    @Environment(\.sectionAccent) private var accent
+
+    var body: some View {
+        DS.Colors.canvas
+            .overlay(alignment: .top) {
+                RadialGradient(colors: [accent.opacity(0.34), accent.opacity(0)], center: .top, startRadius: 0, endRadius: 240)
+                    .frame(height: 240)
+            }
+            .clipped()
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The one top bar every tab uses: the section's name, a big accent tag under it, the screen's own actions,
+/// then Бобик and the hero avatar that opens «Профиль» (supplied by the root through the environment).
 public struct ScreenHeader<Actions: View>: View {
     private let title: String
     private let kicker: String?
@@ -276,25 +365,16 @@ public struct ScreenHeader<Actions: View>: View {
     }
 
     public var body: some View {
-        // The kicker gets the full width on its own line: next to the header buttons it was cut off.
-        VStack(alignment: .leading, spacing: 5) {
-            if let kicker, !kicker.isEmpty {
-                SkewTag(kicker, color: accent)
-            }
-            headerRow
-        }
-    }
-
-    private var headerRow: some View {
         HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(DS.Fonts.title)
+                    .font(DS.Fonts.text(19, .heavy, relativeTo: .title3))
                     .foregroundColor(DS.Colors.textPrimary)
-                    .shadow(color: DS.Colors.drop, radius: 3, y: 2)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
+                if let kicker, !kicker.isEmpty {
+                    SkewTag(kicker, color: accent, size: 17)
+                }
             }
             .tourTarget("header.title")
             Spacer(minLength: 0)
@@ -303,12 +383,6 @@ public struct ScreenHeader<Actions: View>: View {
                 if let bobik = shortcuts.openBobik {
                     BobikHeaderButton(action: bobik)
                 }
-                if let help = shortcuts.openHelp {
-                    SectionHelpButton(action: help)
-                        .tourTarget("header.help")
-                }
-                CircleIconButton(icon: "chart.bar.xaxis", accessibilityLabel: "Прогресс", action: shortcuts.openProgress)
-                    .tourTarget("header.progress")
                 ProfileAvatarButton(accent: accent, action: shortcuts.openProfile)
                     .tourTarget("header.profile")
             }
@@ -320,19 +394,21 @@ public struct ScreenHeader<Actions: View>: View {
 public struct SkewTag: View {
     private let text: String
     private let color: Color
+    private let size: CGFloat
 
-    public init(_ text: String, color: Color) {
+    public init(_ text: String, color: Color, size: CGFloat = 12) {
         self.text = text
         self.color = color
+        self.size = size
     }
 
     public var body: some View {
         Text(text.uppercased())
-            .font(DS.Fonts.text(12, .heavy, relativeTo: .caption))
-            .tracking(0.5)
+            .font(DS.Fonts.text(size, .heavy, relativeTo: .caption))
+            .tracking(0.4)
             .foregroundColor(DS.Colors.ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.65)
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
             .background(color)
@@ -377,17 +453,14 @@ public struct ProfileAvatarButton: View {
     }
 }
 
-/// Root-supplied header buttons, so every tab shows the same «Прогресс» and avatar.
+/// Root-supplied header buttons, so every tab shows the same Бобик and avatar.
 public struct HeaderShortcuts {
     public var openProfile: () -> Void
-    public var openProgress: () -> Void
-    /// The «?» that runs this section's tour.
-    public var openHelp: (() -> Void)? = nil
     /// Owner only: the 🐶 «сообщить Бобику, что не так».
     public var openBobik: (() -> Void)? = nil
 }
 
-private struct SectionAccentKey: EnvironmentKey { static let defaultValue: Color = DS.Colors.today }
+private struct SectionAccentKey: EnvironmentKey { static let defaultValue: Color = DS.Colors.lilac }
 private struct HeaderShortcutsKey: EnvironmentKey { static let defaultValue: HeaderShortcuts? = nil }
 
 public extension EnvironmentValues {
@@ -721,7 +794,7 @@ public struct ArnaSegmented<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }

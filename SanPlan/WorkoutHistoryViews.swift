@@ -100,7 +100,7 @@ struct WorkoutHistoryView: View {
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
             .padding(.top, DS.Metrics.spacing8)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
         }
         .sheet(item: $editing) { target in
             WorkoutRecordEditor(store: store, original: target.record, isNew: target.isNew)

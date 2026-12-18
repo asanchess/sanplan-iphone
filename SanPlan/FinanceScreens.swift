@@ -31,6 +31,8 @@ public struct FinanceScreen: View {
 
     // Composer & stats
     @FocusState private var composerFocused: Bool
+    /// The «+» of the bar opens and closes the field; the words in it stay either way.
+    @Binding private var fieldOpen: Bool
     @State private var horizonDays: Int = 30
     @State private var recordToDelete: FinanceRecord? = nil
     @State private var recordToEdit: FinanceRecord? = nil
@@ -68,13 +70,14 @@ public struct FinanceScreen: View {
 
     @Environment(\.sectionAccent) private var accent
 
-    public init(store: FinanceStore, inputs: InputDrafts, dictation: SpeechDictation, vault: VaultKeySession, client: APIClient? = nil, showSettings: Binding<Bool>) {
+    public init(store: FinanceStore, inputs: InputDrafts, dictation: SpeechDictation, vault: VaultKeySession, client: APIClient? = nil, showSettings: Binding<Bool>, fieldOpen: Binding<Bool> = .constant(true)) {
         self.store = store
         self.inputs = inputs
         self.dictation = dictation
         self.vault = vault
         self.client = client
         self._showSettings = showSettings
+        self._fieldOpen = fieldOpen
     }
 
     /// Gregorian day in Qyzylorda whatever calendar the phone uses.
@@ -109,7 +112,7 @@ public struct FinanceScreen: View {
             if FinanceLedger.hasUnknownOwnAccount(in: store.state) {
                 return ("—", "Часть денег ушла на свой счёт, которого здесь нет: загрузите его выписку", true)
             }
-            return ("—", "Остаток не указан: напишите внизу «остаток 150000»", true)
+            return ("—", "Остаток не указан: нажмите «+» и напишите «остаток 150000»", true)
         }
         let amount = FinanceText.money(clean)
         if clean < 0 { return (amount, "Не хватает \(FinanceText.money(-clean)) на план месяца", true) }
@@ -146,9 +149,7 @@ public struct FinanceScreen: View {
 
     public var body: some View {
         ZStack {
-            DS.Colors.canvas.ignoresSafeArea()
-            MoneyBackdrop(accent: accent)
-                .ignoresSafeArea(edges: .top)
+            SectionBackdrop()
 
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
@@ -192,13 +193,13 @@ public struct FinanceScreen: View {
                             }
                         }
                         .padding(.horizontal, 20)
-                        .padding(.top, 18)
+                        .padding(.top, 8)
                         .padding(.bottom, 24)
                     }
                     .tourScrollHost()
                     // Scrolled content stops at the status bar instead of passing over the clock.
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        Color.clear.frame(height: 0).background(DS.Colors.canvas.ignoresSafeArea(edges: .top))
+                        Color.clear.frame(height: 0).background(SectionBackdrop())
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: drafts.isEmpty) { _, isEmpty in
@@ -206,7 +207,10 @@ public struct FinanceScreen: View {
                         withAnimation { proxy.scrollTo("review", anchor: .top) }
                     }
 
-                    composerBar
+                    if fieldShown {
+                        composerBar
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
             }
         }
@@ -507,6 +511,10 @@ public struct FinanceScreen: View {
 
     // MARK: - Bottom composer (the section's «+»)
 
+    private var fieldShown: Bool {
+        fieldOpen || isParsing || dictation.isListening(to: .money)
+    }
+
     private var composerBar: some View {
         VStack(spacing: 0) {
             if let speechError = dictation.errorMessage {
@@ -548,6 +556,7 @@ public struct FinanceScreen: View {
             )
         }
         .background(DS.Colors.canvas)
+        .task(id: fieldOpen) { if fieldOpen && textInput.isEmpty { composerFocused = true } }
     }
 
     // MARK: - Empty State
@@ -557,12 +566,12 @@ public struct FinanceScreen: View {
             VStack(spacing: DS.Metrics.spacing16) {
                 EmptyState(
                     title: "Сколько у вас денег сейчас?",
-                    message: "Напишите внизу обычным текстом: «остаток 100000», «обед 2500», «зарплата 300000». Можно голосом.",
+                    message: "Нажмите «+» и напишите обычным текстом: «остаток 100000», «обед 2500», «зарплата 300000». Можно голосом.",
                     icon: "creditcard"
                 )
 
                 MoneyPrimaryButton("Добавить первую запись") {
-                    composerFocused = true
+                    fieldOpen = true
                 }
                 .accessibilityIdentifier("money-first-record")
             }
@@ -822,6 +831,7 @@ public struct FinanceScreen: View {
             // What was just added shows in the feed and first in «Добавлено вручную» on the operations tab.
             self.tab = .operations
             inputs.clear(.money)
+            fieldOpen = false
             self.sourceText = ""
             self.kindHint = ""
             self.sourceHint = ""

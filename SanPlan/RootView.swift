@@ -45,6 +45,8 @@ public struct RootView: View {
     @State private var showSettingsSheet: Bool = false
     @State private var fullAlarmText: String? = nil
     @State private var showCapture = false
+    /// «Планы» / «Деньги» whose own input field the «+» has opened.
+    @State private var openField: MainTab? = nil
     @State private var showProgress = false
     @State private var bobikShot: BobikShot? = nil
     @State private var keyboardVisible = false
@@ -259,18 +261,12 @@ public struct RootView: View {
         }
         .environment(\.headerShortcuts, HeaderShortcuts(
             openProfile: { showSettingsSheet = true },
-            openProgress: { showProgress = true },
-            openHelp: { tour.start(.section(TourSection(tab: selectedTab))) },
             openBobik: authService.isOwner ? { openBobik() } : nil
         ))
         .background(MascotEventWatcher(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes))
         .overlay {
             GeometryReader { proxy in
-                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture, reminders: {
-                    let input = MascotReminders.input(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes)
-                    return [MascotReminders.summary(input, tab: selectedTab)].compactMap { $0 }
-                        + MascotReminders.lines(input, focus: selectedTab, hidden: sections.hidden)
-                }, selfTalk: {
+                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture, selfTalk: {
                     MascotSelfTalk.line(MascotSelfTalk.input(plans: model.plans, finance: model.finance, habits: HabitStore.shared))
                 }, agentLine: { tab in
                     guard !isScreenshotSignedInMode else { return nil }
@@ -288,7 +284,8 @@ public struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             UndoToast(center: undoCenter)
-                .padding(.bottom, 80)
+                // Above the open input field of «Планы» / «Деньги».
+                .padding(.bottom, openField == selectedTab ? 84 : 12)
                 .animation(.easeOut(duration: 0.2), value: undoCenter.offer?.id)
         }
         .overlay { MascotTourOverlay() }
@@ -312,7 +309,7 @@ public struct RootView: View {
         .overlay(alignment: .bottom) {
             if !starterSuggestions.isEmpty {
                 SectionStarterCard(suggestions: starterSuggestions) { pick in
-                    // The person chose where to go: the first-launch tour must not pull them away (help stays in «?»).
+                    // The person chose where to go: the first-launch tour must not pull them away (the mascot explains a screen on a tap).
                     TourLaunch.markDone(.standard)
                     starterSuggestions = []
                     if let link = pick.link { DeepLinks.shared.open(link) } else { selectedTab = pick.tab }
@@ -351,17 +348,30 @@ public struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardVisible {
-                ArnaTabBar(selection: $selectedTab, tabs: sections.visibleTabs)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
-                    // The tour picks the tab itself; a stray tap must not take the person away from it.
-                    .allowsHitTesting(!tour.isActive)
-                    // Dimmed, not see-through: with opacity the list under the bar showed through the labels.
-                    .brightness(tour.isActive ? -0.35 : 0)
-                    .saturation(tour.isActive ? 0.3 : 1)
-                    .animation(.easeInOut(duration: 0.3), value: tour.isActive)
+                HStack(spacing: 10) {
+                    ArnaTabBar(selection: $selectedTab, tabs: sections.visibleTabs)
+                        // Dimmed, not see-through: with opacity the list under the bar showed through the labels.
+                        .brightness(tour.isActive ? -0.35 : 0)
+                        .saturation(tour.isActive ? 0.3 : 1)
+                    if captureAvailable {
+                        ArnaPlusButton(accent: selectedTab.accent, hint: plusHint, isOpen: openField == selectedTab, action: plusTapped)
+                            .brightness(tour.isActive && tour.step?.target != "shell.capture" ? -0.35 : 0)
+                    }
+                }
+                .padding(.horizontal, DS.Metrics.screenGutter)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
+                // The tour picks the tab itself; a stray tap must not take the person away from it.
+                .allowsHitTesting(!tour.isActive)
+                .animation(.easeInOut(duration: 0.3), value: tour.isActive)
             }
         }
-        .onChange(of: selectedTab, initial: true) { _, tab in mounted.insert(tab) }
+        .onChange(of: selectedTab, initial: true) { _, tab in
+            mounted.insert(tab)
+            // An unfinished phrase is on screen when the person comes back to it.
+            if openField != tab { openField = hasWords(tab) ? tab : nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .tint(DS.Colors.accent)
@@ -413,11 +423,13 @@ public struct RootView: View {
                 onOpenGoals: { selectedTab = .plans; goalsRequest += 1 },
                 onOpenHabits: { selectedTab = .plans; habitsRequest += 1 },
                 reviewRequest: reviewNotifications.dayReviewRequests,
+                onAddPlan: {
+                    DeepLinks.shared.open(.plansAll)
+                    openField = .plans
+                },
                 review: model.reviews
             )
-            .environment(\.shellCapture, ShellCapture(isEnabled: captureAvailable, action: openCapture))
         case .plans:
-            // Plans and Money keep their own composer at the bottom, so no second «+» there.
             PlanScreen(
                 store: model.plans,
                 recorder: model.recorder,
@@ -430,7 +442,8 @@ public struct RootView: View {
                 savingsOptions: model.finance.savingsGoals.map { GoalSavingsOption(id: $0.id, title: $0.title) },
                 weekRatings: model.reviews.weeks,
                 goalsRequest: goalsRequest,
-                habitsRequest: habitsRequest
+                habitsRequest: habitsRequest,
+                fieldOpen: fieldBinding(.plans)
             )
             .keyboardDismissBar()
         case .notes:
@@ -439,15 +452,14 @@ public struct RootView: View {
                 vault: model.vault,
                 showSettings: $showSettingsSheet,
                 onMakePlan: makePlan,
-                onMakeExpense: makeExpense,
-                onCapture: openCapture
+                onMakeExpense: makeExpense
             )
             .keyboardDismissBar()
         case .money:
-            FinanceScreen(store: model.finance, inputs: model.inputs, dictation: model.dictation, vault: model.vault, client: isScreenshotSignedInMode ? nil : model.auth.client, showSettings: $showSettingsSheet)
+            FinanceScreen(store: model.finance, inputs: model.inputs, dictation: model.dictation, vault: model.vault, client: isScreenshotSignedInMode ? nil : model.auth.client, showSettings: $showSettingsSheet, fieldOpen: fieldBinding(.money))
                 .keyboardDismissBar()
         case .workout:
-            WorkoutTab(store: model.workouts, showSettings: $showSettingsSheet, captureAvailable: captureAvailable, onCapture: openCapture)
+            WorkoutTab(store: model.workouts, showSettings: $showSettingsSheet)
         }
     }
 
@@ -457,6 +469,38 @@ public struct RootView: View {
 
     /// «+» writes a note, a plan or a spending: with all three sections off it has nowhere to write.
     private var captureAvailable: Bool { sections.isOn(.notes) || sections.isOn(.plans) || sections.isOn(.money) }
+
+    private var plusHint: String {
+        switch selectedTab {
+        case .plans: return "Новый план, привычка или цель"
+        case .money: return "Новая операция"
+        default: return "Заметка, план или трата"
+        }
+    }
+
+    /// «Планы» and «Деньги» have their own field with a mic; everywhere else the shared composer opens.
+    private func plusTapped() {
+        switch selectedTab {
+        case .plans, .money:
+            withAnimation(.easeOut(duration: 0.2)) { openField = openField == selectedTab ? nil : selectedTab }
+        default:
+            openCapture()
+        }
+    }
+
+    private func hasWords(_ tab: MainTab) -> Bool {
+        switch tab {
+        case .plans: return !model.inputs.plans.isEmpty
+        case .money: return !model.inputs.money.isEmpty
+        default: return false
+        }
+    }
+
+    private func fieldBinding(_ tab: MainTab) -> Binding<Bool> {
+        Binding(get: { openField == tab }, set: { open in
+            withAnimation(.easeOut(duration: 0.2)) { if open { openField = tab } else if openField == tab { openField = nil } }
+        })
+    }
 
     private func openCapture() {
         // The composer shares the mic with Plans and Money: stop theirs rather than record into two places.
@@ -469,96 +513,18 @@ public struct RootView: View {
         let target: InputDrafts.Target = tab == .money ? .money : .plans
         let existing = model.inputs.text(target).trimmingCharacters(in: .whitespacesAndNewlines)
         model.inputs.edit(existing.isEmpty ? text : existing + "\n" + text, for: target)
+        openField = tab
         selectedTab = tab
     }
 }
 
-/// Watches the workout, so the «+» hides as soon as one starts.
 private struct WorkoutTab: View {
     @ObservedObject var store: WorkoutStore
     @Binding var showSettings: Bool
-    let captureAvailable: Bool
-    let onCapture: () -> Void
 
     var body: some View {
         WorkoutScreen(store: store, showSettings: $showSettings)
             .keyboardDismissBar()
-            // A running workout owns the screen: no stray tap opens a composer over the timer.
-            .environment(\.shellCapture, ShellCapture(isEnabled: captureAvailable && store.activeSession == nil, action: onCapture))
             .donStamp(on: store.activeSession?.phase == .complete)
-    }
-}
-
-/// The «+» a screen shows; the screen places it inside its own NavigationStack, because a
-/// safe-area inset added outside a NavigationStack does not reach the scroll content inside it
-/// (seen in CI video: the builder's «Готово» under the «+», the Today «+» under the bar).
-struct ShellCapture {
-    var isEnabled: Bool
-    var action: () -> Void
-}
-
-private struct ShellCaptureKey: EnvironmentKey { static let defaultValue: ShellCapture? = nil }
-
-extension EnvironmentValues {
-    var shellCapture: ShellCapture? {
-        get { self[ShellCaptureKey.self] }
-        set { self[ShellCaptureKey.self] = newValue }
-    }
-}
-
-private struct ShellCaptureButton: ViewModifier {
-    @Environment(\.shellCapture) private var capture
-
-    func body(content: Content) -> some View {
-        // The shell's bar inset does not reach inside a NavigationStack either: reserve it here, outermost.
-        content
-            .captureButton(isEnabled: capture?.isEnabled ?? false, action: { capture?.action() })
-            .shellRoot()
-    }
-}
-
-extension View {
-    func shellCaptureButton() -> some View { modifier(ShellCaptureButton()) }
-}
-
-/// The round «+» that opens the shared composer, hidden while the keyboard is up. It sits in the safe area, so lists scroll clear of it.
-private struct CaptureButton: ViewModifier {
-    let isEnabled: Bool
-    let action: () -> Void
-    @State private var keyboardVisible = false
-    @Environment(\.tabIsActive) private var tabIsActive
-    /// Round 6: the «+» takes the section colour (owner: «+ в цвет раздела»).
-    @Environment(\.sectionAccent) private var accent
-
-    func body(content: Content) -> some View {
-        content
-            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-                if isEnabled && tabIsActive && !keyboardVisible {
-                    Button(action: action) {
-                        Image(systemName: "plus")
-                            .font(.title2.weight(.semibold))
-                            .foregroundColor(DS.Colors.ink)
-                            .frame(width: 56, height: 56)
-                            .background(accent, in: Circle())
-                            .overlay(Circle().stroke(DS.Colors.edge, lineWidth: 1))
-                            .background(Circle().fill(DS.Colors.drop).offset(y: 2))
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .tourTarget("shell.capture")
-                    .keyboardShortcut("n", modifiers: .command)
-                    .accessibilityLabel("Записать")
-                    .accessibilityHint("Заметка, план или трата")
-                    .padding(.trailing, DS.Metrics.screenGutter)
-                    .padding(.bottom, DS.Metrics.spacing12)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
-    }
-}
-
-extension View {
-    func captureButton(isEnabled: Bool = true, action: @escaping () -> Void) -> some View {
-        modifier(CaptureButton(isEnabled: isEnabled, action: action))
     }
 }

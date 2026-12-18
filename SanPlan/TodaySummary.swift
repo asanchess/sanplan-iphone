@@ -1,10 +1,10 @@
 import Foundation
 
-/// Сводка «Сегодня»: какие строки показывать в блоках привычек, целей, закреплённых заметок и тренировки.
+/// Сводка «Сегодня»: какие строки показывать в блоках привычек, целей и тренировки.
 /// Чистые функции: данные приходят готовыми, ничего не читается и не пишется. Пустой блок — nil (его не рисуют).
-/// Порядок блоков на экране (круг 6, холст `Main.html`): главное сейчас · три круга · дальше сегодня · привычки ·
-/// цели · закреплённые заметки · прогресс недели · итоги дня. `order` ниже — порядок веба, его не трогаем.
-/// Зеркало `src/today-summary.mjs`; числа и правила совпадают. Без мотивационных текстов.
+/// Порядок блоков на экране: сейчас с кольцами · дальше по дню · привычки · цель недели с серией.
+/// `order` ниже — порядок веба, его не трогаем.
+/// Зеркало `src/today-summary.mjs` (прогресс недели есть только в вебе); числа и правила совпадают. Без мотивационных текстов.
 public enum TodaySummary {
     public static let habitsLimit = 4
     public static let goalsLimit = 3
@@ -212,31 +212,6 @@ public enum TodayHeroSummary {
         }
         return TodayHero(kind: .empty, kicker: "Главное сейчас", title: "Планов на сегодня нет", detail: "", action: "Запланировать")
     }
-}
-
-// MARK: Прогресс недели (одна строка)
-
-public enum TodayWeekBrief {
-    /// «Трат на 12% меньше, тренировок больше на одну.» Неделя до сегодняшнего дня против того же отрезка прошлой.
-    /// Деньги — в тийынах.
-    public static func sentence(spentNow: Int64, spentBefore: Int64, workoutsNow: Int, workoutsBefore: Int) -> String {
-        var parts: [String] = []
-        if spentBefore > 0 {
-            let pct = Int(((Double(spentNow) - Double(spentBefore)) / Double(spentBefore) * 100).rounded())
-            parts.append(pct < 0 ? "трат на \(-pct)% меньше" : pct > 0 ? "трат на \(pct)% больше" : "траты как на прошлой неделе")
-        } else if spentNow > 0 {
-            parts.append("потрачено \(ReviewFormat.tenge(spentNow))")
-        }
-        if workoutsNow > 0 || workoutsBefore > 0 {
-            let d = workoutsNow - workoutsBefore
-            parts.append(d > 0 ? "тренировок больше на \(count(d))" : d < 0 ? "тренировок меньше на \(count(-d))" : "тренировок столько же")
-        }
-        guard let first = parts.first else { return "Сравнивать с прошлой неделей пока не с чем." }
-        parts[0] = first.prefix(1).uppercased() + first.dropFirst()
-        return parts.joined(separator: ", ") + "."
-    }
-
-    static func count(_ n: Int) -> String { n == 1 ? "одну" : n == 2 ? "две" : "\(n)" }
 }
 
 // MARK: Итоги: «Собрано само»

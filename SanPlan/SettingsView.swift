@@ -76,8 +76,8 @@ public struct SettingsView: View {
                 }
             }
         }
-        .environment(\.sectionAccent, DS.Colors.today)
-        .tint(DS.Colors.today)
+        .environment(\.sectionAccent, DS.Colors.lilac)
+        .tint(DS.Colors.lilac)
         .onAppear {
             countArcWeeks()
             openScreenshotRoute()

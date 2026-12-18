@@ -27,8 +27,7 @@ struct NoteEditorView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            DS.Colors.canvas.ignoresSafeArea()
-            NotesBackdrop()
+            SectionBackdrop()
             VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
                 header
                 if let progress = note?.checklistProgress {

@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// The one bottom field of «Планы» (canvas: a 56 pt pill «Что запланировать?» and the «Разобрать» button).
+/// The input field of «Планы»: a 56 pt pill «Что запланировать?» and the «Разобрать» button; the «+» of the bar opens it.
 /// The mic sits inside the field; live speech streams into the same text, which stays editable.
 /// What «Разобрать» does depends on the tab: a plan (AI parse), a habit or a goal. Nothing is saved before «Понял так».
 struct PlansComposerBar: View {
     let placeholder: String
+    /// Opened by the «+»: an empty field brings the keyboard up at once.
+    let isOpen: Bool
     @Binding var text: String
     let isListening: Bool
     let level: Float
@@ -55,7 +57,7 @@ struct PlansComposerBar: View {
             .background(DS.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(focused || isListening ? accent : Color.clear, lineWidth: 2)
+                    .strokeBorder(focused || isListening ? accent : DS.Colors.edge, lineWidth: focused || isListening ? 2 : 1)
             )
             .tourTarget("plans.composer")
 
@@ -78,8 +80,9 @@ struct PlansComposerBar: View {
             .accessibilityLabel(isBusy ? "Разбираю" : "Разобрать")
         }
         .padding(.horizontal, DS.Metrics.screenGutter)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.vertical, 8)
+        .background(DS.Colors.canvas.opacity(0.97))
+        .task(id: isOpen) { if isOpen && !hasText { focused = true } }
     }
 
     private var micButton: some View {

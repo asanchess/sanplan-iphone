@@ -5,7 +5,7 @@ import SwiftUI
 
 enum MoneyStyle {
     /// Empty part of a bar and a day without spending (#33295A on the canvas).
-    static let track = DS.Colors.dyn(0xE9E2F6, 0x33295A)
+    static let track = DS.Colors.hairline
     /// Dark text on the section colour (#10241C on the canvas buttons).
     static let onAccent = DS.Colors.hex(0x10241C)
     /// Gap between the blocks of the screen.
@@ -62,45 +62,6 @@ enum MoneyDays {
         if day == today { return "Сегодня" }
         if day == shift(today, by: -1) { return "Вчера" }
         return FinanceText.dayTitle(day)
-    }
-}
-
-// MARK: - Backdrop
-
-/// The soft glow and dot grid in the top right corner of the canvas stage.
-struct MoneyBackdrop: View {
-    let accent: Color
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Circle()
-                .fill(RadialGradient(colors: [accent.opacity(0.22), accent.opacity(0)], center: .center, startRadius: 0, endRadius: 154))
-                .frame(width: 320, height: 320)
-                .offset(x: 90, y: -110)
-            Canvas { context, size in
-                let center = CGPoint(x: size.width * 0.72, y: size.height * 0.28)
-                let fade: CGFloat = 159
-                var y: CGFloat = 5.5
-                while y < size.height {
-                    var x: CGFloat = 5.5
-                    while x < size.width {
-                        let strength = 1 - hypot(x - center.x, y - center.y) / fade
-                        if strength > 0 {
-                            context.opacity = strength
-                            context.fill(Path(ellipseIn: CGRect(x: x - 1.9, y: y - 1.9, width: 3.8, height: 3.8)), with: .color(accent))
-                        }
-                        x += 11
-                    }
-                    y += 11
-                }
-            }
-            .frame(width: 230, height: 230)
-            .opacity(0.3)
-            .offset(x: 30, y: -30)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -337,7 +298,7 @@ struct MoneyComposerBar: View {
             .background(DS.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(isListening || focus.wrappedValue ? accent : .clear, lineWidth: 1.5)
+                    .strokeBorder(isListening || focus.wrappedValue ? accent : DS.Colors.edge, lineWidth: 1.5)
             )
             .tourTarget("money.composer")
 

@@ -9,8 +9,6 @@ struct NotesScreen: View {
     /// nil while «Планы» / «Деньги» is turned off: the action is not offered.
     let onMakePlan: ((String) -> Void)?
     let onMakeExpense: ((String) -> Void)?
-    /// Opens the shared «+» composer (voice or text).
-    let onCapture: () -> Void
 
     @State private var path: [String] = []
     @State private var query = ""
@@ -21,7 +19,7 @@ struct NotesScreen: View {
         NavigationStack(path: $path) {
             Group {
                 if vault.phase == .ready {
-                    NotesListView(store: store, query: $query, onCapture: onCapture)
+                    NotesListView(store: store, query: $query)
                 } else {
                     NotesVaultGateView(vault: vault)
                 }
@@ -66,7 +64,6 @@ struct NotesScreen: View {
 struct NotesListView: View {
     @ObservedObject var store: NotesStore
     @Binding var query: String
-    let onCapture: () -> Void
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
@@ -75,8 +72,7 @@ struct NotesListView: View {
         let pinned = visible.filter(\.pinned)
         let rest = visible.filter { !$0.pinned }
         ZStack(alignment: .top) {
-            DS.Colors.canvas.ignoresSafeArea()
-            NotesBackdrop()
+            SectionBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     ScreenHeader("Заметки", kicker: "\(ReviewFormat.plural(all.count, "заметка", "заметки", "заметок")) · зашифрованы") {
@@ -103,9 +99,8 @@ struct NotesListView: View {
                     }
                 }
                 .padding(.horizontal, DS.Metrics.screenGutter)
-                .padding(.top, 18)
-                // Room for the «+», as on the canvas.
-                .padding(.bottom, 90)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
             }
@@ -113,7 +108,6 @@ struct NotesListView: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await store.sync() }
         }
-        .notesCaptureButton(action: onCapture)
         .shellRoot()
     }
 

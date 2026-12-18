@@ -130,7 +130,7 @@ struct HabitsSection: View {
             if demo == nil && habits.activeHabits.isEmpty {
                 EmptyState(
                     title: "Привычек пока нет",
-                    message: "Напишите внизу, например: «вода 8 стаканов в день».",
+                    message: "Нажмите «+» и напишите, например: «вода 8 стаканов в день».",
                     icon: "checkmark.circle"
                 )
             } else if tiles.isEmpty {

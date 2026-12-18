@@ -75,8 +75,7 @@ struct BobikHeaderButton: View {
             Text("🐶")
                 .font(.system(size: 22))
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                .background(DS.Colors.surface)
-                .clipShape(Circle())
+                .block(radius: DS.Metrics.minHitTarget / 2)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Сообщить Бобику, что не так")

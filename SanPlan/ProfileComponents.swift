@@ -2,7 +2,7 @@ import SwiftUI
 
 // Building blocks of «Профиль» from the canvas (docs/design/canvas-r5/Profile.html):
 // a caps label over one rounded block of rows; rows 64 pt high with a name, a grey note and a value or switch.
-// Values, switches and chips take `sectionAccent`; the profile itself stays violet (`DS.Colors.today`).
+// Values, switches and chips take `sectionAccent`; the profile itself stays violet (`DS.Colors.lilac`).
 
 /// Top of every profile screen: a round back button, the skewed violet kicker and a Dela title.
 struct ProfileHeader: View {
@@ -23,7 +23,7 @@ struct ProfileHeader: View {
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel(backLabel)
             VStack(alignment: .leading, spacing: 5) {
-                SkewTag(kicker, color: DS.Colors.today)
+                SkewTag(kicker, color: DS.Colors.lilac)
                 Text(title)
                     .font(DS.Fonts.title)
                     .foregroundColor(DS.Colors.textPrimary)

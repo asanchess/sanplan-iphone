@@ -14,8 +14,7 @@ struct NotesVaultGateView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            DS.Colors.canvas.ignoresSafeArea()
-            NotesBackdrop()
+            SectionBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     ScreenHeader("Заметки", kicker: "Зашифрованы") {
@@ -23,7 +22,7 @@ struct NotesVaultGateView: View {
                     content
                 }
                 .padding(.horizontal, DS.Metrics.screenGutter)
-                .padding(.top, 18)
+                .padding(.top, 8)
                 .padding(.bottom, DS.Metrics.spacing24)
                 .frame(maxWidth: 560, alignment: .leading)
                 .frame(maxWidth: .infinity)

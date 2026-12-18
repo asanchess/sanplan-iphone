@@ -51,7 +51,7 @@ struct AccountDataSection: View {
                 if let exportURL {
                     ShareLink(item: exportURL) {
                         ProfileRow("Сохранить или отправить файл", note: "Файл готов") {
-                            Image(systemName: "square.and.arrow.up").foregroundColor(DS.Colors.today).accessibilityHidden(true)
+                            Image(systemName: "square.and.arrow.up").foregroundColor(DS.Colors.lilac).accessibilityHidden(true)
                         }
                         .contentShape(Rectangle())
                     }
@@ -62,7 +62,7 @@ struct AccountDataSection: View {
                     } label: {
                         ProfileRow(busy ? "Готовим файл…" : "Скачать мои данные",
                                    note: "JSON: планы в открытом виде, остальное — зашифрованным ключом данных аккаунта") {
-                            Image(systemName: "arrow.down.doc").foregroundColor(DS.Colors.today).accessibilityHidden(true)
+                            Image(systemName: "arrow.down.doc").foregroundColor(DS.Colors.lilac).accessibilityHidden(true)
                         }
                         .contentShape(Rectangle())
                     }

@@ -480,7 +480,7 @@ struct SummaryScreen: View {
         case .plans: return DS.Colors.plans
         case .workout: return DS.Colors.workout
         case .money: return DS.Colors.money
-        case .habits: return DS.Colors.today
+        case .habits: return DS.Colors.lilac
         case .notes: return DS.Colors.notes
         }
     }

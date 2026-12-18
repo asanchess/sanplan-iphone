@@ -206,11 +206,4 @@ final class ReviewDomainTests: XCTestCase {
         XCTAssertNil(WeekGoalLine.make(title: "  ", progressText: "", fraction: 0.5))
         XCTAssertNil(WeekGoalLine.make(title: nil, progressText: nil, fraction: nil))
     }
-
-    func testStreakLineStatesDaysAndRestDays() {
-        XCTAssertEqual(StreakLine.text(StreakState(days: 5, restDaysLeft: 2)), "Серия: 5 дней · отдыха осталось 2")
-        XCTAssertEqual(StreakLine.text(StreakState(days: 1, restDaysLeft: 0)), "Серия: 1 день · дней отдыха не осталось")
-        XCTAssertNil(StreakLine.text(StreakState(days: 0, restDaysLeft: 2)))
-        XCTAssertNil(StreakLine.text(nil))
-    }
 }

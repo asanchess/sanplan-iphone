@@ -10,13 +10,13 @@ import UIKit
 // Three ways in:
 // - first launch after this update: the full tour, once per device (`TourLaunch.doneKey`);
 // - «Профиль → Настройки → Общие → Краткий тур»: one step per section;
-// - «?» in a section's header: the full tour of that section only.
+// - a tap on the mascot, «Объяснить этот экран?» → «Да»: the full tour of that section only.
 //
 // Targets: `someView.tourTarget("money.composer")` on the element itself. The element's live frame is tracked,
 // so the cut-out follows it while the person scrolls. A screen's ScrollView gets `.tourScrollHost()` so the tour
 // can scroll a target into view. Step texts live in MascotTourSteps.swift.
 
-/// The tour's sections, in the order of the tab bar; `general` covers «+», «Прогресс», the profile and «?».
+/// The tour's sections, in the order of the tab bar; `general` covers «+», the mascot and the profile.
 public enum TourSection: String, CaseIterable, Equatable {
     case today, plans, notes, money, workout, general
 
@@ -429,26 +429,6 @@ extension View {
     /// Put on a screen's ScrollView, so the tour can scroll its targets into view.
     func tourScrollHost() -> some View {
         modifier(TourScrollHost())
-    }
-}
-
-/// The small «?» in a section header: the full tour of that section.
-struct SectionHelpButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "questionmark")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(width: 30, height: 30)
-                .background(DS.Colors.surface, in: Circle())
-                .frame(width: 34, height: DS.Metrics.minHitTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel("Как пользоваться разделом")
-        .accessibilityIdentifier("section-help")
     }
 }
 
