@@ -675,7 +675,6 @@ public struct PlanScreen: View {
                 Spacer()
                 Text(formatElapsed(recorder.elapsedTime))
                     .font(DS.Fonts.text(17, .heavy, relativeTo: .headline))
-                    .monospacedDigit()
                     .foregroundColor(accent)
             }
 
@@ -1134,7 +1133,6 @@ public struct PlanScreen: View {
                     HStack(alignment: .firstTextBaseline, spacing: DS.Metrics.spacing8) {
                         Text(timeLabel(it))
                             .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                            .monospacedDigit()
                             .foregroundColor(DS.Colors.textSecondary)
                             .frame(width: 44, alignment: .leading)
                         Text(it.item.title)

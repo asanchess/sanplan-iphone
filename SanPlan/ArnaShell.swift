@@ -42,7 +42,7 @@ struct ArnaTabBar: View {
     @State private var width: CGFloat = 0
     static let height: CGFloat = 52
     /// How far the lens reaches past its cell on each side: the longest name («Тренировка») fits inside with air around it.
-    private static let spill: CGFloat = 10
+    private static let spill: CGFloat = 7
     /// Lifted further than this above or below the bar, the finger opens nothing.
     private static let reach: CGFloat = 44
 
@@ -61,9 +61,9 @@ struct ArnaTabBar: View {
         return tabs[min(max(Int(x / width * CGFloat(tabs.count)), 0), tabs.count - 1)]
     }
 
-    /// The room for the name inside the lens, 6 pt off its edge on each side, for a bar this wide on screen.
+    /// The room for the name inside the lens, 5 pt off its edge on each side, for a bar this wide on screen.
     static func nameWidth(bar: CGFloat, tabs: Int) -> CGFloat {
-        (bar - 2 * (5 + spill)) / CGFloat(max(tabs, 1)) + 2 * spill - 12
+        (bar - 2 * (5 + spill)) / CGFloat(max(tabs, 1)) + 2 * spill - 10
     }
 
     private func open(_ tab: MainTab) {
@@ -95,7 +95,7 @@ struct ArnaTabBar: View {
                                 .foregroundColor(DS.Colors.textPrimary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                                .frame(width: max(cell + 2 * Self.spill - 12, 0))
+                                .frame(width: max(cell + 2 * Self.spill - 10, 0))
                                 .padding(.bottom, 7)
                         }
                     }
@@ -132,7 +132,7 @@ struct ArnaTabBar: View {
     private var lens: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return shape
-            .fill(LinearGradient(colors: [lit.accent.opacity(0.5), lit.accent.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(colors: [lit.accent.vivid.opacity(0.5), lit.accent.vivid.opacity(0.2)], startPoint: .top, endPoint: .bottom))
             .overlay(shape.strokeBorder(LinearGradient(colors: [lit.accent.mix(with: .white, by: 0.35), lit.accent.opacity(0.6)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
             .shadow(color: lit.accent.opacity(0.35), radius: 8)
@@ -158,7 +158,7 @@ struct ArnaPlusButton: View {
                 .foregroundColor(DS.Colors.textPrimary)
                 .rotationEffect(.degrees(isOpen ? 45 : 0))
                 .frame(width: ArnaTabBar.height + 10, height: ArnaTabBar.height + 10)
-                .background(LinearGradient(colors: [accent.opacity(0.45), accent.opacity(0.15)], startPoint: .top, endPoint: .bottom), in: Circle())
+                .background(LinearGradient(colors: [accent.vivid.opacity(0.45), accent.vivid.opacity(0.15)], startPoint: .top, endPoint: .bottom), in: Circle())
                 .barGlass(in: Circle())
                 .contentShape(Circle())
         }

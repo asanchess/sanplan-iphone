@@ -124,7 +124,6 @@ private struct TodayRing: View {
                     VStack(spacing: 0) {
                         Text(alone ? "\(ring.done) из \(ring.total)" : "\(ring.done)/\(ring.total)")
                             .font(DS.Fonts.text(alone ? 21 : 17, .bold, relativeTo: .headline))
-                            .monospacedDigit()
                             .foregroundColor(DS.Colors.textPrimary)
                         if alone { name }
                     }
@@ -446,7 +445,6 @@ struct TodayGoalBlock: View {
                             if let fraction = goal.fraction { PlansBar(fraction: fraction) }
                             Text(goal.text)
                                 .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
-                                .monospacedDigit()
                                 .foregroundColor(DS.Colors.textSecondary)
                                 .lineLimit(1)
                         }

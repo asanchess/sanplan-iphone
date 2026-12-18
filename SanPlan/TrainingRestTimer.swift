@@ -100,7 +100,6 @@ struct WorkoutTimerCard: View {
                             .accessibilityIdentifier("workout.clock")
                         Text(setHeader(exercise))
                             .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
-                            .monospacedDigit()
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

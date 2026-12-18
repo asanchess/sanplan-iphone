@@ -332,7 +332,6 @@ public struct WorkoutScreen: View {
             Spacer(minLength: DS.Metrics.spacing8)
             Text("\(exercise.sets) × \(exercise.reps)")
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                .monospacedDigit()
                 .foregroundColor(DS.Colors.textSecondary)
         }
         .padding(.horizontal, 16)

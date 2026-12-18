@@ -4,12 +4,12 @@ import SwiftUI
 /// and the small building blocks the section's screens share.
 enum TrainingPalette {
     /// Hard shadow under accent buttons: a dark shade of the workout colour.
-    /// Shades follow the softened #EE9A8C (same hue and lightness as before, less saturation).
+    /// Shades follow the coral of the section, #F7937C.
     static let inkShade = DS.Colors.hex(0x6F3930)
     /// Start of the hero card gradient.
-    static let heroStart = DS.Colors.hex(0xB9685B)
+    static let heroStart = DS.Colors.hex(0xC2604B)
     /// Text on the workout colour.
-    static let onAccent = DS.Colors.hex(0x2A0F0B)
+    static let onAccent = DS.Colors.ink
     /// Number badge behind the exercise index.
     static let badge = DS.Colors.dyn(0xF3E3E0, 0x3A2A3F)
     /// Empty part of a timer or chart.

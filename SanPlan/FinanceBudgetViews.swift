@@ -141,7 +141,7 @@ struct MoneyRow: View {
                 .foregroundColor(emphasized ? DS.Colors.textPrimary : DS.Colors.textSecondary)
             Spacer(minLength: 8)
             Text(value)
-                .font((emphasized ? Font.subheadline.weight(.semibold) : Font.subheadline).monospacedDigit())
+                .font(DS.Fonts.text(15, emphasized ? .semibold : .regular, relativeTo: .subheadline))
                 .foregroundColor(valueColor)
         }
         .accessibilityElement(children: .combine)
@@ -277,11 +277,11 @@ struct CleanHeader: View {
     }
 
     private var amount: some View {
-        Text(amountText).font(DS.Fonts.text(20, .semibold, relativeTo: .title3).monospacedDigit()).foregroundColor(amountColor)
+        Text(amountText).font(DS.Fonts.text(20, .semibold, relativeTo: .title3)).foregroundColor(amountColor)
     }
 
     private func perDayText(_ text: String) -> some View {
-        Text(text).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit()).foregroundColor(DS.Colors.textSecondary)
+        Text(text).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
     }
 
     private var infoIcon: some View {
@@ -985,7 +985,7 @@ struct EnvelopeItemsList: View {
                 Spacer()
                 Text(bought ? "куплено · \(FinanceText.money(fill.item.amountMinor))"
                             : "\(FinanceText.money(fill.filledMinor)) из \(FinanceText.money(fill.item.amountMinor))")
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .strikethrough(bought)
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -1131,7 +1131,7 @@ struct PaymentRow: View {
             }
             Spacer(minLength: 8)
             Text(FinanceText.money(obligation.amountMinor ?? 0))
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
             if status.isDue && !status.isPaid {
                 Button("Оплачен", action: onMark)
@@ -1186,7 +1186,7 @@ struct LimitBar: View {
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(FinanceText.money(status.spentMinor)) из \(FinanceText.money(status.limitMinor))\(status.isAuto ? " · авто" : "")")
-                    .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline).monospacedDigit())
+                    .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -1234,7 +1234,7 @@ struct EnvelopeRow: View {
                 }
                 Spacer()
                 Text("\(FinanceText.money(saved)) из \(FinanceText.money(goal.amountMinor ?? 0))")
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             ProgressView(value: Double(min(saved, target)), total: Double(target))
@@ -1285,7 +1285,7 @@ struct EnvelopeHistoryLine: View {
         HStack(spacing: DS.Metrics.spacing8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(line.amountMinor > 0 ? "Отложил" : "Забрал") \(FinanceText.money(abs(line.amountMinor)))")
-                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(line.amountMinor > 0 ? DS.Colors.positive : DS.Colors.textPrimary)
                 Text(FinanceText.dayMonth(line.date) + (line.outside == true ? " · вне счетов" : ""))
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
@@ -1342,7 +1342,7 @@ struct SetAsideChoiceSheet: View {
                         Text(g.title).foregroundColor(DS.Colors.textPrimary)
                         Spacer()
                         Text("\(FinanceText.money(g.savedMinor ?? 0)) из \(FinanceText.money(g.amountMinor ?? 0))")
-                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                     .frame(minHeight: DS.Metrics.minHitTarget)
@@ -1539,7 +1539,7 @@ struct PaymentLinkSheet: View {
                                 }
                                 Spacer()
                                 Text(FinanceText.money(r.amountMinor ?? 0))
-                                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                     .foregroundColor(DS.Colors.textPrimary)
                             }
                             .frame(minHeight: DS.Metrics.minHitTarget)
@@ -1962,7 +1962,7 @@ struct OperationsFeed: View {
                     .foregroundColor(DS.Colors.textSecondary)
                 Spacer(minLength: 8)
                 Text(net)
-                    .font(DS.Fonts.text(13, .bold, relativeTo: .caption).monospacedDigit())
+                    .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textMuted)
             }
             .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget, alignment: .leading)
@@ -2057,7 +2057,7 @@ struct LedgerRow: View {
                 }
                 Spacer(minLength: 8)
                 Text(amount)
-                    .font(DS.Fonts.text(17, .heavy).monospacedDigit())
+                    .font(DS.Fonts.text(17, .heavy))
                     .foregroundColor(muted ? DS.Colors.textSecondary : (record.kind == "income" ? accent : DS.Colors.textPrimary))
                     .strikethrough(!entry.counts && !entry.isOwnTransfer)
             }
@@ -2247,7 +2247,7 @@ struct ManualEntryRow: View {
                 }
                 Spacer(minLength: 8)
                 Text(amount)
-                    .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline).monospacedDigit())
+                    .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                     .foregroundColor(record.kind == "income" ? DS.Colors.positive : DS.Colors.textPrimary)
                 Image(systemName: "chevron.right")
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))

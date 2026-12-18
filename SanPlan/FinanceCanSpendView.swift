@@ -127,7 +127,6 @@ struct CanSpendTodayCard: View {
                 .foregroundColor(DS.Colors.textSecondary)
             Text(FinanceText.signed(net.minor))
                 .font(DS.Fonts.text(32, .heavy, relativeTo: .title))
-                .monospacedDigit()
                 .foregroundColor(net.minor < 0 ? DS.Colors.destructive : accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

@@ -257,7 +257,6 @@ struct WorkoutBuilderView: View {
                     }
                 Text("\(number)")
                     .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                    .monospacedDigit()
                     .foregroundColor(accent)
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(TrainingPalette.badge))
@@ -456,7 +455,7 @@ struct ValueStepperRow: View {
 
     @ViewBuilder private var valueView: some View {
         let text = Text(value)
-            .font(DS.Fonts.text(17, .semibold, relativeTo: .body).monospacedDigit())
+            .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
             .foregroundColor(DS.Colors.textPrimary)
             .contentTransition(.numericText())
             .frame(minWidth: 52)

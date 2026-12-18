@@ -199,7 +199,7 @@ struct ReminderOffsetsPicker: View {
     private func numberField(_ title: String, text: Binding<String>) -> some View {
         TextField(title, text: text)
             .keyboardType(.numberPad)
-            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote).monospacedDigit())
+            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
             .padding(DS.Metrics.spacing8)
             .background(DS.Colors.surfaceRaised)
             .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
@@ -362,7 +362,6 @@ public struct AlarmsScreen: View {
                 SkewTag("Ближайший сигнал", color: accent)
                 Text(PlanDateTime.clock(signal.fireMs, timeZone: row.timeZone))
                     .font(DS.Fonts.display(46, relativeTo: .largeTitle))
-                    .monospacedDigit()
                     .foregroundColor(DS.Colors.textPrimary)
                 Text(row.plan.title)
                     .font(DS.Fonts.text(18, .bold, relativeTo: .headline))
@@ -385,7 +384,6 @@ public struct AlarmsScreen: View {
                 if let ms = row.nextSignal?.fireMs ?? row.eventMs {
                     Text(PlanDateTime.clock(ms, timeZone: row.timeZone))
                         .font(DS.Fonts.display(26, relativeTo: .title2))
-                        .monospacedDigit()
                         .foregroundColor(row.nextSignal == nil ? DS.Colors.textMuted : DS.Colors.textPrimary)
                 }
                 Text(row.plan.title)
@@ -454,7 +452,6 @@ public struct AlarmsScreen: View {
             }
             Text("Активно сигналов: \(coordinator.activeRecords.count)")
                 .font(DS.Fonts.text(14, .semibold, relativeTo: .footnote))
-                .monospacedDigit()
                 .foregroundColor(DS.Colors.textPrimary)
             PillButton("Проверить: сигнал через минуту", icon: "alarm", style: .secondary) {
                 Task { await coordinator.scheduleTestAlarmInOneMinute() }

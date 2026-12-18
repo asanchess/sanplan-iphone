@@ -46,7 +46,7 @@ public enum DS {
         public static let plans = dyn(0x2F72D6, 0x6FB3FF)
         public static let notes = dyn(0x8F6500, 0xFFD05C)
         public static let money = dyn(0x1C7F5C, 0x6FE3B0)
-        public static let workout = dyn(0xBF5340, 0xEE9A8C)
+        public static let workout = dyn(0xB5432C, 0xF7937C)
         /// Places outside the five sections: profile, progress, «Отменить»; events among the plans.
         public static let lilac = dyn(0x7B55E0, 0xB9A4FF)
         /// Beside the violet of «Сегодня»: habits.
@@ -319,7 +319,6 @@ struct Chip: View {
             }
             Text(text)
                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
-                .monospacedDigit()
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(1)
         }
@@ -362,7 +361,7 @@ struct SectionBackdrop: View {
     var body: some View {
         DS.Colors.canvas
             .overlay(alignment: .top) {
-                RadialGradient(colors: [accent.opacity(0.5), accent.opacity(0.14), accent.opacity(0)], center: .top, startRadius: 0, endRadius: 210)
+                RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210)
                     .frame(height: 210)
             }
             .clipped()

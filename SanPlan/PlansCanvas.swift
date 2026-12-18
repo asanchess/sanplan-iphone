@@ -102,7 +102,6 @@ struct PlansDayStrip: View {
                             .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                         Text(number(day))
                             .font(DS.Fonts.text(17, .bold))
-                            .monospacedDigit()
                         HStack(spacing: 3) {
                             ForEach(Array(marks(day).prefix(3).enumerated()), id: \.offset) { _, color in
                                 Circle().fill(isOn ? DS.Colors.ink : color).frame(width: 5, height: 5)
@@ -179,7 +178,6 @@ struct PlansTimelineRow: View {
                 HStack(spacing: 10) {
                     Text(time)
                         .font(DS.Fonts.text(16, .bold, relativeTo: .callout))
-                        .monospacedDigit()
                         .foregroundColor(DS.Colors.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -207,7 +205,7 @@ struct PlansTimelineRow: View {
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PlansOpenStyle())
             .disabled(onOpen == nil)
             .accessibilityHint(onOpen == nil ? "" : "Открывает план для правки")
 
@@ -240,6 +238,13 @@ struct PlansTickButton: View {
     }
 }
 
+/// The system's plain style greys out a row that has nothing to open: a plan from the calendar must read as well as any.
+private struct PlansOpenStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// The present moment between what has started and what is ahead.
 struct PlansNowLine: View {
     let time: String
@@ -248,7 +253,6 @@ struct PlansNowLine: View {
         HStack(spacing: 0) {
             Text(time)
                 .font(DS.Fonts.text(12, .bold, relativeTo: .caption))
-                .monospacedDigit()
                 .foregroundColor(DS.Colors.ink)
                 .padding(.horizontal, 9)
                 .frame(minHeight: 20)
@@ -274,7 +278,6 @@ struct PlansDoneFold: View {
             HStack {
                 Text("Готово · \(count)")
                     .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                    .monospacedDigit()
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
@@ -318,7 +321,7 @@ struct PlansUntimedTile: View {
                 .frame(minHeight: 46)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PlansOpenStyle())
             .disabled(onOpen == nil)
             if canCheck { PlansTickButton(title: title, done: false, isPending: isPending, action: onToggle) }
         }
@@ -420,7 +423,6 @@ struct PlansHabitTile: View {
                 Spacer(minLength: 6)
                 Text("\(model.count) / \(model.goal)")
                     .font(DS.Fonts.display(26, relativeTo: .title))
-                    .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 6)
@@ -500,7 +502,6 @@ struct PlansGoalCard: View {
                 Spacer(minLength: 0)
                 Text(model.figure)
                     .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                    .monospacedDigit()
                     .foregroundColor(DS.Colors.textPrimary)
                     .lineLimit(1)
             }

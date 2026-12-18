@@ -286,7 +286,7 @@ public struct TodayScreen: View {
         let rest = left.count - first.count + done.count
         let shown = showsWholeDay ? left + done : first
         let more = left.count > 3 ? TodaySummary.moreText(rest) : "Готово · \(done.count)"
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 0) {
             BlockLink(title: todayItems.isEmpty && !later.isEmpty ? "Дальше" : "Дальше по дню", destination: "Все планы") { open(.plansAll) }
                 // In the heading the toggle costs no height; large text gets it as a row of its own, below.
                 .overlay(alignment: .trailing) {

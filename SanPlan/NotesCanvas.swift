@@ -131,13 +131,13 @@ struct NoteStickers<Menu: View>: View {
         // The lifted corner.
         .overlay(alignment: .bottomTrailing) {
             Path { $0.addLines([CGPoint(x: 0, y: fold), .zero, CGPoint(x: fold, y: 0)]); $0.closeSubpath() }
-                .fill(accent.vivid.mix(with: .black, by: 0.22))
+                .fill(DS.Colors.hex(0xDB9F33))
                 .frame(width: fold, height: fold)
         }
         .overlay(alignment: .top) {
             Image(systemName: "pin.fill")
                 .font(.system(size: 15))
-                .foregroundStyle(DS.Colors.destructive.vivid.gradient)
+                .foregroundStyle(DS.Colors.hex(0xE5484D).gradient)
                 .rotationEffect(.degrees(18))
                 .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1.5)
                 .offset(y: -8)
@@ -196,7 +196,7 @@ struct NoteGridCard: View {
                             .font(DS.Fonts.text(15, .semibold))
                             .foregroundColor(DS.Colors.textPrimary)
                             .lineLimit(2)
-                            .minimumScaleFactor(0.85)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if let progress = note.checklistProgress {
                         boxes
@@ -314,7 +314,6 @@ struct NoteChecklistProgress: View {
             .frame(height: 7)
             Text("\(done) из \(total)")
                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
-                .monospacedDigit()
                 .foregroundColor(DS.Colors.textPrimary)
         }
         .accessibilityElement(children: .ignore)

@@ -190,15 +190,14 @@ enum NoteDates {
         return FormatterCache.date(format, locale: "ru_RU", timeZone: .current).string(from: date)
     }
 
-    /// The card line from the canvas: «Сегодня, 09:12», «Вчера», «12 ноября».
+    /// The date on a card: «Сегодня», «Вчера», «12 ноября».
     static func card(_ ms: Int64, now: Date = Date()) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
         let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Сегодня" }
         if calendar.isDateInYesterday(date) { return "Вчера" }
         let format: String
-        if calendar.isDateInToday(date) {
-            format = "'Сегодня', HH:mm"
-        } else if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
             format = "d MMMM"
         } else {
             format = "d MMMM yyyy"

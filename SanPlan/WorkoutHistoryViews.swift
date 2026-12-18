@@ -130,13 +130,13 @@ struct WorkoutHistoryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     TrainingKicker(text: "Серия")
                     Text(weeksText(streak.weeks))
-                        .font(DS.Fonts.text(22, .semibold, relativeTo: .title2).monospacedDigit())
+                        .font(DS.Fonts.text(22, .semibold, relativeTo: .title2))
                         .foregroundColor(streak.weeks > 0 ? accent : DS.Colors.textPrimary)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(weekProgressText(streak))
-                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textPrimary)
                     HStack(spacing: 4) {
                         ForEach(0..<max(streak.goal, streak.thisWeek), id: \.self) { i in
@@ -317,7 +317,7 @@ struct WorkoutHistoryView: View {
                         }
                         Spacer()
                         Text(WorkoutFormat.duration(record.durationSeconds))
-                            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                     Text(Self.dayFormatter.string(from: WorkoutHistory.date(record.startedAt)))
@@ -340,7 +340,7 @@ struct WorkoutHistoryView: View {
                                 .accessibilityLabel("Есть заметка")
                         }
                     }
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -559,7 +559,7 @@ struct WorkoutRecordEditor: View {
             .buttonStyle(.plain)
             .accessibilityLabel(value(exercise, set)?.done == true ? "Сделан" : "Не сделан")
             Text("\(set + 1)")
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 22, alignment: .leading)
             TextField("0", value: Binding(
@@ -581,7 +581,7 @@ struct WorkoutRecordEditor: View {
             Text("повт.")
                 .foregroundColor(DS.Colors.textSecondary)
         }
-        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
     }
 
     private func value(_ exercise: Int, _ set: Int) -> WorkoutRecordSet? {

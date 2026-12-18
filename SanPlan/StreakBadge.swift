@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How hot a streak looks: grey → lavender → purple → coral → gold.
+/// How hot a streak looks: grey while there is none, then a yellow flame; from 30 on it glows.
 enum StreakTier: Equatable {
     case none, warm, purple, hot, gold
 
@@ -17,10 +17,7 @@ enum StreakTier: Equatable {
     var color: Color {
         switch self {
         case .none: return DS.Colors.textMuted
-        case .warm: return DS.Colors.notes
-        case .purple: return DS.Colors.accent
-        case .hot: return DS.Colors.workout
-        case .gold: return DS.Colors.warning
+        default: return DS.Colors.notes
         }
     }
 }
@@ -69,7 +66,6 @@ struct StreakBadge: View {
             .shadow(color: tier == .gold ? tier.color.opacity(0.8) : .clear, radius: 6)
             Text("\(count)")
                 .font(DS.Fonts.display(size * 0.8, relativeTo: .headline))
-                .monospacedDigit()
                 .foregroundColor(tier.color)
         }
         .scaleEffect(pulse ? 1.06 : 1)

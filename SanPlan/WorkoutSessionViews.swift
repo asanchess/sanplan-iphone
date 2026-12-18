@@ -174,7 +174,6 @@ struct ActiveWorkoutView: View {
                     TrainingKicker(text: "Все упражнения")
                     Text("\(doneSets)/\(plannedSets)")
                         .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                        .monospacedDigit()
                         .foregroundColor(DS.Colors.textSecondary)
                     Spacer()
                     Image(systemName: showsAllExercises ? "chevron.up" : "chevron.down")
@@ -244,7 +243,6 @@ struct CurrentSetCard: View {
             if let last = lastTimeText(exercise) {
                 Text("В прошлый раз: \(last)")
                     .font(DS.Fonts.text(16, .medium, relativeTo: .subheadline))
-                    .monospacedDigit()
                     .foregroundColor(DS.Colors.textSecondary)
             }
             if exercise.progressed == true {
@@ -567,13 +565,11 @@ struct ExerciseSetsCard: View {
                         }
                         Text(targetText)
                             .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
-                            .monospacedDigit()
                             .foregroundColor(DS.Colors.textSecondary)
                             .multilineTextAlignment(.leading)
                         if let best = store.bestWeight(exercise: exercise.baseName) {
                             Text("Рекорд: \(WorkoutFormat.kilograms(best))")
                                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
-                                .monospacedDigit()
                                 .foregroundColor(DS.Colors.textSecondary)
                         }
                     }
@@ -584,7 +580,6 @@ struct ExerciseSetsCard: View {
                 .accessibilityHint(isExpanded ? "Свернуть подходы" : "Показать подходы")
                 Text("\(exercise.doneCount)/\(exercise.rests.count)")
                     .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                    .monospacedDigit()
                     .foregroundColor(DS.Colors.textSecondary)
                 menu
             }
@@ -713,7 +708,7 @@ struct ExerciseSetsCard: View {
                         .foregroundColor(isCurrent ? accent : DS.Colors.textPrimary)
                     Spacer()
                     Text(text)
-                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
+                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .foregroundColor(entry.done ? DS.Colors.textPrimary : DS.Colors.textSecondary)
                 }
                 .frame(minHeight: DS.Metrics.minHitTarget)
@@ -1015,14 +1010,12 @@ struct WorkoutStatTile: View {
                 .minimumScaleFactor(0.7)
             Text(value)
                 .font(DS.Fonts.display(24, relativeTo: .title2))
-                .monospacedDigit()
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             if let detail {
                 Text(detail)
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
-                    .monospacedDigit()
                     .foregroundColor(detailColor)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)

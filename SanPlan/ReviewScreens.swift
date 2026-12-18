@@ -147,7 +147,7 @@ struct SummaryScreen: View {
                         }
                         Spacer(minLength: 8)
                         Text(row.value)
-                            .font(DS.Fonts.text(18, .heavy).monospacedDigit())
+                            .font(DS.Fonts.text(18, .heavy))
                             .foregroundColor(DS.Colors.textPrimary)
                             .multilineTextAlignment(.trailing)
                     }
@@ -175,7 +175,7 @@ struct SummaryScreen: View {
                     let selected = mood == value
                     Button { mood = selected ? nil : value } label: {
                         Text("\(value)")
-                            .font(DS.Fonts.text(20, .heavy).monospacedDigit())
+                            .font(DS.Fonts.text(20, .heavy))
                             .foregroundColor(selected ? DS.Colors.canvas : DS.Colors.textPrimary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 56)
@@ -339,7 +339,7 @@ struct SummaryScreen: View {
                     .foregroundColor(DS.Colors.textPrimary)
                 if let delta, delta != 0 {
                     Text("\(delta > 0 ? "+" : "−")\(abs(delta)) к прошлой")
-                        .font(DS.Fonts.text(13, .medium, relativeTo: .caption).monospacedDigit())
+                        .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
             }
@@ -348,7 +348,7 @@ struct SummaryScreen: View {
                 ratings[sphere.id] = max(ReviewLimits.ratingRange.lowerBound, (value ?? 6) - 1)
             }
             Text(value.map(String.init) ?? "—")
-                .font(DS.Fonts.text(20, .heavy).monospacedDigit())
+                .font(DS.Fonts.text(20, .heavy))
                 .frame(minWidth: 32)
                 .foregroundColor(DS.Colors.textPrimary)
                 .accessibilityLabel(value.map { "\(sphere.title): \($0)" } ?? "\(sphere.title): нет оценки")

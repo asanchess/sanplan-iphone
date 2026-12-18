@@ -207,7 +207,7 @@ struct GoalProgressLine: View {
                     .accessibilityHidden(true)
             }
             Text(progress.achieved ? "Достигнута · \(progress.text)" : progress.text)
-                .font(DS.Fonts.text(13, .regular, relativeTo: .footnote).monospacedDigit())
+                .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                 .foregroundColor(DS.Colors.textSecondary)
         }
     }
@@ -519,7 +519,7 @@ struct SpheresSheet: View {
                             HStack {
                                 Text(sphere.title).font(DS.Fonts.text(17, .regular, relativeTo: .body))
                                 Spacer()
-                                Text(ratingText(sphere)).font(DS.Fonts.text(17, .regular, relativeTo: .body).monospacedDigit()).foregroundColor(DS.Colors.textSecondary)
+                                Text(ratingText(sphere)).font(DS.Fonts.text(17, .regular, relativeTo: .body)).foregroundColor(DS.Colors.textSecondary)
                                 Image(systemName: "chevron.right").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
                             }
                             .frame(minHeight: DS.Metrics.minHitTarget)
@@ -647,7 +647,7 @@ struct SphereFactsSheet: View {
                         HStack {
                             Text("с \(GoalText.dateLabel(week))")
                             Spacer()
-                            Text("\(value)").font(DS.Fonts.text(17, .regular, relativeTo: .body).monospacedDigit())
+                            Text("\(value)").font(DS.Fonts.text(17, .regular, relativeTo: .body))
                         }
                         .accessibilityElement(children: .combine)
                     }

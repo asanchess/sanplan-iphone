@@ -208,7 +208,6 @@ struct HabitsSection: View {
             if total > 0 {
                 Text("\(done) из \(total)")
                     .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                    .monospacedDigit()
                     .foregroundColor(accent)
                     .accessibilityLabel("Выполнено \(done) из \(total)")
             }
