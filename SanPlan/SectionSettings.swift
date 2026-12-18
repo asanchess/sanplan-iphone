@@ -198,7 +198,7 @@ struct SectionChoiceRow: View {
         .tint(tab.accent)
         .disabled(locked)
         .padding(14)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
         .opacity(isOn || locked ? 1 : 0.6)
         .accessibilityIdentifier("sections-\(SectionSettings.name(of: tab))")
     }

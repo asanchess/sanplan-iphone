@@ -1,12 +1,11 @@
 import SwiftUI
 
-// Round 6: the pieces of `docs/design/canvas-r5/Plans.html`, ported 1:1. Every colour that the canvas
-// paints in #7FB2FF comes from `sectionAccent`, so the section stays blue wherever it is shown.
+// The pieces of «Планы» (docs/design/ui-2026-12/03-plans.webp). The section's blue comes from `sectionAccent`.
 
 /// Canvas colours used only in «Планы».
 enum PlansStyle {
-    /// Border of an empty check box and of an open timeline dot (#5A4A8A).
-    static let boxBorder = DS.Colors.dyn(0x8E7CC2, 0x8F7FC4)
+    /// Border of an empty check box.
+    static let boxBorder = DS.Colors.dyn(0x8E7CC2, 0xC4B8E2)
     /// A habit tile whose norm for the day is reached (#2C3F6B).
     static let doneTile = DS.Colors.dyn(0xDCE7FB, 0x2C3F6B)
     /// Track of a goal bar.
@@ -30,7 +29,7 @@ struct PlansBar: View {
             .overlay(alignment: .leading) {
                 GeometryReader { geo in
                     RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-                        .fill(accent)
+                        .fill(accent.gradient)
                         .frame(width: geo.size.width * CGFloat(min(max(fraction, 0), 1)))
                         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: fraction)
                 }
@@ -40,10 +39,12 @@ struct PlansBar: View {
     }
 }
 
-// MARK: - View filter (Сегодня / Неделя / Все / Готово)
+// MARK: - Filter chips
 
-/// The plan filter. Not on the canvas; drawn as small chips in the canvas switcher style.
-struct PlansFilterChips<Value: Hashable>: View {
+/// One row of small pills, the chosen one lit in the section colour: the note filter.
+struct FilterChips<Value: Hashable>: View {
+    /// What VoiceOver calls the row: «Какие заметки показать».
+    let title: String
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
     @Environment(\.sectionAccent) private var accent
@@ -55,21 +56,12 @@ struct PlansFilterChips<Value: Hashable>: View {
                 let isOn = option.value == selection
                 Button { selection = option.value } label: {
                     Text(option.label)
-                        .font(DS.Fonts.text(14, .bold, relativeTo: .subheadline))
+                        .font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
                         .lineLimit(1)
-                        .foregroundColor(isOn ? DS.Colors.canvas : DS.Colors.textSecondary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background {
-                            if isOn {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(accent)
-                                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.drop).offset(y: 2))
-                                    .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.087, d: 1, tx: 1.5, ty: 0))
-                            } else {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.surface)
-                            }
-                        }
+                        .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textPrimary)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background { if isOn { Capsule().fill(accent.satin) } else { Color.clear.pill() } }
                         .frame(minHeight: DS.Metrics.minHitTarget)
                         .contentShape(Rectangle())
                 }
@@ -78,14 +70,15 @@ struct PlansFilterChips<Value: Hashable>: View {
             }
             Spacer(minLength: 0)
         }
+        .padding(.vertical, -6)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Какие планы показать")
+        .accessibilityLabel(title)
     }
 }
 
 // MARK: - Day strip
 
-/// Seven day buttons, Monday first: 62 pt tall, radius 16; the chosen day is filled with the section colour.
+/// Seven day tiles, Monday first: the chosen day is lit in the section colour, the dots say what the day holds.
 struct PlansDayStrip: View {
     let days: [String]
     let selected: String
@@ -93,6 +86,8 @@ struct PlansDayStrip: View {
     let weekday: (String) -> String
     let number: (String) -> String
     let spoken: (String) -> String
+    /// One dot per kind of plan on the day, at most three.
+    let marks: (String) -> [Color]
     let onPick: (String) -> Void
     @Environment(\.sectionAccent) private var accent
 
@@ -100,27 +95,35 @@ struct PlansDayStrip: View {
         HStack(spacing: 6) {
             ForEach(days, id: \.self) { day in
                 let isOn = day == selected
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
                 Button { onPick(day) } label: {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 1) {
                         Text(weekday(day))
-                            .font(DS.Fonts.text(12, .bold, relativeTo: .caption))
-                            .opacity(0.8)
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                         Text(number(day))
-                            .font(DS.Fonts.text(17, .heavy))
+                            .font(DS.Fonts.text(17, .bold))
                             .monospacedDigit()
+                        HStack(spacing: 3) {
+                            ForEach(Array(marks(day).prefix(3).enumerated()), id: \.offset) { _, color in
+                                Circle().fill(isOn ? DS.Colors.ink : color).frame(width: 5, height: 5)
+                            }
+                        }
+                        .frame(height: 8)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .foregroundColor(isOn ? DS.Colors.canvas : DS.Colors.textPrimary)
+                    .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textPrimary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 62)
-                    .background(isOn ? accent : DS.Colors.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(alignment: .bottom) {
-                        // Today stays findable after another day is picked.
-                        if day == today && !isOn {
-                            Circle().fill(accent).frame(width: 5, height: 5).padding(.bottom, 6)
+                    .frame(height: 58)
+                    .background {
+                        if isOn {
+                            shape.fill(accent.satin).shadow(color: accent.vivid.opacity(0.4), radius: 6)
+                        } else {
+                            Color.clear.block(radius: 14, fill: DS.Colors.surfaceRaised)
                         }
                     }
+                    // Today stays findable after another day is picked.
+                    .overlay { if day == today && !isOn { shape.strokeBorder(accent, lineWidth: 1.5) } }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
@@ -131,87 +134,201 @@ struct PlansDayStrip: View {
     }
 }
 
-// MARK: - Timeline
+// MARK: - The day
 
-/// One line of the day: the time, a dot on the rail, and the card with a check box.
+/// A day's plans in the order of the screen: what has started, what is ahead, what has no time, what is done.
+struct PlansDay {
+    var started: [AgendaItem] = []
+    var ahead: [AgendaItem] = []
+    var untimed: [AgendaItem] = []
+    var done: [AgendaItem] = []
+
+    /// `now`: minutes after midnight, nil for any day but today; then nothing counts as started.
+    init(_ items: [AgendaItem], now: Int?) {
+        for it in items {
+            if it.item.completed == true {
+                done.append(it)
+            } else if let start = it.startMin, it.item.allDay != true {
+                if let now, start <= now { started.append(it) } else { ahead.append(it) }
+            } else {
+                untimed.append(it)
+            }
+        }
+    }
+}
+
+/// One plan: the time, a bar and a picture in the colour of its kind, the title, then its length or the box to tick.
 struct PlansTimelineRow: View {
     let time: String
     let title: String
     let note: String?
+    let icon: String
+    let color: Color
+    /// «30 мин» for an event.
+    let length: String?
     let done: Bool
     /// Tasks can be ticked; events and drafts cannot.
     let canCheck: Bool
     let isPending: Bool
     let onToggle: () -> Void
     let onOpen: (() -> Void)?
-    @Environment(\.sectionAccent) private var accent
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(time)
-                .font(DS.Fonts.text(14, .bold, relativeTo: .footnote))
-                .monospacedDigit()
-                .foregroundColor(DS.Colors.textSecondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 42, alignment: .trailing)
-
-            Circle()
-                .fill(done ? accent : DS.Colors.canvas)
-                .overlay { if !done { Circle().strokeBorder(PlansStyle.boxBorder, lineWidth: 2) } }
-                .frame(width: 12, height: 12)
-                .padding(.horizontal, -5)
-                .accessibilityHidden(true)
-
-            HStack(spacing: 12) {
-                Button { onOpen?() } label: {
-                    VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 0) {
+            Button { onOpen?() } label: {
+                HStack(spacing: 10) {
+                    Text(time)
+                        .font(DS.Fonts.text(16, .bold, relativeTo: .callout))
+                        .monospacedDigit()
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: 46, alignment: .leading)
+                    Capsule().fill(color.gradient).frame(width: 4, height: 32).accessibilityHidden(true)
+                    IconTile(icon: icon, color: color, size: 34)
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(title)
-                            .font(DS.Fonts.text(17, .semibold))
-                            .lineSpacing(2)
+                            .font(DS.Fonts.text(16, .regular))
                             .strikethrough(done)
                             .foregroundColor(DS.Colors.textPrimary)
-                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
                         if let note, !note.isEmpty {
                             Text(note)
-                                .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
+                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(2)
+                                .lineLimit(1)
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let length { Chip(text: length) }
                 }
-                .buttonStyle(.plain)
-                .disabled(onOpen == nil)
-                .accessibilityHint(onOpen == nil ? "" : "Открывает план для правки")
-
-                if canCheck {
-                    Button(action: onToggle) {
-                        PlansCheckBox(done: done)
-                            .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .disabled(isPending)
-                    .accessibilityLabel(done ? "Вернуть задачу: \(title)" : "Выполнить задачу: \(title)")
-                    .accessibilityAddTraits(done ? [.isSelected] : [])
-                }
+                .padding(.vertical, 8)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 10)
-            .padding(.leading, 16)
-            // The 44 pt hit area already holds 8 pt around the 28 pt box.
-            .padding(.trailing, canCheck ? 6 : 14)
-            .frame(minHeight: 64)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .opacity(done ? 0.6 : 1)
+            .buttonStyle(.plain)
+            .disabled(onOpen == nil)
+            .accessibilityHint(onOpen == nil ? "" : "Открывает план для правки")
+
+            if canCheck { PlansTickButton(title: title, done: done, isPending: isPending, action: onToggle) }
         }
+        .padding(.leading, 12)
+        // The 44 pt target already holds air around the box.
+        .padding(.trailing, canCheck ? 4 : 12)
+        .block(radius: 16)
+        .opacity(done ? 0.65 : 1)
     }
 }
 
-/// The 28 pt check box: an outlined square, or the section colour with a tick.
+struct PlansTickButton: View {
+    let title: String
+    let done: Bool
+    let isPending: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PlansCheckBox(done: done)
+                .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(isPending)
+        .accessibilityLabel(done ? "Вернуть задачу: \(title)" : "Выполнить задачу: \(title)")
+        .accessibilityAddTraits(done ? [.isSelected] : [])
+    }
+}
+
+/// The present moment between what has started and what is ahead.
+struct PlansNowLine: View {
+    let time: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(time)
+                .font(DS.Fonts.text(12, .bold, relativeTo: .caption))
+                .monospacedDigit()
+                .foregroundColor(DS.Colors.ink)
+                .padding(.horizontal, 9)
+                .frame(minHeight: 20)
+                .background(DS.Colors.destructive.satin, in: Capsule())
+            Rectangle().fill(DS.Colors.destructive).frame(height: 1.5)
+            Circle().fill(DS.Colors.destructive).frame(width: 6, height: 6)
+        }
+        .shadow(color: DS.Colors.destructive.opacity(0.4), radius: 4)
+        .padding(.leading, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Сейчас \(time)")
+    }
+}
+
+/// «Готово · 2»: what is done folds into one line and opens on a tap.
+struct PlansDoneFold: View {
+    let count: Int
+    let isOpen: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text("Готово · \(count)")
+                    .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+            .foregroundColor(DS.Colors.textPrimary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: DS.Metrics.minHitTarget)
+            .block(radius: 16)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityHint(isOpen ? "Свернуть" : "Показать сделанное")
+    }
+}
+
+/// A plan without a time, in the dashed «Без времени» block.
+struct PlansUntimedTile: View {
+    let title: String
+    let icon: String
+    let color: Color
+    let canCheck: Bool
+    let isPending: Bool
+    let onToggle: () -> Void
+    let onOpen: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { onOpen?() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(color)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(DS.Fonts.text(14, .regular, relativeTo: .subheadline))
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(onOpen == nil)
+            if canCheck { PlansTickButton(title: title, done: false, isPending: isPending, action: onToggle) }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, canCheck ? 0 : 12)
+        .block(radius: 16, fill: DS.Colors.surfaceRaised)
+    }
+}
+
+/// The 25 pt check box: an outlined square, or the section colour with a tick.
 struct PlansCheckBox: View {
     let done: Bool
     @Environment(\.sectionAccent) private var accent
@@ -220,36 +337,17 @@ struct PlansCheckBox: View {
     var body: some View {
         ZStack {
             if done {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent)
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(accent.satin)
                 Image(systemName: "checkmark")
                     .font(.system(size: 13, weight: .heavy))
                     .foregroundColor(DS.Colors.ink)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
             } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(PlansStyle.boxBorder, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(PlansStyle.boxBorder, lineWidth: 1.6)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 25, height: 25)
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.6), value: done)
-    }
-}
-
-/// A list on the timeline rail: the 2 pt line runs behind the dots.
-struct PlansTimeline<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            content()
-        }
-        .background(alignment: .leading) {
-            Rectangle()
-                .fill(DS.Colors.hairline)
-                .frame(width: 2)
-                .padding(.vertical, 12)
-                .padding(.leading, 53)
-                .accessibilityHidden(true)
-        }
     }
 }
 
@@ -275,8 +373,7 @@ struct PlansOutlineLink: View {
             .foregroundColor(DS.Colors.textPrimary)
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.Colors.hairline, lineWidth: 1.5))
-            .contentShape(Rectangle())
+            .block(radius: 18)
         }
         .buttonStyle(PressScaleStyle())
     }
@@ -301,21 +398,25 @@ struct PlansHabitTileModel: Identifiable, Equatable {
     var fraction: Double { goal > 0 ? Double(count) / Double(goal) : 0 }
 }
 
-/// The canvas habit tile: name, «5 / 8» in Dela, an 8 pt bar and a note. Darker blue once the norm is reached.
+/// The canvas habit tile: name, «5 / 8», an 8 pt bar and a note. Darker blue once the norm is reached.
 struct PlansHabitTile: View {
     let model: PlansHabitTileModel
     let onTick: () -> Void
     let onEdit: (() -> Void)?
     /// Marks the whole norm at once (was the swipe on the old row).
     var onComplete: (() -> Void)? = nil
+    @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         Button(action: onTick) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.title)
-                    .font(DS.Fonts.text(17, .bold))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+                HStack(spacing: 9) {
+                    IconTile(icon: TitleIcon.symbol(model.title) ?? "repeat", color: accent)
+                    Text(model.title)
+                        .font(DS.Fonts.text(16, .semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
                 Spacer(minLength: 6)
                 Text("\(model.count) / \(model.goal)")
                     .font(DS.Fonts.display(26, relativeTo: .title))
@@ -336,10 +437,9 @@ struct PlansHabitTile: View {
                 }
             }
             .foregroundColor(DS.Colors.textPrimary)
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-            .background(model.isFull ? PlansStyle.doneTile : DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
+            .block(radius: 20, fill: model.isFull ? PlansStyle.doneTile : DS.Colors.surface)
         }
         .buttonStyle(PressScaleStyle())
         .disabled(model.isAuto)
@@ -420,7 +520,7 @@ struct PlansGoalCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .block(radius: 20)
         .accessibilityElement(children: .combine)
     }
 }
@@ -453,7 +553,7 @@ struct PlansUnderstoodCard<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .block(radius: 20)
         .inked(cornerRadius: 20, shadow: 4)
     }
 }

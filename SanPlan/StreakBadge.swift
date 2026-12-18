@@ -17,7 +17,7 @@ enum StreakTier: Equatable {
     var color: Color {
         switch self {
         case .none: return DS.Colors.textMuted
-        case .warm: return DS.Colors.today
+        case .warm: return DS.Colors.notes
         case .purple: return DS.Colors.accent
         case .hot: return DS.Colors.workout
         case .gold: return DS.Colors.warning
@@ -43,7 +43,7 @@ struct StreakSpark: Shape {
     }
 }
 
-/// Streak badge: ink-outlined spark with an offset ink shadow and the number in Dela.
+/// Streak badge: ink-outlined spark with an offset ink shadow and the number.
 struct StreakBadge: View {
     let count: Int
     var unit: HabitStreak.Unit = .days

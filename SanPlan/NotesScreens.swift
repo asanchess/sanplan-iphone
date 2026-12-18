@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «Заметки» (canvas `docs/design/canvas-r5/Notes.html`): the list, and the editor pushed over it.
+/// «Заметки» (docs/design/ui-2026-12/04-notes.webp): the list, and the editor pushed over it.
 /// Encrypted: until the account's key is on this device, the vault gate (recovery-key transfer) is shown instead.
 struct NotesScreen: View {
     @ObservedObject var store: NotesStore
@@ -60,22 +60,27 @@ struct NotesScreen: View {
     }
 }
 
-/// The canvas list: header, search, pinned yellow cards, then a two-column grid.
+/// The list: header, search, pinned stickers, the filter, then a two-column grid.
 struct NotesListView: View {
     @ObservedObject var store: NotesStore
     @Binding var query: String
+    @State private var filter = NoteFilter.all
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         let all = store.notes
         let visible = all.filter { $0.matches(query) }
         let pinned = visible.filter(\.pinned)
-        let rest = visible.filter { !$0.pinned }
+        let unpinned = visible.filter { !$0.pinned }
+        let filters = NoteFilter.allCases.filter { $0 == .all || unpinned.contains(where: $0.shows) }
+        // The last list of its kind may be gone: then everything is shown again.
+        let shown = filters.contains(filter) ? filter : .all
+        let rest = unpinned.filter(shown.shows)
         ZStack(alignment: .top) {
             SectionBackdrop()
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ScreenHeader("Заметки", kicker: "\(ReviewFormat.plural(all.count, "заметка", "заметки", "заметок")) · зашифрованы") {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenHeader("Заметки", kicker: ReviewFormat.plural(all.count, "заметка", "заметки", "заметок")) {
                     }
                     NotesSearchField(query: $query)
                         .tourTarget("notes.search")
@@ -83,12 +88,12 @@ struct NotesListView: View {
                     if visible.isEmpty {
                         emptyState(searching: !all.isEmpty)
                     }
-                    ForEach(Array(pinned.enumerated()), id: \.element.id) { index, note in
-                        if index == 0 {
-                            pinnedCard(note).tourTarget("notes.pinned")
-                        } else {
-                            pinnedCard(note)
-                        }
+                    if !pinned.isEmpty {
+                        NoteStickers(notes: pinned, onUnpin: { store.togglePin($0.id) }, menu: { menu(for: $0) })
+                            .tourTarget("notes.pinned")
+                    }
+                    if filters.count > 1 {
+                        FilterChips(title: "Какие заметки показать", selection: $filter, options: filters.map { ($0, $0.rawValue) })
                     }
                     if !rest.isEmpty {
                         NotesMasonry(notes: rest) { note in
@@ -109,11 +114,6 @@ struct NotesListView: View {
             .refreshable { await store.sync() }
         }
         .shellRoot()
-    }
-
-    private func pinnedCard(_ note: Note) -> some View {
-        NotePinnedCard(note: note) { store.togglePin(note.id) }
-            .contextMenu { menu(for: note) }
     }
 
     @ViewBuilder
@@ -145,7 +145,7 @@ struct NotesListView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .block(radius: 22)
         .accessibilityElement(children: .combine)
     }
 

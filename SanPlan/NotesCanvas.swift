@@ -1,12 +1,9 @@
 import SwiftUI
 import UIKit
 
-// Canvas pieces of «Заметки» (docs/design/canvas-r5/Notes.html): search, pinned card, grid card.
+// The pieces of «Заметки» (docs/design/ui-2026-12/04-notes.webp): search, stickers, grid card.
 
-/// Dark brown-ink text on the yellow pinned card (canvas #2A1F0A).
-let notesCardInk = DS.Colors.hex(0x2A1F0A)
-
-/// Canvas search: a 52 pt capsule on the surface colour; the section colour rings it while typing.
+/// Search: the section colour rings it while typing.
 struct NotesSearchField: View {
     @Binding var query: String
     @FocusState private var focused: Bool
@@ -39,20 +36,20 @@ struct NotesSearchField: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, query.isEmpty ? 16 : 6)
-        .frame(minHeight: 52)
-        .background(DS.Colors.surface, in: Capsule())
-        .overlay(Capsule().stroke(accent, lineWidth: focused ? 2 : 0))
+        .frame(minHeight: 46)
+        .block(radius: 16)
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(accent, lineWidth: focused ? 2 : 0).allowsHitTesting(false))
         .animation(.easeOut(duration: 0.18), value: focused)
     }
 }
 
 /// What a card shows under the title, and its small bottom line.
 enum NoteCardText {
-    /// The lines after the title; checklist items run on one line, separated by commas, as on the canvas.
+    /// The lines after the title; checklist items run on one line, separated by commas. A photo is not text.
     static func body(_ note: Note) -> String {
         let lines = note.text.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+            .filter { !$0.isEmpty && NotePhotos.id(in: $0) == nil }
         var out = ""
         var previousWasItem = false
         for line in lines.dropFirst() {
@@ -63,137 +60,200 @@ enum NoteCardText {
         }
         return out
     }
-
-    /// «3 из 5» for a checklist, otherwise when it was last changed.
-    static func meta(_ note: Note) -> String {
-        if let progress = note.checklistProgress { return "\(progress.done) из \(progress.total)" }
-        return NoteDates.card(note.updatedAt)
-    }
 }
 
 /// The 44 pt pin control on a card.
 struct NotePinButton: View {
     let note: Note
-    let color: Color
-    var size: CGFloat = 19
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: note.pinned ? "pin.fill" : "pin")
-                .font(.system(size: size, weight: .semibold))
-                .foregroundColor(color)
+            Image(systemName: "pin")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(DS.Colors.textMuted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityLabel((note.pinned ? "Открепить: " : "Закрепить: ") + note.title)
+        .accessibilityLabel("Закрепить: " + note.title)
     }
 }
 
-/// Canvas pinned note: the yellow card with an ink frame, a 6 pt ink shadow and a one-degree tilt.
-struct NotePinnedCard: View {
-    let note: Note
-    let onPin: () -> Void
+/// Pinned notes as yellow stickers: up to four in a row, narrower the more there are. The pin says «закреплено».
+/// One or two still show the text; from three on only the name is left.
+struct NoteStickers<Menu: View>: View {
+    let notes: [Note]
+    let onUnpin: (Note) -> Void
+    @ViewBuilder let menu: (Note) -> Menu
     @Environment(\.sectionAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let preview = NoteCardText.body(note)
-        ZStack(alignment: .topTrailing) {
-            NavigationLink(value: note.id) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ЗАКРЕПЛЕНО")
-                        .font(DS.Fonts.text(13, .heavy, relativeTo: .caption))
-                        .tracking(0.8)
-                        .accessibilityLabel("Закреплено")
-                        .frame(minHeight: 24, alignment: .leading)
-                        .padding(.trailing, 40)
-                    Text(note.title)
-                        .font(DS.Fonts.text(21, .heavy, relativeTo: .title3))
-                        .lineSpacing(3)
-                        .lineLimit(3)
-                    if !preview.isEmpty {
-                        Text(preview)
-                            .font(DS.Fonts.text(16, .medium))
-                            .lineSpacing(3)
-                            .lineLimit(4)
-                    }
-                    Text(NoteCardText.meta(note))
-                        .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                        .monospacedDigit()
-                        .opacity(0.7)
-                }
-                .foregroundColor(notesCardInk)
-                .multilineTextAlignment(.leading)
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(accent, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        let inRow = min(notes.count, typeSize.isAccessibilitySize ? 2 : 4)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: max(inRow, 1)), spacing: 12) {
+            ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
+                NavigationLink(value: note.id) { sticker(note, inRow: inRow) }
+                    .buttonStyle(PressScaleStyle())
+                    .rotationEffect(.degrees(inRow == 1 ? -0.6 : index % 2 == 0 ? -2 : 1.5))
+                    .contextMenu { menu(note) }
+                    .accessibilityLabel("Закреплено: " + note.title)
+                    .accessibilityAction(named: "Открепить") { onUnpin(note) }
+                    .accessibilityIdentifier("note-card-\(note.id)")
             }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityIdentifier("note-card-\(note.id)")
-
-            NotePinButton(note: note, color: notesCardInk, size: 20, action: onPin)
-                .padding(.top, 8)
-                .padding(.trailing, 8)
         }
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(DS.Colors.edge, lineWidth: 1))
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(DS.Colors.drop).offset(y: 2))
-        .rotationEffect(.degrees(-1))
-        .padding(.leading, 2)
-        .padding(.trailing, 8)
-        .padding(.bottom, 4)
+        .padding(.top, 6)
+    }
+
+    private func sticker(_ note: Note, inRow: Int) -> some View {
+        let preview = inRow > 2 ? "" : NoteCardText.body(note)
+        let fold: CGFloat = 15
+        return VStack(alignment: inRow > 2 ? .center : .leading, spacing: 3) {
+            Text(note.title)
+                .font(DS.Fonts.text(inRow > 2 ? 14 : 16, .bold, relativeTo: .subheadline))
+                .lineLimit(inRow > 2 ? 3 : 2)
+                .minimumScaleFactor(0.75)
+            if !preview.isEmpty {
+                Text(preview)
+                    .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
+                    .lineLimit(2)
+            }
+        }
+        .multilineTextAlignment(inRow > 2 ? .center : .leading)
+        .foregroundColor(DS.Colors.ink)
+        .padding(.horizontal, inRow > 2 ? 7 : 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 80, alignment: inRow > 2 ? .center : .leading)
+        .background {
+            StickerShape(fold: fold).fill(accent.satin)
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 3)
+        }
+        // The lifted corner.
+        .overlay(alignment: .bottomTrailing) {
+            Path { $0.addLines([CGPoint(x: 0, y: fold), .zero, CGPoint(x: fold, y: 0)]); $0.closeSubpath() }
+                .fill(accent.vivid.mix(with: .black, by: 0.22))
+                .frame(width: fold, height: fold)
+        }
+        .overlay(alignment: .top) {
+            Image(systemName: "pin.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(DS.Colors.destructive.vivid.gradient)
+                .rotationEffect(.degrees(18))
+                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1.5)
+                .offset(y: -8)
+        }
+        .contentShape(Rectangle())
     }
 }
 
-/// Canvas grid note: a surface card, title, grey text, the date or checklist count in the section colour, and a pin.
+/// A sheet with rounded corners and the bottom right one cut off for the fold.
+private struct StickerShape: Shape {
+    let fold: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r: CGFloat = 7
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: r)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - fold))
+        path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.maxY))
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.minY), radius: r)
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY), radius: r)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Which notes the grid shows; offered only once there is something to tell apart.
+enum NoteFilter: String, CaseIterable {
+    case all = "Все"
+    case lists = "Списки"
+    case photos = "С фото"
+
+    func shows(_ note: Note) -> Bool {
+        switch self {
+        case .all: return true
+        case .lists: return note.checklistProgress != nil
+        case .photos: return note.text.split(separator: "\n").contains { NotePhotos.id(in: String($0)) != nil }
+        }
+    }
+}
+
+/// A note in the grid: a picture by its words, the title, the text or the first boxes of a list, the date in a frame.
 struct NoteGridCard: View {
     let note: Note
     let onPin: () -> Void
-    @Environment(\.sectionAccent) private var accent
 
     var body: some View {
-        let preview = NoteCardText.body(note)
+        let text = NoteCardText.body(note)
+        let icon = TitleIcon.symbol(note.title) ?? (note.checklistProgress == nil ? "doc.text" : "checklist")
         ZStack(alignment: .bottomTrailing) {
             NavigationLink(value: note.id) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(note.title)
-                        .font(DS.Fonts.text(17, .bold))
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .lineSpacing(2)
-                        .lineLimit(3)
-                    if !preview.isEmpty {
-                        Text(preview)
-                            .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .lineSpacing(2)
-                            .lineLimit(6)
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 9) {
+                        IconTile(icon: icon, color: TitleIcon.color(icon), size: 34)
+                        Text(note.title)
+                            .font(DS.Fonts.text(15, .semibold))
+                            .foregroundColor(DS.Colors.textPrimary)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
                     }
-                    Text(NoteCardText.meta(note))
-                        .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                        .monospacedDigit()
-                        .foregroundColor(accent)
-                        .lineLimit(1)
-                        .frame(minHeight: 30, alignment: .bottomLeading)
-                        .padding(.trailing, 30)
+                    if let progress = note.checklistProgress {
+                        boxes
+                        NoteChecklistProgress(done: progress.done, total: progress.total)
+                    } else if !text.isEmpty {
+                        Text(text)
+                            .font(DS.Fonts.text(14, .regular, relativeTo: .subheadline))
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .lineSpacing(1)
+                            .lineLimit(4)
+                    }
+                    HStack(spacing: 6) {
+                        Chip(text: NoteDates.card(note.updatedAt), icon: "calendar")
+                        if NoteFilter.photos.shows(note) {
+                            Image(systemName: "photo")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(DS.Colors.textSecondary)
+                                .accessibilityLabel("С фото")
+                        }
+                    }
+                    .padding(.trailing, 30)
                 }
                 .multilineTextAlignment(.leading)
-                .padding(14)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .block(radius: 18)
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityIdentifier("note-card-\(note.id)")
 
-            NotePinButton(note: note, color: DS.Colors.textMuted, action: onPin)
-                .padding(.trailing, 4)
-                .padding(.bottom, 2)
+            NotePinButton(note: note, action: onPin)
+                .padding(.trailing, 1)
+                .padding(.bottom, 3)
+        }
+    }
+
+    /// The first three boxes of the list; the bar under them counts the rest.
+    private var boxes: some View {
+        let items = note.text.split(separator: "\n").map(String.init).filter { NoteText.checkbox($0) != nil }.prefix(3)
+        return VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, line in
+                let done = NoteText.checkbox(line) == true
+                HStack(spacing: 8) {
+                    PlansCheckBox(done: done).scaleEffect(0.72).frame(width: 18, height: 18)
+                    Text(NoteText.displayLine(line))
+                        .font(DS.Fonts.text(14, .regular, relativeTo: .subheadline))
+                        .foregroundColor(done ? DS.Colors.textSecondary : DS.Colors.textPrimary)
+                        .lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(done ? "Отмечено" : "Не отмечено")
+            }
         }
     }
 }
 
-/// Two columns like the canvas: notes alternate left and right in list order.
+/// Two columns: notes alternate left and right in list order.
 struct NotesMasonry<Card: View>: View {
     let notes: [Note]
     @ViewBuilder let card: (Note) -> Card
@@ -201,10 +261,10 @@ struct NotesMasonry<Card: View>: View {
     var body: some View {
         let left = notes.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
         let right = notes.enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
-        HStack(alignment: .top, spacing: 12) {
-            VStack(spacing: 12) { ForEach(left) { card($0) } }
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 10) { ForEach(left) { card($0) } }
                 .frame(maxWidth: .infinity, alignment: .top)
-            VStack(spacing: 12) { ForEach(right) { card($0) } }
+            VStack(spacing: 10) { ForEach(right) { card($0) } }
                 .frame(maxWidth: .infinity, alignment: .top)
         }
     }
@@ -230,34 +290,9 @@ struct NoteActionChip: View {
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(DS.Colors.surfaceRaised, in: Capsule())
-            .overlay(Capsule().stroke(DS.Colors.edge, lineWidth: 1))
-            .background(Capsule().fill(DS.Colors.drop).offset(y: 2))
+            .pill()
         }
         .buttonStyle(PressScaleStyle())
-    }
-}
-
-/// A square checkbox: section colour with an ink tick when done.
-struct NoteCheckBox: View {
-    let done: Bool
-    @Environment(\.sectionAccent) private var accent
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(done ? accent : Color.clear)
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(done ? DS.Colors.ink : DS.Colors.textMuted, lineWidth: 2)
-            if done {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .heavy))
-                    .foregroundColor(DS.Colors.ink)
-            }
-        }
-        .frame(width: 26, height: 26)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(done ? DS.Colors.drop : Color.clear).offset(y: 2))
-        .accessibilityHidden(true)
     }
 }
 
@@ -272,15 +307,15 @@ struct NoteChecklistProgress: View {
         HStack(spacing: 12) {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(DS.Colors.surfaceRaised)
-                    Capsule().fill(accent).frame(width: max(proxy.size.width * ratio, ratio > 0 ? 10 : 0))
+                    Capsule().fill(DS.Colors.hairline)
+                    Capsule().fill(accent.satin).frame(width: max(proxy.size.width * ratio, ratio > 0 ? 10 : 0))
                 }
             }
-            .frame(height: 10)
+            .frame(height: 7)
             Text("\(done) из \(total)")
-                .font(DS.Fonts.text(13, .heavy, relativeTo: .caption))
+                .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                 .monospacedDigit()
-                .foregroundColor(accent)
+                .foregroundColor(DS.Colors.textPrimary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Отмечено \(done) из \(total)")

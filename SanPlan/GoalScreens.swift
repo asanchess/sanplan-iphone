@@ -207,7 +207,7 @@ struct GoalProgressLine: View {
                     .accessibilityHidden(true)
             }
             Text(progress.achieved ? "Достигнута · \(progress.text)" : progress.text)
-                .font(.footnote.monospacedDigit())
+                .font(DS.Fonts.text(13, .regular, relativeTo: .footnote).monospacedDigit())
                 .foregroundColor(DS.Colors.textSecondary)
         }
     }
@@ -224,9 +224,9 @@ struct GoalRowView: View {
         VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
             Button(action: onEdit) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(goal.title).font(.body.weight(.medium)).multilineTextAlignment(.leading)
+                    Text(goal.title).font(DS.Fonts.text(17, .medium, relativeTo: .body)).multilineTextAlignment(.leading)
                     Text(subtitle(progress))
-                        .font(.footnote)
+                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                         .foregroundColor(GoalEngine.isOverdue(goal, today: today, progress: progress) ? DS.Colors.destructive : DS.Colors.textSecondary)
                     GoalProgressLine(progress: progress)
                 }
@@ -246,7 +246,7 @@ struct GoalRowView: View {
                                 .foregroundColor(item.done ? DS.Colors.positive : DS.Colors.textSecondary)
                             Text(item.title).strikethrough(item.done)
                             if let due = item.dueDay {
-                                Text(GoalText.dateLabel(due)).font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                                Text(GoalText.dateLabel(due)).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
                             }
                             Spacer()
                         }
@@ -260,8 +260,8 @@ struct GoalRowView: View {
             }
         }
         .padding(DS.Metrics.spacing12)
-        .background(DS.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
+        .block(radius: DS.Metrics.innerRadius)
         .overlay(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius).stroke(DS.Colors.hairline, lineWidth: 1))
         .donStamp(on: progress.achieved)
     }
@@ -510,17 +510,17 @@ struct SpheresSheet: View {
                             .frame(height: 260)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(radarLabel(latest))
-                        Text(radarCaption(latest)).font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                        Text(radarCaption(latest)).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
                     } else {
                         EmptyState(title: "Оценок пока нет", message: "Радар строится из недельных оценок сфер в итогах недели.", icon: "chart.pie")
                     }
                     ForEach(goals.spheres) { sphere in
                         Button { selected = sphere } label: {
                             HStack {
-                                Text(sphere.title).font(.body)
+                                Text(sphere.title).font(DS.Fonts.text(17, .regular, relativeTo: .body))
                                 Spacer()
-                                Text(ratingText(sphere)).font(.body.monospacedDigit()).foregroundColor(DS.Colors.textSecondary)
-                                Image(systemName: "chevron.right").font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                                Text(ratingText(sphere)).font(DS.Fonts.text(17, .regular, relativeTo: .body).monospacedDigit()).foregroundColor(DS.Colors.textSecondary)
+                                Image(systemName: "chevron.right").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
                             }
                             .frame(minHeight: DS.Metrics.minHitTarget)
                             .contentShape(Rectangle())
@@ -595,7 +595,7 @@ struct SphereRadar: View {
                 ForEach(0..<n, id: \.self) { i in
                     let p = point(i, n, center, radius + 22)
                     Text(spheres[i].title)
-                        .font(.caption2)
+                        .font(DS.Fonts.text(11, .regular, relativeTo: .caption2))
                         .foregroundColor(DS.Colors.textSecondary)
                         .frame(width: 70)
                         .position(p)
@@ -647,7 +647,7 @@ struct SphereFactsSheet: View {
                         HStack {
                             Text("с \(GoalText.dateLabel(week))")
                             Spacer()
-                            Text("\(value)").font(.body.monospacedDigit())
+                            Text("\(value)").font(DS.Fonts.text(17, .regular, relativeTo: .body).monospacedDigit())
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -673,7 +673,7 @@ struct SphereFactsSheet: View {
                             Text(h.title)
                             Spacer()
                             if let s = HabitText.streak(habits.streak(for: h, today: today)) {
-                                Text(s).font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                                Text(s).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
                             }
                         }
                     }

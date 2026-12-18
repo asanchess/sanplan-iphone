@@ -21,8 +21,8 @@ extension MainTab {
         switch self {
         case .today: return "sun.max"
         case .plans: return "checklist"
-        case .notes: return "doc.text"
-        case .money: return "creditcard"
+        case .notes: return "square.and.pencil"
+        case .money: return "wallet.bifold"
         case .workout: return "dumbbell"
         }
     }
@@ -32,6 +32,7 @@ extension MainTab {
 
 /// The glass capsule with the sections. A finger can press an icon or slide along the bar: the lit lens follows it
 /// in the colour of the section under it, and the section opens when the finger is lifted (as in iOS 26).
+/// The name of the lit section stands inside the lens and never leaves it.
 struct ArnaTabBar: View {
     @Binding var selection: MainTab
     let tabs: [MainTab]
@@ -40,6 +41,8 @@ struct ArnaTabBar: View {
     @GestureState private var finger: CGPoint? = nil
     @State private var width: CGFloat = 0
     static let height: CGFloat = 52
+    /// How far the lens reaches past its cell on each side: the longest name («Тренировка») fits inside with air around it.
+    private static let spill: CGFloat = 10
     /// Lifted further than this above or below the bar, the finger opens nothing.
     private static let reach: CGFloat = 44
 
@@ -58,6 +61,11 @@ struct ArnaTabBar: View {
         return tabs[min(max(Int(x / width * CGFloat(tabs.count)), 0), tabs.count - 1)]
     }
 
+    /// The room for the name inside the lens, 6 pt off its edge on each side, for a bar this wide on screen.
+    static func nameWidth(bar: CGFloat, tabs: Int) -> CGFloat {
+        (bar - 2 * (5 + spill)) / CGFloat(max(tabs, 1)) + 2 * spill - 12
+    }
+
     private func open(_ tab: MainTab) {
         guard tab != selection else { return }
         withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.22)) { selection = tab }
@@ -72,32 +80,35 @@ struct ArnaTabBar: View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
                 let on = tab == lit
-                VStack(spacing: 2) {
-                    Image(systemName: tab.barIcon)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(on ? tab.accent : DS.Colors.textSecondary)
-                        .frame(height: 24)
-                    if on {
-                        Text(tab.title)
-                            .font(DS.Fonts.text(11, .bold, relativeTo: .caption2))
-                            .foregroundColor(DS.Colors.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .padding(.horizontal, 3)
+                Image(systemName: tab.barIcon)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(on ? tab.accent : DS.Colors.textPrimary.opacity(0.85))
+                    .frame(height: 24)
+                    .offset(y: on ? -7 : 0)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.height)
+                    // Over the cell, not in it: the name takes the width of the lens and does not push the icons apart.
+                    .overlay(alignment: .bottom) {
+                        if on {
+                            Text(tab.title)
+                                .font(DS.Fonts.text(10, .semibold, relativeTo: .caption2))
+                                .foregroundColor(DS.Colors.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(width: max(cell + 2 * Self.spill - 12, 0))
+                                .padding(.bottom, 7)
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: Self.height)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(tab == selection ? [.isSelected, .isButton] : .isButton)
-                .accessibilityAction { open(tab) }
-                .accessibilityIdentifier("tab-\(tab.rawValue)")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(tab.title)
+                    .accessibilityAddTraits(tab == selection ? [.isSelected, .isButton] : .isButton)
+                    .accessibilityAction { open(tab) }
+                    .accessibilityIdentifier("tab-\(tab.rawValue)")
             }
         }
         .background(alignment: .leading) { lens }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .contentShape(Rectangle())
+        .contentShape(Rectangle().inset(by: -Self.spill))
         .gesture(
             DragGesture(minimumDistance: 0)
                 .updating($finger) { value, state, _ in state = value.location }
@@ -107,7 +118,8 @@ struct ArnaTabBar: View {
         )
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: lensX)
         .sensoryFeedback(.selection, trigger: touched) { old, new in new != nil && new != (old ?? selection) }
-        .padding(5)
+        .padding(.vertical, 5)
+        .padding(.horizontal, 5 + Self.spill)
         .barGlass(in: Capsule())
         // The icons and their labels keep their size, like the system's own bar.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -120,11 +132,12 @@ struct ArnaTabBar: View {
     private var lens: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return shape
-            .fill(LinearGradient(colors: [lit.accent.opacity(0.42), lit.accent.opacity(0.16)], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.strokeBorder(lit.accent, lineWidth: 1.5))
-            .shadow(color: lit.accent.opacity(0.45), radius: 8)
-            .frame(width: cell, height: Self.height)
-            .offset(x: lensX)
+            .fill(LinearGradient(colors: [lit.accent.opacity(0.5), lit.accent.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [lit.accent.mix(with: .white, by: 0.35), lit.accent.opacity(0.6)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+            .shadow(color: lit.accent.opacity(0.35), radius: 8)
+            .frame(width: cell + 2 * Self.spill, height: Self.height)
+            .offset(x: lensX - Self.spill)
             // Not before the bar has been measured.
             .opacity(width > 0 ? 1 : 0)
             .accessibilityHidden(true)
@@ -141,10 +154,11 @@ struct ArnaPlusButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "plus")
-                .font(.system(size: 24, weight: .bold))
-                .foregroundColor(accent)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundColor(DS.Colors.textPrimary)
                 .rotationEffect(.degrees(isOpen ? 45 : 0))
                 .frame(width: ArnaTabBar.height + 10, height: ArnaTabBar.height + 10)
+                .background(LinearGradient(colors: [accent.opacity(0.45), accent.opacity(0.15)], startPoint: .top, endPoint: .bottom), in: Circle())
                 .barGlass(in: Circle())
                 .contentShape(Circle())
         }
@@ -167,11 +181,11 @@ private struct BarGlass<S: InsettableShape>: ViewModifier {
         if reduceTransparency {
             content
                 .background(DS.Colors.surface, in: shape)
-                .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 1).allowsHitTesting(false))
+                .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
         } else {
             content
                 .glassEffect(.regular.tint(DS.Colors.surface.opacity(0.55)).interactive(), in: shape)
-                .overlay(shape.strokeBorder(DS.Colors.edge.opacity(0.8), lineWidth: 1).allowsHitTesting(false))
+                .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
         }
     }
 }
@@ -300,7 +314,7 @@ struct UndoToast: View {
                     .foregroundColor(DS.Colors.ink)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
-                    .background(DS.Colors.lilac, in: Capsule())
+                    .background(DS.Colors.lilac.satin, in: Capsule())
                     .buttonStyle(PressScaleStyle())
                     .accessibilityIdentifier("undo-button")
             }
@@ -435,7 +449,7 @@ struct RecentlyDeletedScreen: View {
                             .frame(minHeight: 44)
                     }
                     .padding(14)
-                    .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18))
+                    .block(radius: 18)
                     .contextMenu {
                         Button("Вернуть", systemImage: "arrow.uturn.backward") { store.restore(item) }
                         Button("Удалить навсегда", systemImage: "trash", role: .destructive) { purgeRequest = .one(item) }

@@ -73,8 +73,8 @@ struct WorkoutSwipeRow<Content: View>: View {
                         action.run()
                     } label: {
                         VStack(spacing: 4) {
-                            Image(systemName: action.icon).font(.title3)
-                            Text(action.title).font(.caption.weight(.semibold))
+                            Image(systemName: action.icon).font(DS.Fonts.text(20, .regular, relativeTo: .title3))
+                            Text(action.title).font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
                         }
                         .foregroundColor(.white)
                         .frame(width: actionWidth)

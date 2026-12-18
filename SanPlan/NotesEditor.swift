@@ -39,7 +39,7 @@ struct NoteEditorView: View {
                                    onOpenPhoto: { id in
                                        if let image = store.photo(id).flatMap(UIImage.init(data:)) { openPhoto = OpenPhoto(id: id, image: image) }
                                    })
-                        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .block(radius: 22)
                         .overlay(
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(focused ? accent : Color.clear, lineWidth: 2)

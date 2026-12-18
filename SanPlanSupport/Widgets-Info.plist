@@ -24,8 +24,10 @@
     <string>26.0</string>
     <key>UIAppFonts</key>
     <array>
-        <string>DelaGothicOne-Regular.ttf</string>
-        <string>GolosText-Variable.ttf</string>
+        <string>Onest-Regular.ttf</string>
+        <string>Onest-Medium.ttf</string>
+        <string>Onest-SemiBold.ttf</string>
+        <string>Onest-Bold.ttf</string>
     </array>
     <key>NSExtension</key>
     <dict>

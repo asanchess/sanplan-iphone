@@ -101,12 +101,9 @@ struct NoteRichEditor: UIViewRepresentable {
 
         // MARK: Look
 
-        private static func font(_ size: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle) -> UIFont {
-            let descriptor = UIFontDescriptor(fontAttributes: [
-                .family: "Golos Text",
-                .traits: [UIFontDescriptor.TraitKey.weight: weight.rawValue]
-            ])
-            return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
+        private static func font(_ size: CGFloat, _ weight: Font.Weight, _ style: UIFont.TextStyle) -> UIFont {
+            let face = UIFont(name: DS.Fonts.face(weight), size: size) ?? .systemFont(ofSize: size)
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: face)
         }
 
         private var bodyFont: UIFont { Self.font(17, .medium, .body) }

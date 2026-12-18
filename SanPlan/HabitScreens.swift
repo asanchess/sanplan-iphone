@@ -169,7 +169,7 @@ struct HabitsSection: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .block(radius: 18)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle())
@@ -274,7 +274,7 @@ struct HabitRowView: View {
                 habits.tapUndoable(habit, on: today)
             } label: {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.title)
+                    .font(DS.Fonts.text(28, .regular, relativeTo: .title))
                     .foregroundColor(done ? DS.Colors.positive : DS.Colors.textSecondary)
                     .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
                     .contentShape(Rectangle())
@@ -288,13 +288,13 @@ struct HabitRowView: View {
             Button(action: onEdit) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(habit.title)
-                        .font(.body.weight(.medium))
+                        .font(DS.Fonts.text(17, .medium, relativeTo: .body))
                         .foregroundColor(DS.Colors.textPrimary)
                         .strikethrough(done, color: DS.Colors.textSecondary)
                         .multilineTextAlignment(.leading)
                     if !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.footnote)
+                            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                             .foregroundColor(DS.Colors.textSecondary)
                             .multilineTextAlignment(.leading)
                     }
@@ -311,8 +311,8 @@ struct HabitRowView: View {
             }
         }
         .padding(.horizontal, DS.Metrics.spacing8)
-        .background(DS.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
+        .block(radius: DS.Metrics.innerRadius)
         .overlay(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius).stroke(DS.Colors.hairline, lineWidth: 1))
         .offset(x: dragX)
         .background(alignment: .leading) {
@@ -321,7 +321,7 @@ struct HabitRowView: View {
                     Image(systemName: "checkmark")
                     Text("Готово")
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.positive)
                 .padding(.leading, DS.Metrics.spacing16)
                 .opacity(min(1, Double(dragX / swipeThreshold)))
@@ -426,7 +426,7 @@ struct HabitEditorSheet: View {
                                     if on { weekdays.remove(day) } else { weekdays.insert(day) }
                                 } label: {
                                     Text(HabitText.weekdayShort[day - 1])
-                                        .font(.subheadline.weight(.medium))
+                                        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                                         .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
                                         .foregroundColor(on ? DS.Colors.canvas : DS.Colors.textPrimary)
                                         .background(on ? accent : DS.Colors.surfaceRaised)

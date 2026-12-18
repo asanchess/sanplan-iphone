@@ -28,9 +28,11 @@ enum PlansDemo {
             plan("report", "task", "Отправить отчёт", today, "12:00", minutes: nil, done: true),
             plan("parcel", "task", "Забрать посылку", today, "17:30", minutes: nil),
             plan("groceries", "task", "Купить продукты на неделю", today, "19:00", minutes: nil),
+            plan("battery", "task", "Купить батарейки", today, nil, minutes: nil),
+            plan("wifi", "task", "Оплатить интернет", today, nil, minutes: nil),
             plan("dentist", "event", "Стоматолог", tomorrow, "09:00", minutes: 60),
             plan("gym", "event", "Тренировка в зале", inTwo, "18:30", minutes: 90),
-            plan("internet", "task", "Оплатить интернет", inThree, "11:00", minutes: nil),
+            plan("passport", "task", "Забрать паспорт", inThree, "11:00", minutes: nil),
             alarm("wake", "Подъём", tomorrow, "07:00"),
             alarm("vitamins", "Витамины", tomorrow, "21:00"),
         ]

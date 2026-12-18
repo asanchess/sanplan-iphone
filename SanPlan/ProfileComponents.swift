@@ -18,7 +18,7 @@ struct ProfileHeader: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(DS.Colors.surface, in: Circle())
+                    .block(radius: 22)
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel(backLabel)
@@ -51,8 +51,8 @@ struct ProfileGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             if let title { SectionHeader(title) }
             VStack(spacing: 0) { content }
-                .background(DS.Colors.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
+                .block(radius: 20)
         }
     }
 }
@@ -139,8 +139,6 @@ struct ProfileNavRow: View {
                     RoundedRectangle(cornerRadius: 3)
                         .fill(marker)
                         .frame(width: 12, height: 12)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(DS.Colors.drop).offset(y: 2))
-                        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.18, d: 1, tx: 2, ty: 0))
                         .padding(.leading, 16)
                         .accessibilityHidden(true)
                 }
@@ -235,7 +233,7 @@ private struct ArnaSwitchBody: View {
     }
 }
 
-/// Section chips of «Настройки»: the chosen one is filled with its colour, slanted, with an ink shadow.
+/// Section chips of «Настройки»: the chosen one is filled with its colour.
 struct ProfileChip: View {
     let title: String
     let color: Color
@@ -246,18 +244,17 @@ struct ProfileChip: View {
         Button(action: action) {
             Text(title)
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                .foregroundColor(selected ? DS.Colors.canvas : DS.Colors.textSecondary)
+                .foregroundColor(selected ? DS.Colors.ink : DS.Colors.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, 14)
                 .frame(height: 44)
                 .background {
                     if selected {
                         RoundedRectangle(cornerRadius: 14)
-                            .fill(color)
-                            .background(RoundedRectangle(cornerRadius: 14).fill(DS.Colors.drop).offset(y: 2))
-                            .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.087, d: 1, tx: 2, ty: 0))
+                            .fill(color.satin)
                     } else {
                         RoundedRectangle(cornerRadius: 14).fill(DS.Colors.surface)
+                            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.litEdge, lineWidth: 1))
                     }
                 }
         }

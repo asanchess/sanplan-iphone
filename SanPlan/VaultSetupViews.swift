@@ -50,7 +50,7 @@ struct VaultGateView: View {
         Card {
             SectionHeader("Перенос данных в аккаунт")
             Text("Данные этого аккаунта были зашифрованы ключом восстановления. Введите его один раз — дальше они открываются входом через Google на любом устройстве.")
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX", text: $recoveryText, axis: .vertical)
                 .font(.system(.body, design: .monospaced))
@@ -65,7 +65,7 @@ struct VaultGateView: View {
                     .stroke(recoveryError == nil ? DS.Colors.hairline : DS.Colors.destructive, lineWidth: 1))
                 .accessibilityLabel("Ключ восстановления")
             if let recoveryError {
-                Text(recoveryError).font(.footnote).foregroundColor(DS.Colors.destructive)
+                Text(recoveryError).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.destructive)
             }
             PillButton("Перенести данные", isLoading: isWorking, isEnabled: !recoveryText.trimmingCharacters(in: .whitespaces).isEmpty) {
                 isWorking = true
@@ -123,11 +123,11 @@ struct CaptureSheet: View {
                     .focused($focused)
 
                     if let error = dictation.errorMessage {
-                        Text(error).font(.footnote).foregroundColor(DS.Colors.destructive)
+                        Text(error).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.destructive)
                     }
                     if notesOn, !notes.isAvailable, onMakePlan != nil || onMakeExpense != nil {
                         Text("Заметки откроются после входа в аккаунт. Запись можно отправить в другой раздел.")
-                            .font(.footnote)
+                            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                     offers
@@ -160,7 +160,7 @@ struct CaptureSheet: View {
             VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
                 if let askData { AskOffer(text: text, data: askData) }
                 if (hints.looksLikePlan && offersPlan) || (hints.looksLikeExpense && offersExpense) {
-                    Text("Похоже на").font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                    Text("Похоже на").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
                 }
                 HStack(spacing: DS.Metrics.spacing8) {
                     if offersPlan, let onMakePlan {

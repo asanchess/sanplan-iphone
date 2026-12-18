@@ -15,15 +15,15 @@ struct AskOffer: View {
                 }
                 if let answer {
                     VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
-                        Text(answer.text).font(.body).foregroundColor(DS.Colors.textPrimary)
+                        Text(answer.text).font(DS.Fonts.text(17, .regular, relativeTo: .body)).foregroundColor(DS.Colors.textPrimary)
                         ForEach(answer.lines, id: \.self) { line in
-                            Text(line).font(.subheadline).foregroundColor(DS.Colors.textSecondary)
+                            Text(line).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
                         }
                     }
                     .padding(DS.Metrics.spacing12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(DS.Colors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
+                    .block(radius: DS.Metrics.innerRadius)
                     .accessibilityElement(children: .combine)
                 }
             }

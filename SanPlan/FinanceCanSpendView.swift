@@ -2,7 +2,7 @@ import SwiftUI
 
 /// «Можно потратить сегодня» и одна строка, почему такая сумма. Правило — в FinanceSummaries.canSpendToday.
 /// Без лимитов вместо суммы подсказка задать их.
-/// Canvas: label 13/700, number Dela 44 in the accent with a 4,4 ink shadow, «Потрачено сегодня … из …» 16/500,
+/// Canvas: label 13/700, number 44 in the accent, «Потрачено сегодня … из …» 16/500,
 /// a 10-pt bar on #33295A. A tap opens the month and the «Чистыми» breakdown.
 struct CanSpendTodayCard: View {
     let result: CanSpendToday?

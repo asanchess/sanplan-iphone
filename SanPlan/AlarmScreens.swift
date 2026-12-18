@@ -137,7 +137,7 @@ struct ReminderOffsetsPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
             Text("Напоминания")
-                .font(.footnote.weight(.medium))
+                .font(DS.Fonts.text(13, .medium, relativeTo: .footnote))
                 .foregroundColor(DS.Colors.textSecondary)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: DS.Metrics.spacing8)], spacing: DS.Metrics.spacing8) {
@@ -152,13 +152,13 @@ struct ReminderOffsetsPicker: View {
                     numberField("Часы", text: $hours)
                     numberField("Мин", text: $minutes)
                     Button("Добавить", action: addCustom)
-                        .font(.footnote.weight(.medium))
+                        .font(DS.Fonts.text(13, .medium, relativeTo: .footnote))
                         .foregroundColor(accent)
                         .frame(minHeight: DS.Metrics.minHitTarget)
                 }
                 .padding(.top, DS.Metrics.spacing4)
             }
-            .font(.footnote)
+            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
             .tint(DS.Colors.textSecondary)
             .foregroundColor(DS.Colors.textPrimary)
 
@@ -166,14 +166,14 @@ struct ReminderOffsetsPicker: View {
                 offsets = []
                 notice = nil
             }
-            .font(.footnote)
+            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
             .foregroundColor(offsets.isEmpty ? DS.Colors.textSecondary : accent)
             .disabled(offsets.isEmpty)
             .frame(minHeight: DS.Metrics.minHitTarget)
 
             if let notice {
                 Text(notice)
-                    .font(.footnote)
+                    .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.warning)
             }
         }
@@ -199,7 +199,7 @@ struct ReminderOffsetsPicker: View {
     private func numberField(_ title: String, text: Binding<String>) -> some View {
         TextField(title, text: text)
             .keyboardType(.numberPad)
-            .font(.footnote.monospacedDigit())
+            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote).monospacedDigit())
             .padding(DS.Metrics.spacing8)
             .background(DS.Colors.surfaceRaised)
             .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
@@ -347,7 +347,7 @@ public struct AlarmsScreen: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .block(radius: 20)
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(DS.Colors.warning.opacity(0.6), lineWidth: 1.5))
         }
     }
@@ -373,7 +373,7 @@ public struct AlarmsScreen: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .block(radius: 22)
             .inked(cornerRadius: 22, shadow: 4)
             .accessibilityElement(children: .combine)
         }
@@ -410,7 +410,7 @@ public struct AlarmsScreen: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 
     private func subtitle(_ row: AlarmRow) -> String {
@@ -435,7 +435,7 @@ public struct AlarmsScreen: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 
     private var deviceCard: some View {
@@ -471,7 +471,7 @@ public struct AlarmsScreen: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 }
 
@@ -521,21 +521,21 @@ struct AlarmEditor: View {
                             VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
                                 if standalone {
                                     TextField("Название", text: $title)
-                                        .font(.headline)
+                                        .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                                         .foregroundColor(DS.Colors.textPrimary)
                                         .padding(DS.Metrics.spacing8)
                                         .background(DS.Colors.surfaceRaised)
                                         .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
                                 } else {
                                     Text(title)
-                                        .font(.headline)
+                                        .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                                         .foregroundColor(DS.Colors.textPrimary)
                                     Text("Время самого плана при этом не меняется.")
-                                        .font(.footnote)
+                                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                                         .foregroundColor(DS.Colors.textSecondary)
                                 }
                                 DatePicker("Время сигнала", selection: $moment)
-                                    .font(.subheadline)
+                                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                     .foregroundColor(DS.Colors.textPrimary)
                                     .tint(DS.Colors.plans)
                                     .environment(\.timeZone, TimeZone(identifier: timeZone) ?? .current)
@@ -548,7 +548,7 @@ struct AlarmEditor: View {
                         }
                         if plan != nil {
                             Button("Удалить будильник", role: .destructive) { confirmDelete = true }
-                                .font(.footnote)
+                                .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                                 .foregroundColor(DS.Colors.destructive)
                                 .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
                         }

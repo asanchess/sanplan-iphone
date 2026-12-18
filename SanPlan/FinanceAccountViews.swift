@@ -28,10 +28,10 @@ struct MissingBalanceCard: View {
     var body: some View {
         Card {
             Text("Чистыми: —")
-                .font(.headline)
+                .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                 .foregroundColor(DS.Colors.textPrimary)
             Text("Введи остаток по счетам: \(accounts.joined(separator: ", ")). Пустой счёт — 0.")
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.warning)
                 .fixedSize(horizontal: false, vertical: true)
             PillButton("Указать остатки", style: .primary, action: onOpen)
@@ -49,13 +49,13 @@ struct BalanceNotes: View {
     var body: some View {
         if (FinanceLedger.total(on: today, in: store.state) ?? 0) < 0 {
             Text("Сумма на счетах меньше нуля. Проверь введённые остатки.")
-                .font(.subheadline.weight(.semibold))
+                .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.destructive)
         }
         ForEach(FinanceLedger.diffs(in: store.state)) { diff in
             Card {
                 Text("\(store.state.accountName(diff.accountId)) на \(MoneyFormat.date(diff.date)): банк \(FinanceText.money(diff.bank)), у нас \(FinanceText.money(diff.ours)), разница \(FinanceText.money(abs(diff.bank - diff.ours)))")
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textPrimary)
                 PillButton("Принять остаток банка", style: .secondary) {
                     error = store.applyLedger("Остаток банка принят: на счёте строка «Корректировка».", today: today) {
@@ -65,7 +65,7 @@ struct BalanceNotes: View {
             }
         }
         if let error {
-            Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+            Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
         }
     }
 }
@@ -88,7 +88,7 @@ struct AccountsSheet: View {
                 MoneyRow(label: "Всего на счетах", value: FinanceText.money(total), emphasized: true)
             } else if !FinanceLedger.missingBalances(in: store.state).isEmpty {
                 Text("Общая сумма появится, когда остаток указан у каждого счёта. Пустой счёт — 0.")
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.warning)
             }
             BalanceNotes(store: store, today: today)
@@ -96,7 +96,7 @@ struct AccountsSheet: View {
                 row(account, others: accounts.filter { $0.id != account.id })
             }
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
         }
         .sheet(item: $editing) { account in
@@ -120,7 +120,7 @@ struct AccountsSheet: View {
                 MoneyRow(label: account.name, value: FinanceText.money(balance), emphasized: true)
                 if let minor = account.anchorMinor, let date = account.anchorDate {
                     Text("Считается от остатка \(FinanceText.money(minor)) на \(MoneyFormat.date(date)).")
-                        .font(.caption)
+                        .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
             } else {
@@ -135,7 +135,7 @@ struct AccountsSheet: View {
                         Button(target.name) { gluing = (account, target) }
                     }
                 }
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .frame(minHeight: DS.Metrics.minHitTarget)
             }
         }
@@ -157,7 +157,7 @@ struct AnchorSheet: View {
     var body: some View {
         FinanceSheet(title: account.name, onClose: onClose) {
             Text("Сколько на счёте сейчас. Для прошлой даты — сколько было в конце того дня. Долг по кредитной карте — со знаком минус.")
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("Сумма, ₸", text: $amount)
                 .keyboardType(.numbersAndPunctuation)
@@ -166,7 +166,7 @@ struct AnchorSheet: View {
             DatePicker("Дата", selection: $date, in: ...Date(), displayedComponents: .date)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             PillButton("Сохранить", style: .primary, isEnabled: !amount.isEmpty) { save() }
         }
@@ -208,11 +208,11 @@ struct AccountReviewSheet: View {
         let waiting = store.state.records.filter { $0.status == "review" }.sorted { ($0.date ?? "") > ($1.date ?? "") }
         FinanceSheet(title: "Проверь", onClose: onClose) {
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             if waiting.isEmpty {
                 Text("Проверять нечего.")
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             // shortcut: a long first load draws every card inside a ScrollView; page the list if it stutters.
@@ -228,7 +228,7 @@ struct AccountReviewSheet: View {
             MoneyRow(label: record.title,
                      value: FinanceText.signed(incoming ? record.amountMinor ?? 0 : -(record.amountMinor ?? 0)), emphasized: true)
             Text("\(MoneyFormat.date(record.date)) · \(store.state.accountName(record.accountId))")
-                .font(.caption)
+                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             HStack(spacing: DS.Metrics.spacing12) {
                 Menu("Мой перевод") {
@@ -255,7 +255,7 @@ struct AccountReviewSheet: View {
                     }
                 }
             }
-            .font(.subheadline.weight(.semibold))
+            .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
             .frame(minHeight: DS.Metrics.minHitTarget)
         }
     }
@@ -313,7 +313,7 @@ struct ClearWizardSheet: View {
                 Text("3. Введи, сколько сейчас на каждом счёте.")
                 Text("4. Посмотри отчёт и «Проверь».")
             }
-            .font(.subheadline)
+            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
             .foregroundColor(DS.Colors.textPrimary)
             PillButton("Выбрать выписки", style: .primary, action: onPick)
         }

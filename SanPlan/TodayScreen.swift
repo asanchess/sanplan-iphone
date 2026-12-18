@@ -136,13 +136,6 @@ public struct TodayScreen: View {
 
     private var zone: TimeZone { TimeZone(identifier: plans.timeZone) ?? .current }
 
-    private static func minute(of date: Date, in zone: TimeZone) -> Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-    }
-
     // MARK: Сейчас
 
     private var activeSession: WorkoutSessionState? {
@@ -204,7 +197,7 @@ public struct TodayScreen: View {
                 TodayNowBlock(
                     heading: hero.kind == .activeWorkout || hero.kind == .nextWorkout ? hero.kicker : "Сейчас",
                     title: left.isEmpty ? hero.title : "Осталось отметить",
-                    facts: heroFacts(hero, plan: plan, now: Self.minute(of: context.date, in: zone)),
+                    facts: heroFacts(hero, plan: plan, now: TodayFormat.minute(of: context.date, in: zone)),
                     lines: left,
                     rings: show(.rings) && sections.isOn(.plans) ? rings(habits) : [],
                     actionTitle: isTask(plan) ? "Готово" : hero.action,
@@ -231,7 +224,7 @@ public struct TodayScreen: View {
             TodayRingModel(name: "Планы", icon: "checklist", done: day.done, total: day.total, color: DS.Colors.today,
                            action: { open(.plansAll) }),
             TodayRingModel(name: "Привычки", icon: "repeat", done: habits?.done ?? 0, total: habits?.total ?? 0,
-                           color: DS.Colors.lilac, action: { open(.habits) }),
+                           color: DS.Colors.rose, action: { open(.habits) }),
         ]
     }
 
@@ -292,36 +285,40 @@ public struct TodayScreen: View {
         let first = Array(left.prefix(3))
         let rest = left.count - first.count + done.count
         let shown = showsWholeDay ? left + done : first
+        let more = left.count > 3 ? TodaySummary.moreText(rest) : "Готово · \(done.count)"
         return VStack(alignment: .leading, spacing: 4) {
             BlockLink(title: todayItems.isEmpty && !later.isEmpty ? "Дальше" : "Дальше по дню", destination: "Все планы") { open(.plansAll) }
+                // In the heading the toggle costs no height; large text gets it as a row of its own, below.
+                .overlay(alignment: .trailing) {
+                    if rest > 0, !typeSize.isAccessibilitySize { wholeDayToggle(more).padding(.top, -12).padding(.bottom, -4).padding(.trailing, 24) }
+                }
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { rowDivider }
                 nextRow(row)
             }
             ForEach(Array(later.enumerated()), id: \.element.id) { index, agenda in
                 if index > 0 { rowDivider }
-                TodayNextRow(title: agenda.item.title, time: Self.when(agenda), icon: icon(agenda.item), color: color(agenda.item),
+                TodayNextRow(title: agenda.item.title, time: Self.when(agenda), icon: agenda.item.rowIcon, color: agenda.item.rowColor,
                              done: false, open: { open(.plansAll) }, tick: nil)
             }
             if left.isEmpty && later.isEmpty {
                 AddTile(title: "Добавить план", action: onAddPlan)
                     .padding(.top, 4)
             }
-            if rest > 0 {
-                let more = left.count > 3 ? TodaySummary.moreText(rest) : "Готово · \(done.count)"
-                Button { withAnimation(.easeOut(duration: 0.2)) { showsWholeDay.toggle() } } label: {
-                    Text(showsWholeDay ? "Свернуть" : more)
-                        .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 24)
-                        .contentShape(Rectangle().inset(by: -10))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(showsWholeDay ? "" : "Показать весь день")
-            }
+            if rest > 0, typeSize.isAccessibilitySize { wholeDayToggle(more).frame(maxWidth: .infinity) }
         }
         .padding(12)
         .block()
+    }
+
+    private func wholeDayToggle(_ more: String) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { showsWholeDay.toggle() } } label: {
+            Chip(text: showsWholeDay ? "Свернуть" : more)
+                .frame(minHeight: DS.Metrics.minHitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityHint(showsWholeDay ? "" : "Показать весь день")
     }
 
     private var rowDivider: some View {
@@ -339,17 +336,14 @@ public struct TodayScreen: View {
         return TodayNextRow(
             title: row.title,
             time: row.minute.map(TodayFormat.clock) ?? "",
-            icon: row.agenda.map { icon($0.item) } ?? "dumbbell.fill",
-            color: row.agenda.map { color($0.item) } ?? DS.Colors.workout,
+            icon: row.agenda?.item.rowIcon ?? "dumbbell",
+            color: row.agenda?.item.rowColor ?? DS.Colors.workout,
             done: row.done,
             busy: row.agenda.map { plans.pendingTaskIds.contains($0.id) } ?? false,
             open: { open(row.agenda == nil ? .workoutHistory(.week) : .plansAll) },
             tick: tick
         )
     }
-
-    private func icon(_ item: PlanItem) -> String { TitleIcon.symbol(item.title) ?? (item.kind == "task" ? "checkmark" : "calendar") }
-    private func color(_ item: PlanItem) -> Color { item.kind == "task" ? DS.Colors.plans : DS.Colors.lilac }
 
     // MARK: Привычки · цель недели
 
@@ -367,11 +361,11 @@ public struct TodayScreen: View {
     @ViewBuilder
     private var habitsBlock: some View {
         if let block = habitsSummary {
-            let colors = [DS.Colors.plans, DS.Colors.lilac, DS.Colors.money, DS.Colors.workout]
+            let colors = [DS.Colors.plans, DS.Colors.today, DS.Colors.rose, DS.Colors.money]
             VStack(alignment: .leading, spacing: 8) {
                 BlockLink(title: block.more > 0 ? "Привычки · \(TodaySummary.moreText(block.more))" : "Привычки",
                           destination: "Все привычки") { open(.habits) }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 6) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: typeSize.isAccessibilitySize ? 2 : min(max(block.rows.count, 2), 4)), spacing: 6) {
                     ForEach(Array(block.rows.enumerated()), id: \.element.id) { index, row in
                         // The colour belongs to the habit, so ticking (which moves the tile) does not repaint it.
                         let place = habitStore.habits.firstIndex { $0.id == row.id } ?? index
@@ -432,9 +426,14 @@ public struct TodayScreen: View {
         await plans.moveOpenToTomorrow(ids)
     }
 
-    /// «вторник, 17 ноября» for the skewed tag.
-    static func dateLine(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU")))
+    /// «пятница · 18 декабря» for the skewed tag; a long weekday takes the short month, so the tag stays on the title's line.
+    static func dateLine(_ date: Date, timeZone: TimeZone = .current) -> String {
+        func part(_ format: String) -> String {
+            FormatterCache.date(format, locale: "ru_RU", timeZone: timeZone).string(from: date)
+        }
+        let weekday = part("EEEE")
+        let day = weekday.count > 8 ? part("d MMM").replacingOccurrences(of: ".", with: "") : part("d MMMM")
+        return "\(weekday) · \(day)"
     }
 
     /// "Сегодня, 10:00–11:00", or the short date for later days.

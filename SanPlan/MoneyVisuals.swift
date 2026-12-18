@@ -377,8 +377,7 @@ private extension View {
     func tile(height: CGFloat) -> some View {
         padding(14)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .block(radius: 20)
     }
 }
 
@@ -505,8 +504,7 @@ struct MoneyGoalCard: View {
             }
             .frame(width: 132, alignment: .leading)
             .padding(14)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .block(radius: 20)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityElement(children: .ignore)
@@ -704,7 +702,7 @@ struct NewPaymentSheet: View {
             }
             .pickerStyle(.segmented)
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             MoneyPrimaryButton("Добавить", isEnabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !amount.isEmpty) { save() }
                 .accessibilityIdentifier("money-payment-save")

@@ -194,7 +194,7 @@ public struct SettingsView: View {
 
     private var mascotGroup: some View {
         ProfileGroup("Маскот") {
-            ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, подсказывает по делу и отзывается на ваши дела", isOn: $petVisible)
+            ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, отзывается на ваши дела и объясняет экран по нажатию", isOn: $petVisible)
                 .accessibilityIdentifier("pet-toggle")
             ProfileNavRow(name: "Образ", note: "Открытые образы можно надеть в любой арке",
                           value: MascotArcs.skin(wardrobe.skinID)?.title) {

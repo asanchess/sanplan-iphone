@@ -24,7 +24,7 @@ struct ComposerField: View {
             HStack(alignment: .bottom, spacing: DS.Metrics.spacing8) {
                 TextField(placeholder, text: $text, axis: .vertical)
                     .lineLimit(1...6)
-                    .font(.body)
+                    .font(DS.Fonts.text(17, .regular, relativeTo: .body))
                     .foregroundColor(DS.Colors.textPrimary)
                     .padding(.vertical, 10)
                     .padding(.leading, DS.Metrics.spacing12)

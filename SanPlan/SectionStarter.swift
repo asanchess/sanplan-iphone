@@ -66,7 +66,7 @@ struct SectionStarterCard: View {
                 .accessibilityIdentifier("sections-starter-skip")
         }
         .padding(16)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
         .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
         .padding(.horizontal, DS.Metrics.screenGutter)
         .padding(.bottom, 12)

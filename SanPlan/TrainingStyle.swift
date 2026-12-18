@@ -56,9 +56,7 @@ struct TrainingMainButton: View {
             }
             .foregroundColor(TrainingPalette.onAccent)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(accent))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(DS.Colors.edge, lineWidth: 1))
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(DS.Colors.drop).offset(y: 2))
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(accent.satin))
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
@@ -190,7 +188,7 @@ struct TrainingBarChart: View {
             .frame(height: 110)
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).fill(DS.Colors.surface))
+        .block(radius: DS.Metrics.cardRadius)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(accessibilitySummary)

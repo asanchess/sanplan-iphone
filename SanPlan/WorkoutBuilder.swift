@@ -59,10 +59,10 @@ struct WorkoutBuilderView: View {
                 } else {
                     Card {
                         Text("\(Self.fullNames[weekday - 1]) — день отдыха")
-                            .font(.headline)
+                            .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                             .foregroundColor(DS.Colors.textPrimary)
                         Text("Добавьте упражнение, и день станет тренировочным.")
-                            .font(.subheadline)
+                            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                 }
@@ -119,7 +119,7 @@ struct WorkoutBuilderView: View {
                 } label: {
                     VStack(spacing: 3) {
                         Text(Self.shortNames[value - 1])
-                            .font(.subheadline.weight(.semibold))
+                            .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                         Circle()
                             .fill(isSelected ? DS.Colors.canvas : accent)
                             .frame(width: 5, height: 5)
@@ -142,10 +142,10 @@ struct WorkoutBuilderView: View {
     private func dayTitleField(_ day: WorkoutDayPlan) -> some View {
         VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
             Text(Self.fullNames[day.weekday - 1])
-                .font(.caption.weight(.semibold))
+                .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("Название дня, например «Ноги»", text: $titleDraft)
-                .font(.title3.weight(.semibold))
+                .font(DS.Fonts.text(20, .semibold, relativeTo: .title3))
                 .foregroundColor(DS.Colors.textPrimary)
                 .submitLabel(.done)
                 .onChange(of: titleDraft) { _, text in
@@ -242,7 +242,7 @@ struct WorkoutBuilderView: View {
         return Card {
             HStack(alignment: .center, spacing: DS.Metrics.spacing8) {
                 Image(systemName: "line.3.horizontal")
-                    .font(.body.weight(.semibold))
+                    .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
                     .foregroundColor(dragID == id ? accent : DS.Colors.textSecondary.opacity(0.7))
                     .frame(width: 28, height: DS.Metrics.minHitTarget)
                     .contentShape(Rectangle())
@@ -266,12 +266,12 @@ struct WorkoutBuilderView: View {
                 HStack(spacing: DS.Metrics.spacing8) {
                     // Folded: the number, the name and the chevron only (owner, 19.11); the target is read aloud.
                     Text(exercise.name)
-                        .font(.headline)
+                        .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                         .foregroundColor(DS.Colors.textPrimary)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.bold))
+                        .font(DS.Fonts.text(13, .bold, relativeTo: .footnote))
                         .foregroundColor(DS.Colors.textSecondary)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
@@ -309,7 +309,7 @@ struct WorkoutBuilderView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
+                        .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
                         .foregroundColor(DS.Colors.textSecondary)
                         .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
                 }
@@ -369,14 +369,14 @@ struct WorkoutBuilderView: View {
                 get: { exercise.perSide },
                 set: { value in edit(id) { $0.perSide = value } }
             ))
-            .font(.subheadline)
+            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
             .foregroundColor(DS.Colors.textPrimary)
             .tint(DS.Colors.workout)
             Toggle("Свой вес", isOn: Binding(
                 get: { exercise.bodyweight ?? false },
                 set: { value in edit(id) { $0.bodyweight = value } }
             ))
-            .font(.subheadline)
+            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
             .foregroundColor(DS.Colors.textPrimary)
             .tint(DS.Colors.workout)
             weightRows(exercise, id: id)
@@ -437,7 +437,7 @@ struct ValueStepperRow: View {
     var body: some View {
         HStack(spacing: DS.Metrics.spacing8) {
             Text(title)
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             stepButton("minus", label: "Меньше: \(title)", enabled: canDecrease, action: onDecrease)
@@ -456,7 +456,7 @@ struct ValueStepperRow: View {
 
     @ViewBuilder private var valueView: some View {
         let text = Text(value)
-            .font(.body.weight(.semibold).monospacedDigit())
+            .font(DS.Fonts.text(17, .semibold, relativeTo: .body).monospacedDigit())
             .foregroundColor(DS.Colors.textPrimary)
             .contentTransition(.numericText())
             .frame(minWidth: 52)
@@ -488,7 +488,7 @@ struct ValueStepperRow: View {
     private func stepButton(_ icon: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.subheadline.weight(.bold))
+                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(DS.Colors.surfaceRaised))
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)

@@ -194,11 +194,11 @@ struct AlertSoundSheet: View {
                 }
                 if onVolume != nil { volumeSection }
                 if let message {
-                    Section { Text(message).font(.footnote).foregroundColor(DS.Colors.textSecondary) }
+                    Section { Text(message).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary) }
                 }
                 Section {
                     Text("Свой файл копируется на устройство; длиннее 30 секунд обрезается до 29. Если система не примет файл, прозвучит системный тон.")
-                        .font(.footnote)
+                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
             }
@@ -221,7 +221,7 @@ struct AlertSoundSheet: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).foregroundColor(DS.Colors.textPrimary)
-                    Text(detail).font(.caption).foregroundColor(DS.Colors.textSecondary)
+                    Text(detail).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.textSecondary)
                 }
                 Spacer()
                 if selected == value { Image(systemName: "checkmark").foregroundColor(accent) }
@@ -240,7 +240,7 @@ struct AlertSoundSheet: View {
             .pickerStyle(.segmented)
             .disabled(isSystem)
             if isSystem {
-                Text("Громкость системного тона задаёт телефон.").font(.footnote).foregroundColor(DS.Colors.textSecondary)
+                Text("Громкость системного тона задаёт телефон.").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
             }
         } header: { Text("Громкость сигнала") }
     }

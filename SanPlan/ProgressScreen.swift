@@ -97,7 +97,7 @@ struct ProgressScreen: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(DS.Colors.surface, in: Circle())
+                    .block(radius: 22)
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Назад")
@@ -159,8 +159,7 @@ struct ProgressScreen: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .block(radius: 20)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityElement(children: .combine)
@@ -334,7 +333,7 @@ struct ProgressScreen: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
-                .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .block(radius: 18)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             if items.isEmpty {
@@ -391,8 +390,7 @@ private extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
     }
 }
 

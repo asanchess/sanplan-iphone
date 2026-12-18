@@ -108,7 +108,7 @@ struct SummaryScreen: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(DS.Colors.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(DS.Colors.surface, in: Circle())
+                    .block(radius: 22)
                     .overlay(Circle().strokeBorder(DS.Colors.hairline, lineWidth: 1.5))
             }
             .buttonStyle(PressScaleStyle())
@@ -154,8 +154,7 @@ struct SummaryScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                    .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .block(radius: 18)
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityElement(children: .ignore)
@@ -212,7 +211,7 @@ struct SummaryScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-                .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .block(radius: 18)
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.Colors.hairline, lineWidth: 1.5))
                 .onChange(of: text) { _, value in
                     if value.count > ReviewLimits.maxTextLength { text = String(value.prefix(ReviewLimits.maxTextLength)) }
@@ -239,7 +238,7 @@ struct SummaryScreen: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
             PillButton("Перенести незакрытое на завтра", icon: "arrow.right.circle", style: .secondary, isLoading: moveState == .moving) {
                 guard let moveOpen else { return }
                 moveState = .moving
@@ -284,7 +283,7 @@ struct SummaryScreen: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
             if reminderDenied {
                 Text("Уведомления выключены в настройках iPhone. Включите их для A-san, чтобы напоминание приходило.")
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
@@ -322,7 +321,7 @@ struct SummaryScreen: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 4)
-                .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .block(radius: 18)
                 Text(comparison.averageDelta.map { "Среднее к прошлой неделе: \(Self.signed($0))" }
                      ?? (previousWeek == nil ? "Прошлой недели для сравнения нет." : ""))
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
@@ -389,7 +388,7 @@ struct SummaryScreen: View {
                 .foregroundColor(DS.Colors.ink)
                 .frame(maxWidth: .infinity)
                 .frame(height: 60)
-                .background(accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(accent.satin, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
@@ -558,7 +557,7 @@ struct ReviewVoiceLine: View {
             .padding(.trailing, 6)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.Colors.hairline, lineWidth: 1.5))
             if let error = dictation.errorMessage {
                 Text(error)

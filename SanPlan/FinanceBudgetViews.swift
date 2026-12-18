@@ -114,10 +114,10 @@ struct FilterChip: View {
         HStack(spacing: 4) {
             Text(title).lineLimit(1)
             if showsChevron {
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.down").font(DS.Fonts.text(11, .semibold, relativeTo: .caption2))
             }
         }
-        .font(.subheadline.weight(.medium))
+        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
         .foregroundColor(isActive ? MoneyStyle.onAccent : DS.Colors.textPrimary)
         .padding(.horizontal, 12)
         .frame(minHeight: DS.Metrics.minHitTarget)
@@ -255,15 +255,15 @@ struct CleanHeader: View {
                     }
                 }
                 Text(note.text)
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(note.warns ? DS.Colors.warning : DS.Colors.textSecondary)
                     .lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, DS.Metrics.spacing16)
             .padding(.vertical, DS.Metrics.spacing12)
-            .background(DS.Colors.surface)
             .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
+            .block(radius: DS.Metrics.innerRadius)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -273,19 +273,19 @@ struct CleanHeader: View {
     }
 
     private var label: some View {
-        Text("Чистыми").font(.subheadline).foregroundColor(DS.Colors.textSecondary)
+        Text("Чистыми").font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
     }
 
     private var amount: some View {
-        Text(amountText).font(.title3.weight(.semibold).monospacedDigit()).foregroundColor(amountColor)
+        Text(amountText).font(DS.Fonts.text(20, .semibold, relativeTo: .title3).monospacedDigit()).foregroundColor(amountColor)
     }
 
     private func perDayText(_ text: String) -> some View {
-        Text(text).font(.subheadline.monospacedDigit()).foregroundColor(DS.Colors.textSecondary)
+        Text(text).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit()).foregroundColor(DS.Colors.textSecondary)
     }
 
     private var infoIcon: some View {
-        Image(systemName: "info.circle").font(.footnote).foregroundColor(DS.Colors.textSecondary)
+        Image(systemName: "info.circle").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
     }
 }
 
@@ -309,11 +309,11 @@ struct CleanBreakdownSheet: View {
                         MoneyRow(label: "= Чистыми", value: FinanceText.money(clean), emphasized: true,
                                  valueColor: clean < 0 ? DS.Colors.destructive : DS.Colors.textPrimary)
                         Text("Деньги, которые не заняты ни конвертами, ни планом месяца. Перерасход лимита уже есть в остатке на счетах.")
-                            .font(.caption)
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                             .foregroundColor(DS.Colors.textSecondary)
                         if s.outsideMinor > 0 {
                             Text("Ещё \(FinanceText.money(s.outsideMinor)) в конвертах лежит вне счетов, поэтому не вычитается.")
-                                .font(.caption)
+                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
                         }
                     }
@@ -326,7 +326,7 @@ struct CleanBreakdownSheet: View {
                         MoneyRow(label: "В день", value: FinanceText.money(s.flexiblePerDayMinor), emphasized: true)
                         if s.limits.isEmpty {
                             Text("Лимитов на этот месяц нет, поэтому на повседневные траты в «Чистыми» ничего не оставлено.")
-                                .font(.caption)
+                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
                             PillButton("Задать лимиты", style: .secondary, action: onSetLimits)
                         }
@@ -334,7 +334,7 @@ struct CleanBreakdownSheet: View {
                 }
             } else {
                 Text("Остаток на счетах ещё не известен. Укажи его по каждому счёту в «Счета и остатки» (пустой — 0). Без счетов — добавь через «+» («у меня сейчас 150000»).")
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
             }
         }
@@ -387,7 +387,7 @@ struct HintRow: View {
                 .frame(width: 20)
                 .accessibilityHidden(true)
             Text(hint.text)
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -468,12 +468,12 @@ struct SetAsideOfferBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
             Text(caption)
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(2)
             if let goal, FinanceEnvelopes.room(goal) < amount {
                 Text("Цель «\(goal.title)» вырастет до \(FinanceText.money((goal.savedMinor ?? 0) + amount)).")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             if let goal, amount > 0 {
@@ -545,12 +545,12 @@ struct MonthReviewSheet: View {
                         SectionHeader("Платежи")
                         if !review.paidPayments.isEmpty {
                             Text("Оплачено: " + review.paidPayments.joined(separator: ", "))
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textPrimary)
                         }
                         if !review.unpaidPayments.isEmpty {
                             Text((isCurrent ? "Ещё не оплачено: " : "Не оплачено: ") + review.unpaidPayments.joined(separator: ", "))
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(isCurrent ? DS.Colors.textSecondary : DS.Colors.warning)
                         }
                     }
@@ -571,7 +571,7 @@ struct MonthReviewSheet: View {
                 VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
                     SectionHeader("Разбор в чате")
                     Text("Скопирует сводку с \(FinanceText.dayMonth(FinanceBudgeting.analysisStart(store.state))) и готовый запрос для Claude или ChatGPT. Имён людей и номеров счетов в тексте нет.")
-                        .font(.caption)
+                        .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                         .foregroundColor(DS.Colors.textSecondary)
                     PillButton(copied ? "Скопировано" : "Скопировать для чата", icon: "doc.on.doc", style: .secondary) {
                         confirmExport = true
@@ -604,7 +604,7 @@ struct PaydayCard: View {
         Card {
             HStack {
                 Text("День зарплаты")
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textPrimary)
                 Spacer()
                 TextField("—", text: $text)
@@ -616,12 +616,12 @@ struct PaydayCard: View {
                 Text("число").foregroundColor(DS.Colors.textSecondary)
             }
             Text(store.state.budget?.payday == nil ? "Угадан по выпискам. «В день» считается до этого числа." : "«В день» считается до этого числа.")
-                .font(.caption)
+                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             if text != (FinanceBudgeting.payday(store.state).map(String.init) ?? "") {
                 PillButton("Сохранить", style: .primary) { save() }
             }
-            if let error { Text(error).font(.caption).foregroundColor(DS.Colors.destructive) }
+            if let error { Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive) }
         }
         .onAppear { text = FinanceBudgeting.payday(store.state).map(String.init) ?? "" }
     }
@@ -722,7 +722,7 @@ struct FinancePlanTab: View {
                 if let goal, offer > 0 {
                     if FinanceEnvelopes.room(goal) < offer {
                         Text("Цель «\(goal.title)» вырастет до \(FinanceText.money((goal.savedMinor ?? 0) + offer)).")
-                            .font(.caption)
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                     MoneyPrimaryButton("Отложить \(FinanceText.money(offer)) в «\(goal.title)»") {
@@ -911,7 +911,7 @@ struct EnvelopeSheet: View {
                     newTitle = g.title
                     renaming = true
                 }
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(accent)
                 .frame(minHeight: DS.Metrics.minHitTarget)
                 Text("Деньги остаются на картах, но не входят в «Чистыми».")
@@ -959,7 +959,7 @@ struct EnvelopeItemsList: View {
                 SectionHeader("На что копим")
                 Spacer()
                 Button(fills.isEmpty ? "Добавить" : "Изменить", action: onEdit)
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(accent)
                     .frame(minHeight: DS.Metrics.minHitTarget)
             }
@@ -974,18 +974,18 @@ struct EnvelopeItemsList: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: DS.Metrics.spacing8) {
                 Text(fill.item.title)
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .strikethrough(bought)
                     .foregroundColor(bought ? DS.Colors.textSecondary : DS.Colors.textPrimary)
                 if fill.isEnough {
                     Text("Хватает")
-                        .font(.caption2.weight(.semibold))
+                        .font(DS.Fonts.text(11, .semibold, relativeTo: .caption2))
                         .foregroundColor(DS.Colors.positive)
                 }
                 Spacer()
                 Text(bought ? "куплено · \(FinanceText.money(fill.item.amountMinor))"
                             : "\(FinanceText.money(fill.filledMinor)) из \(FinanceText.money(fill.item.amountMinor))")
-                    .font(.caption.monospacedDigit())
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
                     .strikethrough(bought)
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -993,7 +993,7 @@ struct EnvelopeItemsList: View {
                 ProgressView(value: Double(fill.filledMinor), total: Double(max(fill.item.amountMinor, 1)))
                     .tint(accent)
                 Button("Куплено") { onBought(fill.item) }
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(accent)
                     .frame(minHeight: DS.Metrics.minHitTarget)
                     .accessibilityLabel("Отметить «\(fill.item.title)» купленным")
@@ -1054,7 +1054,7 @@ struct EnvelopeItemsEditSheet: View {
                         .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty || newAmount.isEmpty)
                 }
                 if let error {
-                    Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                    Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
                 }
             }
             .environment(\.editMode, .constant(.active))
@@ -1123,25 +1123,25 @@ struct PaymentRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(obligation.title)
-                    .font(.subheadline.weight(.medium))
+                    .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textPrimary)
                 Text(statusText)
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             Spacer(minLength: 8)
             Text(FinanceText.money(obligation.amountMinor ?? 0))
-                .font(.subheadline.monospacedDigit())
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
                 .foregroundColor(DS.Colors.textPrimary)
             if status.isDue && !status.isPaid {
                 Button("Оплачен", action: onMark)
-                    .font(.caption.weight(.semibold))
+                    .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
                     .foregroundColor(accent)
                     .frame(minWidth: DS.Metrics.minHitTarget, minHeight: DS.Metrics.minHitTarget)
                     .accessibilityLabel("Отметить оплату «\(obligation.title)»")
             } else if status.markedByHand {
                 Button("Снять", action: onUnmark)
-                    .font(.caption.weight(.semibold))
+                    .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
                     .foregroundColor(accent)
                     .frame(minWidth: DS.Metrics.minHitTarget, minHeight: DS.Metrics.minHitTarget)
                     .accessibilityLabel("Снять отметку об оплате «\(obligation.title)»")
@@ -1225,23 +1225,23 @@ struct EnvelopeRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(goal.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textPrimary)
                 if receivesIncome && canChoose {
                     Text("сюда с дохода")
-                        .font(.caption2)
+                        .font(DS.Fonts.text(11, .regular, relativeTo: .caption2))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
                 Spacer()
                 Text("\(FinanceText.money(saved)) из \(FinanceText.money(goal.amountMinor ?? 0))")
-                    .font(.caption.monospacedDigit())
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
                     .foregroundColor(DS.Colors.textSecondary)
             }
             ProgressView(value: Double(min(saved, target)), total: Double(target))
                 .tint(accent)
             if let outside = goal.outsideMinor, outside > 0 {
                 Text("из них вне счетов \(FinanceText.money(outside))")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             HStack(spacing: DS.Metrics.spacing16) {
@@ -1253,7 +1253,7 @@ struct EnvelopeRow: View {
                     Button("Откладывать сюда", action: onChoose)
                 }
             }
-            .font(.subheadline)
+            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
             .foregroundColor(accent)
             .frame(minHeight: DS.Metrics.minHitTarget)
             if !history.isEmpty {
@@ -1263,7 +1263,7 @@ struct EnvelopeRow: View {
                 }
                 if history.count > 3 {
                     Button(showsAllHistory ? "Свернуть историю" : "Вся история (\(history.count))") { showsAllHistory.toggle() }
-                        .font(.caption)
+                        .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                         .foregroundColor(accent)
                         .frame(minHeight: DS.Metrics.minHitTarget)
                 }
@@ -1285,15 +1285,15 @@ struct EnvelopeHistoryLine: View {
         HStack(spacing: DS.Metrics.spacing8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(line.amountMinor > 0 ? "Отложил" : "Забрал") \(FinanceText.money(abs(line.amountMinor)))")
-                    .font(.subheadline.monospacedDigit())
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
                     .foregroundColor(line.amountMinor > 0 ? DS.Colors.positive : DS.Colors.textPrimary)
                 Text(FinanceText.dayMonth(line.date) + (line.outside == true ? " · вне счетов" : ""))
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             Spacer()
             Button("Отменить", action: onUndo)
-                .font(.caption)
+                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(accent)
                 .frame(minHeight: DS.Metrics.minHitTarget)
                 .accessibilityLabel("Отменить: \(line.amountMinor > 0 ? "отложил" : "забрал") \(FinanceText.money(abs(line.amountMinor)))")
@@ -1342,7 +1342,7 @@ struct SetAsideChoiceSheet: View {
                         Text(g.title).foregroundColor(DS.Colors.textPrimary)
                         Spacer()
                         Text("\(FinanceText.money(g.savedMinor ?? 0)) из \(FinanceText.money(g.amountMinor ?? 0))")
-                            .font(.caption.monospacedDigit())
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption).monospacedDigit())
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                     .frame(minHeight: DS.Metrics.minHitTarget)
@@ -1357,11 +1357,11 @@ struct SetAsideChoiceSheet: View {
                 .onChange(of: amount) { _, _ in error = nil }
             if let goal, let tenge = FinanceText.tenge(amount), tenge * 100 > FinanceEnvelopes.room(goal) {
                 Text("Цель «\(goal.title)» вырастет до \(FinanceText.money((goal.savedMinor ?? 0) + tenge * 100)).")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             PillButton(buttonTitle, style: .primary, isEnabled: goal != nil && !amount.isEmpty) { save() }
         }
@@ -1397,7 +1397,7 @@ struct LimitsEditSheet: View {
     var body: some View {
         FinanceSheet(title: "Лимиты месяца", onClose: onClose) {
             Text("Лимит — сколько готов потратить на категорию за месяц. Пустое поле — авто: среднее за 3 месяца. Обязательные платежи сюда не входят.")
-                .font(.caption)
+                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             PillButton("Предложить по тратам с \(FinanceText.dayMonth(FinanceBudgeting.analysisStart(store.state)))", icon: "wand.and.stars", style: .secondary) {
                 suggest()
@@ -1407,7 +1407,7 @@ struct LimitsEditSheet: View {
                     ForEach(categories, id: \.self) { category in
                         HStack {
                             Text(category)
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textPrimary)
                             Spacer()
                             // Empty: the 3-month average, recomputed each month.
@@ -1427,7 +1427,7 @@ struct LimitsEditSheet: View {
                             }
                         } label: {
                             Label("Добавить категорию", systemImage: "plus")
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(accent)
                                 .frame(minHeight: DS.Metrics.minHitTarget)
                         }
@@ -1435,7 +1435,7 @@ struct LimitsEditSheet: View {
                 }
             }
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             PillButton("Сохранить", style: .primary) { save() }
         }
@@ -1514,14 +1514,14 @@ struct PaymentLinkSheet: View {
                 })
             }
             Text("Наличными, с чужой карты или выписки ещё нет. Или выбери операцию ниже — сначала самые близкие по сумме; получатель запомнится, и в следующий раз приложение предложит его само.")
-                .font(.caption)
+                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             if candidates.isEmpty {
                 Text("В этом месяце нет расходов без отметки. Можно добавить расход через «+» или загрузить выписку.")
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             Card {
@@ -1534,12 +1534,12 @@ struct PaymentLinkSheet: View {
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(r.title).font(.subheadline).foregroundColor(DS.Colors.textPrimary).lineLimit(2)
-                                    Text(FinanceText.dayMonth(r.date ?? "")).font(.caption).foregroundColor(DS.Colors.textSecondary)
+                                    Text(r.title).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textPrimary).lineLimit(2)
+                                    Text(FinanceText.dayMonth(r.date ?? "")).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.textSecondary)
                                 }
                                 Spacer()
                                 Text(FinanceText.money(r.amountMinor ?? 0))
-                                    .font(.subheadline.monospacedDigit())
+                                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
                                     .foregroundColor(DS.Colors.textPrimary)
                             }
                             .frame(minHeight: DS.Metrics.minHitTarget)
@@ -1602,7 +1602,7 @@ struct EnvelopeMoveSheet: View {
     var body: some View {
         FinanceSheet(title: move.isWithdraw ? "Забрать из «\(move.goal.title)»" : "Отложить в «\(move.goal.title)»", onClose: onClose) {
             Text(move.isWithdraw ? "Сейчас отложено \(FinanceText.money(limit))." : "До цели осталось \(FinanceText.money(limit)).")
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
             if showsSource {
                 Picker(move.isWithdraw ? "Откуда" : "Где лежат деньги", selection: $outside) {
@@ -1616,7 +1616,7 @@ struct EnvelopeMoveSheet: View {
                 }
             }
             Text(sourceNote)
-                .font(.caption)
+                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("Сумма, ₸", text: $amount)
                 .keyboardType(.numberPad)
@@ -1626,7 +1626,7 @@ struct EnvelopeMoveSheet: View {
                     error = nil
                 }
             if let error {
-                Text(error).font(.caption).foregroundColor(growTarget ? DS.Colors.textSecondary : DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(growTarget ? DS.Colors.textSecondary : DS.Colors.destructive)
             }
             PillButton(growTarget ? "Отложить и поднять цель" : (move.isWithdraw ? "Забрать" : "Отложить"),
                        style: .primary, isEnabled: !amount.isEmpty) { save() }
@@ -1711,11 +1711,11 @@ struct NewEnvelopeSheet: View {
                 .pickerStyle(.segmented)
                 Text(savedOutside ? "Наличные или вклад, которых нет в выписках. «Чистыми» не изменится."
                                   : "Деньги остаются на карте, но перестают быть «Чистыми».")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             PillButton("Создать", style: .primary, isEnabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !target.isEmpty) { save() }
         }
@@ -1903,13 +1903,13 @@ struct OperationsFeed: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(category)
-                            Image(systemName: "xmark").font(.caption2.weight(.bold))
+                            Image(systemName: "xmark").font(DS.Fonts.text(11, .bold, relativeTo: .caption2))
                         }
-                        .font(.subheadline.weight(.medium))
+                        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                         .foregroundColor(MoneyStyle.onAccent)
                         .padding(.horizontal, 12)
                         .frame(minHeight: DS.Metrics.minHitTarget)
-                        .background(accent)
+                        .background(accent.satin)
                         .clipShape(Capsule())
                     }
                     .accessibilityLabel("Убрать фильтр «\(category)»")
@@ -2064,8 +2064,7 @@ struct LedgerRow: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(minHeight: 60)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Открыть запись для изменения")
@@ -2084,16 +2083,16 @@ struct ReconcileCard: View {
                     MoneyRow(label: s.asOf.map { "на \(FinanceText.dayMonth($0))" } ?? "сейчас", value: FinanceText.money(accounts), emphasized: true)
                     if s.isStale, let age = s.statementAgeDays {
                         Text("Последнему остатку \(age) дн. Загрузи свежие выписки или сверь остаток.")
-                            .font(.caption)
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                             .foregroundColor(DS.Colors.warning)
                     }
                 } else {
                     Text("Остаток ещё не указан.")
-                        .font(.subheadline)
+                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
                 Text("Между выписками можно ввести, сколько сейчас на картах. Разница станет поправкой остатка — не доходом и не расходом.")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
                 PillButton("Сверить", icon: "checkmark.circle", style: .secondary, action: onReconcile)
             }
@@ -2112,14 +2111,14 @@ struct ReconcileSheet: View {
     var body: some View {
         FinanceSheet(title: "Сверка остатка", onClose: onClose) {
             Text("Сколько сейчас на всех картах и счетах вместе, без отложенного наличными.")
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("Сумма, ₸", text: $amount)
                 .keyboardType(.numberPad)
                 .moneyField()
                 .accessibilityLabel("Остаток на всех счетах, тенге")
             if let error {
-                Text(error).font(.caption).foregroundColor(DS.Colors.destructive)
+                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             PillButton("Сохранить", style: .primary, isEnabled: !amount.isEmpty) { save() }
         }
@@ -2189,7 +2188,7 @@ struct ManualEntriesCard: View {
                         Button(showsAll ? "Свернуть" : "Показать все (\(entries.count))") {
                             withAnimation(.easeInOut(duration: 0.2)) { showsAll.toggle() }
                         }
-                        .font(.subheadline.weight(.medium))
+                        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                         .foregroundColor(accent)
                         .frame(minHeight: DS.Metrics.minHitTarget)
                         .accessibilityIdentifier("manual-entries-toggle")
@@ -2238,20 +2237,20 @@ struct ManualEntryRow: View {
             HStack(alignment: .center, spacing: DS.Metrics.spacing12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(record.title)
-                        .font(.subheadline.weight(.medium))
+                        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textPrimary)
                         .lineLimit(2)
                     Text(subtitle)
-                        .font(.caption2)
+                        .font(DS.Fonts.text(11, .regular, relativeTo: .caption2))
                         .foregroundColor(DS.Colors.textSecondary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)
                 Text(amount)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline).monospacedDigit())
                     .foregroundColor(record.kind == "income" ? DS.Colors.positive : DS.Colors.textPrimary)
                 Image(systemName: "chevron.right")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
             .frame(minHeight: DS.Metrics.minHitTarget)
@@ -2316,7 +2315,7 @@ struct ManualEditSheet: View {
                     }
                     if record.kind == "goal" {
                         Text("Отложено \(FinanceText.money(record.savedMinor ?? 0)). Положить или забрать деньги можно в самом конверте на вкладке «План».")
-                            .font(.caption)
+                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                 }
@@ -2335,7 +2334,7 @@ struct ManualEditSheet: View {
                 }
                 if let error {
                     Section {
-                        Text(error).font(.footnote).foregroundColor(DS.Colors.destructive)
+                        Text(error).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.destructive)
                     }
                 }
                 Section {

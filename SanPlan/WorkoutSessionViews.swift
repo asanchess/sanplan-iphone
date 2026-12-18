@@ -183,7 +183,7 @@ struct ActiveWorkoutView: View {
                 }
                 .frame(minHeight: DS.Metrics.minHitTarget)
                 .padding(.horizontal, 16)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.Colors.surface))
+                .block(radius: 18)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -258,7 +258,7 @@ struct CurrentSetCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).fill(DS.Colors.surface))
+        .block(radius: DS.Metrics.cardRadius)
     }
 
     private func lastTimeText(_ exercise: SessionExercise) -> String? {
@@ -488,7 +488,7 @@ struct ExerciseSetsCard: View {
     /// ≡: drag a set up or down. VoiceOver gets «Выше» and «Ниже» instead.
     private func handle(_ set: Int) -> some View {
         Image(systemName: "line.3.horizontal")
-            .font(.body.weight(.semibold))
+            .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
             .foregroundColor(draggingSet == set ? accent : DS.Colors.textSecondary.opacity(0.7))
             .frame(width: 30, height: DS.Metrics.minHitTarget)
             .contentShape(Rectangle())
@@ -532,7 +532,7 @@ struct ExerciseSetsCard: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+                .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 36, height: DS.Metrics.minHitTarget)
                 .contentShape(Rectangle())
@@ -621,7 +621,7 @@ struct ExerciseSetsCard: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.Colors.surface))
+        .block(radius: 18)
     }
 
     private var targetText: String {
@@ -667,7 +667,7 @@ struct ExerciseSetsCard: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
+                .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
         }
@@ -692,7 +692,7 @@ struct ExerciseSetsCard: View {
                 }
             } label: {
                 Image(systemName: entry.done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
+                    .font(DS.Fonts.text(20, .regular, relativeTo: .title3))
                     .foregroundColor(entry.done ? DS.Colors.positive : DS.Colors.textSecondary)
                     .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
             }
@@ -709,11 +709,11 @@ struct ExerciseSetsCard: View {
             } label: {
                 HStack {
                     Text("Подход \(set + 1)")
-                        .font(.subheadline.weight(isCurrent ? .semibold : .regular))
+                        .font(DS.Fonts.text(15, isCurrent ? .semibold : .regular, relativeTo: .subheadline))
                         .foregroundColor(isCurrent ? accent : DS.Colors.textPrimary)
                     Spacer()
                     Text(text)
-                        .font(.subheadline.monospacedDigit())
+                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline).monospacedDigit())
                         .foregroundColor(entry.done ? DS.Colors.textPrimary : DS.Colors.textSecondary)
                 }
                 .frame(minHeight: DS.Metrics.minHitTarget)
@@ -850,7 +850,7 @@ struct ExerciseTargetSheet: View {
                             ))
                             .tint(DS.Colors.workout)
                             Text("Меняется только эта тренировка. В конце можно сохранить изменения в план.")
-                                .font(.caption)
+                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
                         }
                         .padding(DS.Metrics.screenGutter)
@@ -911,7 +911,7 @@ struct WorkoutSummaryView: View {
                         .shadow(color: DS.Colors.drop, radius: 3, y: 2)
                         .multilineTextAlignment(.center)
                     Text(done == planned ? "Все подходы сделаны." : "\(done) из \(planned) подходов.")
-                        .font(.subheadline)
+                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -925,7 +925,7 @@ struct WorkoutSummaryView: View {
                 if done == 0 {
                     Card {
                         Text("Ни один подход не отмечен, поэтому в историю тренировка не попадёт. Отметьте сделанные подходы ниже или закройте её.")
-                            .font(.subheadline)
+                            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                 }
@@ -934,10 +934,10 @@ struct WorkoutSummaryView: View {
                     Card {
                         VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
                             Text("Тренировка отличалась от плана")
-                                .font(.headline)
+                                .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                                 .foregroundColor(DS.Colors.textPrimary)
                             Text("Упражнения, подходы, повторы, вес или отдых менялись по ходу. Без сохранения план останется прежним.")
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textSecondary)
                             PillButton("Сохранить изменения в план", icon: "square.and.arrow.down", style: .secondary) {
                                 // Разовая тренировка («Повторить») не заменяет день плана молча.
@@ -1004,7 +1004,7 @@ struct WorkoutStatTile: View {
     var detailColor: Color = DS.Colors.textSecondary
     @Environment(\.sectionAccent) private var accent
 
-    /// The canvas stat tile: accent kicker, Dela value, a short note.
+    /// The canvas stat tile: accent kicker, value, a short note.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title.uppercased())
@@ -1031,7 +1031,7 @@ struct WorkoutStatTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).fill(DS.Colors.surface))
+        .block(radius: DS.Metrics.cardRadius)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1046,14 +1046,14 @@ struct WorkoutUndoToast: View {
             if let offer = store.undoOffer {
                 HStack(spacing: DS.Metrics.spacing12) {
                     Text(offer.label)
-                        .font(.subheadline)
+                        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textPrimary)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Отменить") {
                         store.undoLast()
                     }
-                    .font(.subheadline.weight(.semibold))
+                    .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
                     .foregroundColor(accent)
                     .frame(minHeight: DS.Metrics.minHitTarget)
                 }

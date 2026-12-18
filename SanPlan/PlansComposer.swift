@@ -73,7 +73,7 @@ struct PlansComposerBar: View {
                 .foregroundColor(hasText || isBusy ? DS.Colors.ink : DS.Colors.textSecondary)
                 .padding(.horizontal, 18)
                 .frame(height: 56)
-                .background(hasText || isBusy ? accent : DS.Colors.surfaceRaised, in: Capsule())
+                .background(hasText || isBusy ? accent.vivid : DS.Colors.surfaceRaised, in: Capsule())
             }
             .buttonStyle(PressScaleStyle())
             .disabled(!hasText || isBusy)

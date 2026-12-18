@@ -38,7 +38,7 @@ struct FinanceSwipeRow<Content: View>: View {
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: action.systemImage)
-                            Text(action.title).font(.caption2).lineLimit(1)
+                            Text(action.title).font(DS.Fonts.text(11, .regular, relativeTo: .caption2)).lineLimit(1)
                         }
                         .foregroundColor(.white)
                         .frame(width: buttonWidth)
@@ -52,7 +52,7 @@ struct FinanceSwipeRow<Content: View>: View {
             .opacity(offset == 0 ? 0 : 1)
 
             content()
-                .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .block(radius: 18)
                 .offset(x: offset)
                 .gesture(swipe)
         }

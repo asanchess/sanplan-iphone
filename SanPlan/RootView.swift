@@ -375,6 +375,7 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .tint(DS.Colors.accent)
+        .font(DS.Fonts.body)
         .onChange(of: reviewNotifications.dayReviewRequests) { _, _ in selectedTab = .today }
         // Round 6: an exact place asked for by Progress/Today/Summary: switch the tab, close sheets; the section shows the place.
         .onReceive(DeepLinks.shared.$pending) { link in

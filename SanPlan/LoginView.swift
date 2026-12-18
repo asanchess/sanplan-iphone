@@ -45,7 +45,7 @@ public struct LoginView: View {
                     }
                 } else {
                     Text("Код отправлен на \(emailText.trimmingCharacters(in: .whitespaces)). Проверьте и «Спам».")
-                        .font(.footnote)
+                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                         .foregroundColor(DS.Colors.textSecondary)
                         .multilineTextAlignment(.center)
                     field("Код из письма", text: $codeText)
@@ -68,7 +68,7 @@ public struct LoginView: View {
                         codeSent = false
                         codeText = ""
                     }
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
                     .frame(minHeight: DS.Metrics.minHitTarget)
                 }
@@ -148,7 +148,7 @@ public struct LoginView: View {
                             }
                         }) {
                             Text("Вход для владельца")
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textSecondary)
                                 .frame(height: DS.Metrics.minHitTarget)
                         }

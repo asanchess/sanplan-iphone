@@ -15,7 +15,7 @@ struct ProfileMascotScreen: View {
             VStack(alignment: .leading, spacing: 20) {
                 ProfileHeader(kicker: "Профиль", title: "Маскот", backLabel: "Назад") { dismiss() }
                 ProfileGroup(nil) {
-                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, подсказывает по делу и отзывается на ваши дела. Частота и тон: Настройки, «Общие»", isOn: $petVisible)
+                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, отзывается на ваши дела и объясняет экран по нажатию. Частота и тон: Настройки, «Общие»", isOn: $petVisible)
                         .accessibilityIdentifier("pet-toggle")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Размер героя")
@@ -103,7 +103,7 @@ private struct SkinTile: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 140)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 16))
+            .block(radius: 16)
             .overlay {
                 if worn { RoundedRectangle(cornerRadius: 16).strokeBorder(DS.Colors.lilac, lineWidth: 2) }
             }
@@ -149,7 +149,7 @@ private struct ArcRow: View {
         }
         .padding(12)
         .frame(minHeight: 64)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 16))
+        .block(radius: 16)
         .accessibilityElement(children: .combine)
     }
 }

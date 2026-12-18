@@ -94,7 +94,7 @@ struct MoneyPrimaryButton: View {
             .foregroundColor(MoneyStyle.onAccent)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(accent.satin, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
@@ -168,8 +168,7 @@ struct MoneyFoldHeader: View {
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -312,7 +311,7 @@ struct MoneyComposerBar: View {
                 .foregroundColor(MoneyStyle.onAccent)
                 .padding(.horizontal, 18)
                 .frame(height: 56)
-                .background(accent, in: Capsule())
+                .background(accent.satin, in: Capsule())
                 .contentShape(Capsule())
             }
             .buttonStyle(PressScaleStyle())
@@ -368,15 +367,13 @@ struct MoneyMiniSwitch<Value: Hashable>: View {
                 } label: {
                     Text(option.label)
                         .font(DS.Fonts.text(14, .bold, relativeTo: .subheadline))
-                        .foregroundColor(isOn ? DS.Colors.canvas : DS.Colors.textSecondary)
+                        .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textSecondary)
                         .lineLimit(1)
                         .frame(width: 86, height: 34)
                         .background {
                             if isOn {
                                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(accent)
-                                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DS.Colors.drop).offset(y: 2))
-                                    .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.087, d: 1, tx: 1.5, ty: 0))
+                                    .fill(accent.satin)
                             }
                         }
                         .frame(minHeight: DS.Metrics.minHitTarget)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The «Планы» tab (canvas `docs/design/canvas-r5/Plans.html`): plans, habits and goals behind one switcher,
-/// alarms behind the clock in the header, and one bottom field «Что запланировать?» for all three.
+/// The «Планы» tab (docs/design/ui-2026-12/03-plans.webp): plans, habits and goals behind one switcher, beside it
+/// the list button (which plans to show) and the alarms, and one bottom field «Что запланировать?» for all three.
 public struct PlanScreen: View {
     /// Read so the «сегодня» mark in the week strip moves at midnight even when another day is open.
     @Environment(\.dayKey) private var dayKey
@@ -25,6 +25,8 @@ public struct PlanScreen: View {
     /// The «+» of the bar opens and closes the field; the words in it stay either way.
     @Binding private var fieldOpen: Bool
     @State private var viewMode: ViewMode = .day
+    /// «Готово · 2» of the day is unfolded.
+    @State private var showsDone = false
     @State private var section: PlansSection = PlansSection.stored()
     @State private var isShowingAlarms: Bool = false
     @State private var isEditingSaved: Bool = false
@@ -40,6 +42,7 @@ public struct PlanScreen: View {
     /// Device preference: also send saved plans with a date and time to Google Calendar.
     @AppStorage("arna.plans.toGoogle.v1") private var sendToGoogle: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private let accent = DS.Colors.plans
 
@@ -131,10 +134,12 @@ public struct PlanScreen: View {
                 }
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
+                    VStack(alignment: .leading, spacing: DS.Metrics.blockGap) {
                         HStack(spacing: 8) {
-                            ArnaSegmented("Раздел планов", selection: $section, options: PlansSection.allCases.map { ($0, $0.rawValue) })
+                            ArnaSegmented("Раздел планов", selection: $section, options: PlansSection.allCases.map { ($0, $0.rawValue) },
+                                          icons: ["calendar", "repeat", "target"])
                                 .tourTarget("plans.sections")
+                            modeMenu
                             CircleIconButton(icon: "alarm", accessibilityLabel: "Будильники") {
                                 isShowingAlarms = true
                             }
@@ -159,7 +164,7 @@ public struct PlanScreen: View {
                         }
                     }
                     .padding(.horizontal, DS.Metrics.screenGutter)
-                    .padding(.top, DS.Metrics.spacing16)
+                    .padding(.top, DS.Metrics.spacing12)
                     .padding(.bottom, DS.Metrics.spacing16)
                 }
                 .tourScrollHost()
@@ -290,13 +295,10 @@ public struct PlanScreen: View {
             draftsSection
         }
 
-        PlansFilterChips(selection: $viewMode, options: ViewMode.allCases.map { ($0, $0.rawValue) })
-            .tourTarget("plans.modes")
-
         switch viewMode {
         case .day:
             let days = currentWeekDays(for: store.selectedDate)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
                 weekHeader(title: weekTitle(for: store.selectedDate), showToday: store.selectedDate != today)
                 PlansDayStrip(
                     days: days,
@@ -305,38 +307,120 @@ public struct PlanScreen: View {
                     weekday: { weekdayShort($0) },
                     number: { dayNumber($0) },
                     spoken: { formatLongDate($0) },
+                    marks: dayMarks,
                     onPick: { store.selectedDate = $0 }
                 )
                 .tourTarget("plans.days")
             }
-            agendaTimeline(
-                store.dayAgenda,
-                showDate: false,
-                emptyTitle: "На этот день планов нет",
-                emptyMessage: "Нажмите «+» и напишите или продиктуйте.",
-                icon: "calendar"
-            )
+            .padding(8)
+            .block()
+            dayList
         case .week:
+            modeHeader("Неделя")
             weekView
         case .upcoming:
+            modeHeader("Все планы")
             agendaTimeline(
                 store.upcomingAgenda,
-                showDate: true,
                 emptyTitle: "Ближайших планов нет",
                 emptyMessage: "Здесь появятся будущие встречи и невыполненные задачи.",
                 icon: "clock"
             )
         case .done:
+            modeHeader("Готово")
             agendaTimeline(
                 Array(store.completedAgenda.prefix(200)),
-                showDate: true,
                 emptyTitle: "Пока пусто",
                 emptyMessage: "Здесь появятся выполненные задачи и прошедшие события.",
                 icon: "checkmark.circle"
             )
         }
+    }
 
-        alarmsLink
+    /// The list button: which plans to show. Lit while anything but the day is on.
+    private var modeMenu: some View {
+        Menu {
+            Picker("Какие планы показать", selection: Binding(get: { viewMode }, set: { viewMode = $0; section = .plans })) {
+                ForEach(ViewMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(viewMode == .day ? DS.Colors.textPrimary : accent)
+                .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                .block(radius: DS.Metrics.innerRadius)
+        }
+        .tourTarget("plans.modes")
+        .accessibilityLabel("Какие планы показать")
+        .accessibilityValue(viewMode.rawValue)
+        .accessibilityIdentifier("plans-modes")
+    }
+
+    /// Names a list other than the day and leads back to it.
+    private func modeHeader(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            BlockTitle(title)
+            Button { viewMode = .day } label: {
+                Chip(text: "К дню", icon: "calendar", iconColor: accent)
+                    .frame(minHeight: DS.Metrics.minHitTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+        }
+        .padding(.vertical, -6)
+    }
+
+    /// The kinds of plans on a day, for the dots of the strip.
+    private func dayMarks(_ day: String) -> [Color] {
+        store.agenda(for: day).map(\.item.rowColor).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    /// The chosen day: done plans folded on top, then by time with the present moment marked, then what has no time.
+    @ViewBuilder
+    private var dayList: some View {
+        let items = store.dayAgenda
+        if items.isEmpty {
+            EmptyState(title: "На этот день планов нет", message: "Нажмите «+» и напишите или продиктуйте.", icon: "calendar")
+        } else {
+            TimelineView(.everyMinute) { context in
+                // The cloud screenshots show 9:41 in the status bar.
+                let clock = isDemo ? 581 : TodayFormat.minute(of: context.date, in: TimeZone(identifier: store.timeZone) ?? .current)
+                let isToday = store.selectedDate == today
+                let day = PlansDay(items, now: isToday ? clock : nil)
+                VStack(alignment: .leading, spacing: 8) {
+                    if !day.done.isEmpty {
+                        PlansDoneFold(count: day.done.count, isOpen: showsDone) {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showsDone.toggle() }
+                        }
+                        if showsDone { ForEach(day.done) { timelineRow($0, showDate: false) } }
+                    }
+                    ForEach(day.started) { timelineRow($0, showDate: false) }
+                    if isToday, !(day.started + day.ahead).isEmpty { PlansNowLine(time: TodayFormat.clock(clock)) }
+                    ForEach(day.ahead) { timelineRow($0, showDate: false) }
+                    if !day.untimed.isEmpty { untimedBlock(day.untimed) }
+                }
+            }
+        }
+    }
+
+    private func untimedBlock(_ items: [AgendaItem]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            BlockTitle("Без времени")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+                ForEach(items) { it in
+                    PlansUntimedTile(
+                        title: it.item.title, icon: it.item.rowIcon, color: it.item.rowColor,
+                        canCheck: isCheckable(it), isPending: store.pendingTaskIds.contains(it.item.id),
+                        onToggle: { toggle(it.item) },
+                        onOpen: isEditable(it) ? { openEditor(it) } : nil
+                    )
+                    .contextMenu { planMenu(it) }
+                }
+            }
+        }
+        .padding(12)
+        .background(DS.Colors.surface.opacity(0.55), in: RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous))
+        .dashedEdge(radius: DS.Metrics.cardRadius)
     }
 
     @ViewBuilder
@@ -395,15 +479,6 @@ public struct PlanScreen: View {
         }
     }
 
-    private var alarmsLink: some View {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let count = AlarmRows.build(plans: store.plans, nowMs: nowMs, showAll: false).filter { $0.nextSignal != nil }.count
-        let title = count == 0 ? "Будильники" : "Будильники · \(ReviewFormat.plural(count, "включён", "включены", "включено"))"
-        return PlansOutlineLink(title: title, icon: "alarm") {
-            isShowingAlarms = true
-        }
-    }
-
     private func noticeLine(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "questionmark.circle")
@@ -424,7 +499,7 @@ public struct PlanScreen: View {
             .accessibilityLabel("Скрыть")
         }
         .padding(14)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 
     // MARK: - Timeline
@@ -444,6 +519,9 @@ public struct PlanScreen: View {
             weekButton(icon: "chevron.left", label: "Предыдущая неделя", days: -7)
             weekButton(icon: "chevron.right", label: "Следующая неделя", days: 7)
         }
+        .padding(.leading, 6)
+        // The buttons keep 44 pt for the finger; the row itself stays low.
+        .padding(.vertical, -6)
     }
 
     private func weekButton(icon: String, label: String, days: Int) -> some View {
@@ -458,14 +536,15 @@ public struct PlanScreen: View {
         .accessibilityLabel(label)
     }
 
+    /// Plans of many days in one list, each with its date.
     @ViewBuilder
-    private func agendaTimeline(_ items: [AgendaItem], showDate: Bool, emptyTitle: String, emptyMessage: String, icon: String) -> some View {
+    private func agendaTimeline(_ items: [AgendaItem], emptyTitle: String, emptyMessage: String, icon: String) -> some View {
         if items.isEmpty {
             EmptyState(title: emptyTitle, message: emptyMessage, icon: icon)
         } else {
-            PlansTimeline {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(items) { it in
-                    timelineRow(it, showDate: showDate)
+                    timelineRow(it, showDate: true)
                 }
             }
         }
@@ -495,31 +574,43 @@ public struct PlanScreen: View {
             time: timeLabel(it),
             title: it.item.title,
             note: note(for: it, showDate: showDate),
+            icon: it.item.rowIcon,
+            color: it.item.rowColor,
+            length: length(of: it),
             done: it.item.completed == true,
             canCheck: isCheckable(it),
             isPending: store.pendingTaskIds.contains(it.item.id),
             onToggle: { toggle(it.item) },
             onOpen: isEditable(it) ? { openEditor(it) } : nil
         )
-        .contextMenu {
-            if isEditable(it) {
-                Button("Изменить", systemImage: "pencil") { openEditor(it) }
-            }
-            if canSendToGoogle(it) {
-                Button("В Google Календарь", systemImage: "calendar.badge.plus") {
-                    Task { await store.exportPlanToGoogle(it.item) }
-                }
-            }
-            if isCheckable(it) {
-                Button(it.item.completed == true ? "Вернуть" : "Выполнено",
-                       systemImage: it.item.completed == true ? "arrow.uturn.backward" : "checkmark") {
-                    toggle(it.item)
-                }
-            }
-        }
+        .contextMenu { planMenu(it) }
         .accessibilityAction(named: "В Google Календарь") {
             if canSendToGoogle(it) { Task { await store.exportPlanToGoogle(it.item) } }
         }
+    }
+
+    @ViewBuilder
+    private func planMenu(_ it: AgendaItem) -> some View {
+        if isEditable(it) {
+            Button("Изменить", systemImage: "pencil") { openEditor(it) }
+        }
+        if canSendToGoogle(it) {
+            Button("В Google Календарь", systemImage: "calendar.badge.plus") {
+                Task { await store.exportPlanToGoogle(it.item) }
+            }
+        }
+        if isCheckable(it) {
+            Button(it.item.completed == true ? "Вернуть" : "Выполнено",
+                   systemImage: it.item.completed == true ? "arrow.uturn.backward" : "checkmark") {
+                toggle(it.item)
+            }
+        }
+    }
+
+    /// «30 мин» beside an event; a task shows its box there.
+    private func length(of it: AgendaItem) -> String? {
+        guard !isCheckable(it), let start = it.startMin, let end = it.endMin, end > start else { return nil }
+        return TodayFormat.length(end - start)
     }
 
     /// «09:00» for the time column; plans without a clock time get a dash and say why in the note.
@@ -533,7 +624,7 @@ public struct PlanScreen: View {
     private func note(for it: AgendaItem, showDate: Bool) -> String? {
         var parts: [String] = []
         if showDate && !it.displayDate.isEmpty { parts.append(formatShortDate(it.displayDate)) }
-        if it.displayTime.count > 5 && it.displayTime != "Весь день" { parts.append(it.displayTime) }
+        if length(of: it) == nil && it.displayTime.count > 5 && it.displayTime != "Весь день" { parts.append(it.displayTime) }
         if store.googlePendingId == it.item.id {
             parts.append("Отправка в Google…")
         } else if it.badge != "ARNA" {
@@ -572,7 +663,7 @@ public struct PlanScreen: View {
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 
     private var recorderSection: some View {
@@ -629,7 +720,7 @@ public struct PlanScreen: View {
             }
         }
         .padding(16)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .block(radius: 20)
         .inked(cornerRadius: 20, shadow: 4)
     }
 
@@ -680,7 +771,7 @@ public struct PlanScreen: View {
                     }
                 }
                 .padding(16)
-                .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .block(radius: 18)
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.Colors.warning.opacity(0.6), lineWidth: 1.5))
             }
 
@@ -715,7 +806,7 @@ public struct PlanScreen: View {
         .tint(accent)
         .padding(.horizontal, 16)
         .frame(minHeight: 60)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 
     /// Saves the drafts, then sends the newly saved ones with a date and time to Google when the toggle is on.
@@ -749,7 +840,7 @@ public struct PlanScreen: View {
                     store.removeDraft(id: draft.wrappedValue.id)
                 }) {
                     Image(systemName: "trash")
-                        .font(.footnote)
+                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                         .foregroundColor(DS.Colors.destructive)
                         .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
                 }
@@ -791,7 +882,7 @@ public struct PlanScreen: View {
             ))
         }
         .padding(16)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .block(radius: 20)
         .overlay {
             if isConflicted {
                 RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(DS.Colors.warning.opacity(0.6), lineWidth: 1.5)
@@ -1024,7 +1115,7 @@ public struct PlanScreen: View {
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
+                            .font(DS.Fonts.text(11, .semibold, relativeTo: .caption2))
                     }
                     .font(DS.Fonts.text(14, .semibold, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.textSecondary)
@@ -1060,7 +1151,7 @@ public struct PlanScreen: View {
             }
         }
         .padding(16)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
         .overlay {
             if isToday {
                 RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1.5)

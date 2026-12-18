@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import SanPlan
 
@@ -20,11 +21,74 @@ final class ShellAndTodayTests: XCTestCase {
         XCTAssertEqual(TodayFormat.until(660, now: 661), "сейчас")
     }
 
+    func testVividFillIsTheNightShadeInTheLightThemeToo() {
+        let light = UITraitCollection(userInterfaceStyle: .light), dark = UITraitCollection(userInterfaceStyle: .dark)
+        for tab in MainTab.allCases {
+            let night = UIColor(tab.accent).resolvedColor(with: dark)
+            XCTAssertNotEqual(UIColor(tab.accent).resolvedColor(with: light), night, "\(tab) has a day shade")
+            XCTAssertEqual(UIColor(tab.accent.vivid).resolvedColor(with: light), night, "\(tab)")
+        }
+    }
+
     func testPictureComesFromTheWordsOfTheTitle() {
-        XCTAssertEqual(TitleIcon.symbol("Позвонить маме"), "phone.fill")
-        XCTAssertEqual(TitleIcon.symbol("Купить продукты"), "cart.fill")
-        XCTAssertEqual(TitleIcon.symbol("Вода"), "drop.fill")
+        XCTAssertEqual(TitleIcon.symbol("Позвонить маме"), "phone")
+        XCTAssertEqual(TitleIcon.symbol("Купить продукты"), "cart")
+        XCTAssertEqual(TitleIcon.symbol("Вода"), "drop")
         XCTAssertNil(TitleIcon.symbol("Водитель приедет"))
         XCTAssertNil(TitleIcon.symbol(""))
+        XCTAssertEqual(TitleIcon.symbol("Купить билеты в кино"), "ticket", "what is bought, not the buying")
+        XCTAssertEqual(TitleIcon.symbol("Оплатить интернет"), "wifi")
+        XCTAssertEqual(TitleIcon.symbol("Мысли после зала"), "dumbbell")
+    }
+
+    func testEveryPictureAndFontIsThere() {
+        for icon in TitleIcon.table.map(\.icon) + MainTab.allCases.map(\.barIcon) {
+            XCTAssertNotNil(UIImage(systemName: icon), icon)
+        }
+        for weight in [Font.Weight.regular, .medium, .semibold, .bold] {
+            XCTAssertNotNil(UIFont(name: DS.Fonts.face(weight), size: 17), DS.Fonts.face(weight))
+        }
+    }
+
+    /// The name under the lit icon stays inside the lens on the narrowest phone and on the owner's.
+    func testSectionNamesFitInsideTheLens() throws {
+        let font = try XCTUnwrap(UIFont(name: DS.Fonts.face(.semibold), size: 10))
+        for screen in [CGFloat(375), 393] {
+            // Gutters, the gap before «+», «+» itself.
+            let bar = screen - 2 * DS.Metrics.screenGutter - 10 - (ArnaTabBar.height + 10)
+            let room = ArnaTabBar.nameWidth(bar: bar, tabs: MainTab.allCases.count)
+            for tab in MainTab.allCases {
+                let width = (tab.title as NSString).size(withAttributes: [.font: font]).width
+                XCTAssertLessThanOrEqual(width * 0.9, room, "\(tab.title) at \(screen)")
+            }
+        }
+    }
+
+    func testTheDateTagIsShortEnoughForTheTitleLine() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        XCTAssertEqual(TodayScreen.dateLine(Date(timeIntervalSince1970: 1_797_552_000), timeZone: zone), "пятница · 18 декабря")
+        XCTAssertEqual(TodayScreen.dateLine(Date(timeIntervalSince1970: 1_797_206_400), timeZone: zone), "понедельник · 14 дек")
+    }
+
+    func testTheDayGoesDoneStartedAheadUntimed() {
+        func it(_ id: String, _ start: Int?, done: Bool = false, allDay: Bool? = nil) -> AgendaItem {
+            AgendaItem(item: PlanItem(id: id, title: id, completed: done, allDay: allDay),
+                       startMin: start, endMin: nil, displayTime: "", displayDate: "", badge: "")
+        }
+        let items = [it("утро", 480, done: true), it("созвон", 600), it("врач", 900), it("праздник", 0, allDay: true), it("батарейки", nil)]
+        let today = PlansDay(items, now: 600)
+        XCTAssertEqual(today.done.map(\.id), ["утро"])
+        XCTAssertEqual(today.started.map(\.id), ["созвон"])
+        XCTAssertEqual(today.ahead.map(\.id), ["врач"])
+        XCTAssertEqual(today.untimed.map(\.id), ["праздник", "батарейки"])
+        XCTAssertEqual(PlansDay(items, now: nil).ahead.map(\.id), ["созвон", "врач"], "another day has no «now»")
+    }
+
+    func testNoteFilterAndCardText() {
+        let photo = Note(text: "Рецепт\n" + NotePhotos.token("ab-12") + "\nРис, морковь", createdAt: 0)
+        XCTAssertTrue(NoteFilter.photos.shows(photo))
+        XCTAssertFalse(NoteFilter.lists.shows(photo))
+        XCTAssertEqual(NoteCardText.body(photo), "Рис, морковь", "the photo mark is not shown as text")
+        XCTAssertTrue(NoteFilter.lists.shows(Note(text: "Покупки\n- [ ] рис", createdAt: 0)))
     }
 }

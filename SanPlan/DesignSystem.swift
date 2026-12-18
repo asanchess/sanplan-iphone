@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 public enum DS {
-    /// Palette of the December 2026 rebuild: a deep background, clearly lighter blocks with a thin edge.
+    /// Palette of the approved sketches (docs/design/ui-2026-12): deep plum, lighter blocks lit from above, a thin bright edge.
     /// Contrast: block/background ≥ 1.3, edge/background ≥ 1.9, text ≥ 4.5 in both themes.
     public enum Colors {
         static func hex(_ v: UInt32, _ a: Double = 1) -> Color {
@@ -17,16 +17,18 @@ public enum DS {
         }
         /// Soft card shadow and thin edge that replace the hard ink frame.
         public static let drop = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.35) : UIColor(red: 0.35, green: 0.25, blue: 0.6, alpha: 0.12) })
-        public static let edge = dyn(0xA897D2, 0x4A3D78)
-        public static let canvas = dyn(0xE4DAF6, 0x130E24)
-        public static let surface = dyn(0xFFFFFF, 0x2E2553)
-        public static let surfaceRaised = dyn(0xEFE8FA, 0x3D3269)
-        public static let hairline = dyn(0xD3C8EC, 0x4A3D78)
-        public static let textPrimary = dyn(0x2B2242, 0xF1ECFF)
-        public static let textSecondary = dyn(0x544B6E, 0xC3BBDD)
-        public static let textMuted = dyn(0x635A7C, 0xAAA1C5)
-        /// The hard «ink» used for the round-5 border and offset shadow.
-        public static let ink = hex(0x0B0816)
+        public static let edge = dyn(0xA897D2, 0x604E86)
+        /// The lit upper side of an edge, and dashed outlines.
+        public static let edgeLit = dyn(0xA897D2, 0x9C89C6)
+        public static let canvas = dyn(0xE4DAF6, 0x150C24)
+        public static let surface = dyn(0xFFFFFF, 0x33274F)
+        public static let surfaceRaised = dyn(0xEFE8FA, 0x43355F)
+        public static let hairline = dyn(0xD3C8EC, 0x594876)
+        public static let textPrimary = dyn(0x2B2242, 0xF4F0FF)
+        public static let textSecondary = dyn(0x544B6E, 0xC9C0DE)
+        public static let textMuted = dyn(0x635A7C, 0xAFA5C8)
+        /// Text and pictures on a section colour: deep plum, softer than black.
+        public static let ink = hex(0x1A1030)
         public static let accent = hex(0x8B6CF0)
         public static let accentDeep = hex(0x6A48D7)
         public static let onAccent = Color.white
@@ -38,15 +40,17 @@ public enum DS {
         public static let warning = dyn(0x8A6200, 0xF2C879)
         public static let destructive = dyn(0xC43A27, 0xFF8A7A)
 
-        /// Section accents. Ink text reads on every one of them in both themes.
-        public static let today = dyn(0xAD7A00, 0xFFD23F)
-        public static let plans = dyn(0x3F7DE0, 0x7FB2FF)
-        public static let notes = dyn(0xC86A1E, 0xFFB25E)
-        public static let money = dyn(0x23906B, 0x6FD6B0)
-        /// Softened coral (owner 18.11): dark ink text stays readable on it.
-        public static let workout = dyn(0xCF6450, 0xEE9A8C)
-        /// Places outside the five sections: profile, progress, habits, «Отменить».
-        public static let lilac = dyn(0x8563E8, 0xB9A4FF)
+        /// Section accents, fixed by the owner 19.12: violet, blue, yellow, green, orange-red.
+        /// As text they read on a block in both themes; fills under ink use their `satin`.
+        public static let today = dyn(0x7B55E0, 0xB795FF)
+        public static let plans = dyn(0x2F72D6, 0x6FB3FF)
+        public static let notes = dyn(0x8F6500, 0xFFD05C)
+        public static let money = dyn(0x1C7F5C, 0x6FE3B0)
+        public static let workout = dyn(0xBF5340, 0xEE9A8C)
+        /// Places outside the five sections: profile, progress, «Отменить»; events among the plans.
+        public static let lilac = dyn(0x7B55E0, 0xB9A4FF)
+        /// Beside the violet of «Сегодня»: habits.
+        public static let rose = dyn(0xB8437F, 0xF59AC6)
 
         public static let accentGradient = LinearGradient(
             colors: [accentGradientStart, accentGradientEnd],
@@ -55,13 +59,21 @@ public enum DS {
         )
     }
 
-    /// Dela Gothic One for titles and big numbers, Golos Text for everything else; both follow Dynamic Type.
+    /// Onest everywhere: one family for words and numbers, bold for titles and sums; follows Dynamic Type.
     public enum Fonts {
+        public static func face(_ weight: Font.Weight) -> String {
+            switch weight {
+            case .semibold: return "Onest-SemiBold"
+            case .medium: return "Onest-Medium"
+            case .bold, .heavy, .black: return "Onest-Bold"
+            default: return "Onest-Regular"
+            }
+        }
         public static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font {
-            .custom("DelaGothicOne-Regular", size: size, relativeTo: style)
+            text(size, .bold, relativeTo: style)
         }
         public static func text(_ size: CGFloat = 17, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
-            .custom("Golos Text", size: size, relativeTo: style).weight(weight)
+            .custom(face(weight), size: size, relativeTo: style)
         }
         public static let title = display(28, relativeTo: .largeTitle)
         public static let body = text(17)
@@ -139,17 +151,9 @@ public struct PillButton: View {
             .foregroundColor(foregroundColor)
             .frame(maxWidth: .infinity)
             .frame(height: DS.Metrics.pillHeight)
-            .background(backgroundColor)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2)
-                    .stroke(borderColor, lineWidth: 2)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: DS.Metrics.pillHeight / 2)
-                    .fill(style == .primary ? DS.Colors.drop : .clear)
-                    .offset(y: 2)
-            )
+            .background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(style == .secondary ? DS.Colors.edge : .clear, lineWidth: 1))
+            .shadow(color: style == .primary ? accent.vivid.opacity(0.28) : .clear, radius: 8, y: 2)
         }
         .buttonStyle(PressScaleStyle())
         .disabled(!isEnabled || isLoading)
@@ -167,25 +171,14 @@ public struct PillButton: View {
         }
     }
 
-    private var backgroundColor: Color {
+    private var fill: AnyShapeStyle {
         switch style {
         case .primary:
-            return accent
+            return AnyShapeStyle(accent.satin)
         case .secondary:
-            return DS.Colors.surfaceRaised
+            return AnyShapeStyle(DS.Colors.surfaceRaised)
         case .destructive:
-            return DS.Colors.destructive
-        }
-    }
-
-    private var borderColor: Color {
-        switch style {
-        case .primary:
-            return Color.clear
-        case .secondary:
-            return Color.clear
-        case .destructive:
-            return Color.clear
+            return AnyShapeStyle(DS.Colors.destructive)
         }
     }
 }
@@ -211,7 +204,7 @@ public struct CircleIconButton: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundColor(DS.Colors.textPrimary)
                 .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                .block(radius: DS.Metrics.minHitTarget / 2)
+                .block(radius: DS.Metrics.innerRadius)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(accessibilityLabelText)
@@ -261,12 +254,21 @@ public struct Card<Content: View>: View {
 }
 
 extension View {
-    /// The one look of a block: lighter than the background, with a thin edge, so nothing melts into the screen.
+    /// The one look of a block: lighter than the background, lit from above, with a thin edge, so nothing melts into the screen.
     func block(radius: CGFloat = DS.Metrics.cardRadius, fill: Color = DS.Colors.surface) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(fill, in: shape)
-            .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 1).allowsHitTesting(false))
-            .contentShape(shape)
+        return background {
+            shape.fill(fill)
+                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)))
+        }
+        .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
+        .contentShape(shape)
+    }
+
+    /// The same finish for a pill: a time, a count, a search field.
+    func pill(fill: Color = DS.Colors.surfaceRaised) -> some View {
+        background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
     }
 }
 
@@ -277,12 +279,30 @@ struct IconTile: View {
     var size: CGFloat = 32
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
         Image(systemName: icon)
-            .font(.system(size: size * 0.47, weight: .semibold))
+            .font(.system(size: size * 0.5, weight: .medium))
             .foregroundColor(DS.Colors.ink)
             .frame(width: size, height: size)
-            .background(color, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .background(color.satin, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 0.75))
             .accessibilityHidden(true)
+    }
+}
+
+extension Color {
+    /// The night shade of a section colour in both themes, for fills under dark ink: the day shades are darkened
+    /// so that they read as text on white, and a filled tag or button in them looks muddy.
+    var vivid: Color { Color(UIColor(self).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))) }
+
+    /// `vivid` lit from above: the fill of buttons, tags, tiles and chosen segments in the sketches.
+    var satin: LinearGradient {
+        LinearGradient(colors: [vivid.mix(with: .white, by: 0.25), vivid.mix(with: DS.Colors.ink, by: 0.1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    static var litEdge: LinearGradient {
+        LinearGradient(colors: [DS.Colors.edgeLit, DS.Colors.edge], startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -295,18 +315,17 @@ struct Chip: View {
     var body: some View {
         HStack(spacing: 4) {
             if let icon {
-                Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundColor(iconColor)
+                Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundColor(iconColor)
             }
             Text(text)
-                .font(DS.Fonts.text(12, .bold, relativeTo: .caption))
+                .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                 .monospacedDigit()
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 9)
-        .frame(minHeight: 24)
-        .background(DS.Colors.surfaceRaised, in: Capsule())
-        .overlay(Capsule().strokeBorder(DS.Colors.edge, lineWidth: 1))
+        .padding(.horizontal, 10)
+        .frame(minHeight: 27)
+        .pill()
     }
 }
 
@@ -314,7 +333,6 @@ struct Chip: View {
 struct AddTile: View {
     let title: String
     let action: () -> Void
-    @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         Button(action: action) {
@@ -322,13 +340,18 @@ struct AddTile: View {
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DS.Metrics.innerRadius, style: .continuous)
-                        .strokeBorder(accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                )
+                .dashedEdge(radius: DS.Metrics.innerRadius)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
+    }
+}
+
+extension View {
+    func dashedEdge(radius: CGFloat) -> some View {
+        overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(DS.Colors.edgeLit, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
+            .allowsHitTesting(false))
     }
 }
 
@@ -339,8 +362,8 @@ struct SectionBackdrop: View {
     var body: some View {
         DS.Colors.canvas
             .overlay(alignment: .top) {
-                RadialGradient(colors: [accent.opacity(0.34), accent.opacity(0)], center: .top, startRadius: 0, endRadius: 240)
-                    .frame(height: 240)
+                RadialGradient(colors: [accent.opacity(0.5), accent.opacity(0.14), accent.opacity(0)], center: .top, startRadius: 0, endRadius: 210)
+                    .frame(height: 210)
             }
             .clipped()
             .ignoresSafeArea()
@@ -349,8 +372,8 @@ struct SectionBackdrop: View {
     }
 }
 
-/// The one top bar every tab uses: the section's name, a big accent tag under it, the screen's own actions,
-/// then Бобик and the hero avatar that opens «Профиль» (supplied by the root through the environment).
+/// The one top bar every tab uses: the section's name with its accent tag on one line (under it when the line is short),
+/// the screen's own actions, then Бобик and the hero avatar that opens «Профиль» (supplied by the root through the environment).
 public struct ScreenHeader<Actions: View>: View {
     private let title: String
     private let kicker: String?
@@ -365,32 +388,48 @@ public struct ScreenHeader<Actions: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(DS.Fonts.text(19, .heavy, relativeTo: .title3))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                if let kicker, !kicker.isEmpty {
-                    SkewTag(kicker, color: accent, size: 17)
+        HStack(alignment: .center, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 7) {
+                    name
+                    tag(size: 14)
+                }
+                HStack(spacing: 7) {
+                    name
+                    tag(size: 12)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    tag(size: 16)
                 }
             }
             .tourTarget("header.title")
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             actions
             if let shortcuts {
                 if let bobik = shortcuts.openBobik {
                     BobikHeaderButton(action: bobik)
                 }
-                ProfileAvatarButton(accent: accent, action: shortcuts.openProfile)
+                ProfileAvatarButton(action: shortcuts.openProfile)
                     .tourTarget("header.profile")
             }
         }
     }
+
+    private var name: some View {
+        Text(title)
+            .font(DS.Fonts.text(20, .bold, relativeTo: .title3))
+            .foregroundColor(DS.Colors.textPrimary)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func tag(size: CGFloat) -> some View {
+        if let kicker, !kicker.isEmpty { SkewTag(kicker, color: accent, size: size) }
+    }
 }
 
-/// The skewed accent label from the canvas: dark text on the section colour with a hard ink shadow.
+/// The skewed accent label of the sketches: dark slanted text on the section colour, round corners, a slight tilt.
 public struct SkewTag: View {
     private let text: String
     private let color: Color
@@ -404,23 +443,22 @@ public struct SkewTag: View {
 
     public var body: some View {
         Text(text.uppercased())
-            .font(DS.Fonts.text(size, .heavy, relativeTo: .caption))
-            .tracking(0.4)
+            .font(DS.Fonts.text(size, .bold, relativeTo: .caption))
+            .tracking(0.2)
             .foregroundColor(DS.Colors.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.65)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 2)
-            .background(color)
-            .background(DS.Colors.drop.offset(y: 2))
+            .padding(.horizontal, size * 0.6)
+            .padding(.vertical, size * 0.3)
+            .background(color.satin, in: RoundedRectangle(cornerRadius: size * 0.5, style: .continuous))
             .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.176, d: 1, tx: 3, ty: 0))
+            .rotationEffect(.degrees(-1.5))
             .padding(.leading, 3)
     }
 }
 
 /// The hero's head in a ringed circle: the way into «Профиль и настройки».
 public struct ProfileAvatarButton: View {
-    let accent: Color
     let action: () -> Void
 
     public var body: some View {
@@ -430,9 +468,8 @@ public struct ProfileAvatarButton: View {
                 .clipped()
                 .background(DS.Colors.surfaceRaised)
                 .clipShape(Circle())
-                .overlay(Circle().stroke(accent, lineWidth: 2))
-                .background(Circle().fill(DS.Colors.drop).offset(y: 2))
-                .frame(width: 46, height: 46)
+                .overlay(Circle().strokeBorder(Color.litEdge, lineWidth: 1.5))
+                .frame(width: 44, height: 44)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Профиль и настройки")
@@ -489,7 +526,7 @@ public extension View {
     /// The soft frame (was the hard «ink» one) for the screen's main card and main buttons.
     func inked(cornerRadius: CGFloat = DS.Metrics.cardRadius, shadow: CGFloat = 6) -> some View {
         self
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(DS.Colors.edge, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Color.litEdge, lineWidth: 1))
             .shadow(color: DS.Colors.drop, radius: shadow * 2, y: shadow / 2)
     }
 }
@@ -532,12 +569,12 @@ public struct EmptyState: View {
                     .foregroundColor(DS.Colors.textSecondary)
             }
             Text(title)
-                .font(.headline.weight(.medium))
+                .font(DS.Fonts.text(17, .medium, relativeTo: .headline))
                 .foregroundColor(DS.Colors.textPrimary)
                 .multilineTextAlignment(.center)
             if let message = message {
                 Text(message)
-                    .font(.subheadline)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
                     .multilineTextAlignment(.center)
             }
@@ -563,7 +600,7 @@ public struct ErrorBanner: View {
                 .font(.system(size: 18, weight: .medium))
 
             Text(message)
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -662,11 +699,11 @@ public struct KeyboardDismissBar: ViewModifier {
                             hideKeyboard()
                         } label: {
                             Text("Готово")
-                                .font(.body.weight(.bold))
+                                .font(DS.Fonts.text(17, .bold, relativeTo: .body))
                                 .foregroundColor(DS.Colors.ink)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 6)
-                                .background(accent, in: Capsule())
+                                .background(accent.satin, in: Capsule())
                         }
                         .padding(.trailing, DS.Metrics.spacing12)
                         .frame(minHeight: DS.Metrics.minHitTarget)
@@ -744,20 +781,23 @@ public extension View {
     func keyboardDismissBar() -> some View { modifier(KeyboardDismissBar()) }
 }
 
-// MARK: - Section switcher (canvas «seg»: skewed accent pill on a dark track)
+// MARK: - Section switcher
 
-/// Replaces the grey system segmented control for a screen's own sections.
+/// Replaces the grey system segmented control for a screen's own sections: the chosen one is lit in the section colour.
+/// With `icons` a picture stands above each word, so that three or four long names fit.
 public struct ArnaSegmented<Value: Hashable>: View {
     private let title: String
     @Binding private var selection: Value
     private let options: [(value: Value, label: String)]
+    private let icons: [String]
     @Environment(\.sectionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+    public init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)], icons: [String] = []) {
         self.title = title
         self._selection = selection
         self.options = options
+        self.icons = icons
     }
 
     public var body: some View {
@@ -768,26 +808,29 @@ public struct ArnaSegmented<Value: Hashable>: View {
                 Button {
                     withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.2)) { selection = option.value }
                 } label: {
-                    Text(option.label)
-                        .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        // Dark ink on the section colour in both themes: white on the salmon of «Тренировка» was about 2:1.
-                        .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background {
-                            if isOn {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(accent)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .fill(DS.Colors.drop)
-                                            .offset(y: 2)
-                                    )
-                                    .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.087, d: 1, tx: 2, ty: 0))
-                            }
+                    VStack(spacing: 2) {
+                        if icons.indices.contains(index) {
+                            Image(systemName: icons[index])
+                                .font(.system(size: 16, weight: .medium))
+                                .frame(height: 19)
+                                .accessibilityHidden(true)
                         }
-                        .contentShape(Rectangle())
+                        Text(option.label)
+                            .font(DS.Fonts.text(icons.isEmpty ? 15 : 12, .semibold, relativeTo: .subheadline))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    // Dark ink on the section colour in both themes: white on the salmon of «Тренировка» was about 2:1.
+                    .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background {
+                        if isOn {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(accent.satin)
+                                .shadow(color: accent.vivid.opacity(0.3), radius: 6)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? [.isSelected] : [])

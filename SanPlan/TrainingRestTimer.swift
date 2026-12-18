@@ -117,7 +117,7 @@ struct WorkoutTimerCard: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(DS.Colors.surface))
+            .block(radius: 24)
             .onChange(of: context.date) { _, _ in
                 if session.phase == .preparing || session.phase == .resting,
                    let deadline = session.deadline, now >= deadline {

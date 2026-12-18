@@ -259,7 +259,6 @@ public struct WorkoutScreen: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.canvas))
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.drop).offset(y: 2))
                     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(PressScaleStyle())
@@ -288,8 +287,7 @@ public struct WorkoutScreen: View {
         }
         .clipShape(shape)
         .contentShape(shape)
-        .overlay(shape.stroke(DS.Colors.edge, lineWidth: 1))
-        .background(shape.fill(DS.Colors.drop).offset(y: 2))
+        .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 1).allowsHitTesting(false))
         .padding(.trailing, 6)
     }
 
@@ -339,7 +337,7 @@ public struct WorkoutScreen: View {
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.Colors.surface))
+        .block(radius: 18)
         .accessibilityElement(children: .combine)
     }
 
@@ -367,7 +365,7 @@ public struct WorkoutScreen: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(TrainingPalette.onAccent)
                     .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                    .background(Circle().fill(accent))
+                    .background(Circle().fill(accent.satin))
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Начать: \(dayTitle(day))")
@@ -375,6 +373,6 @@ public struct WorkoutScreen: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.Colors.surface))
+        .block(radius: 18)
     }
 }

@@ -172,7 +172,8 @@ public struct FinanceScreen: View {
                                 if monthNet == nil, !missing.isEmpty {
                                     MissingBalanceCard(accounts: missing) { showBalances = true }
                                 }
-                                ArnaSegmented("Раздел денег", selection: $tab, options: FinanceTab.allCases.map { ($0, $0.title) })
+                                ArnaSegmented("Раздел денег", selection: $tab, options: FinanceTab.allCases.map { ($0, $0.title) },
+                                              icons: ["chart.pie", "target", "arrow.left.arrow.right"])
                                     .tourTarget("money.sections")
                             }
                             messages
@@ -852,7 +853,7 @@ public struct FinanceScreen: View {
                 SectionHeader("Сохранение и копия")
 
                 Text(storageText + " " + backupText)
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
 
                 VStack(spacing: DS.Metrics.spacing12) {
@@ -880,7 +881,7 @@ public struct FinanceScreen: View {
                 if let envelope = pendingImportEnvelope, pendingImportState == nil {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Эта копия защищена паролем. Введите пароль, которым её сохранили.")
-                            .font(.subheadline)
+                            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                             .foregroundColor(DS.Colors.textSecondary)
 
                         SecureField("Пароль от копии", text: $vaultPasswordPrompt)
@@ -905,7 +906,7 @@ public struct FinanceScreen: View {
                 if let pendingState = pendingImportState {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("В выбранной копии \(pendingState.records.count) записей. Текущие данные будут заменены.")
-                            .font(.subheadline)
+                            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                             .foregroundColor(DS.Colors.warning)
 
                         HStack(spacing: DS.Metrics.spacing12) {

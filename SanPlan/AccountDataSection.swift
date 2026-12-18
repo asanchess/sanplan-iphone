@@ -182,12 +182,12 @@ struct DeleteAccountSheet: View {
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14).fill(DS.Colors.surface))
+                .block(radius: 14)
                 .accessibilityIdentifier("delete-account-word")
             HStack(spacing: 12) {
                 Button("Отмена") { dismiss() }
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(DS.Colors.surface))
+                    .block(radius: 16)
                     .foregroundColor(DS.Colors.textPrimary)
                 Button {
                     onDelete()

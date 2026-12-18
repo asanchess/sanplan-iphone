@@ -150,7 +150,7 @@ struct StatementsSection: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 60)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .block(radius: 18)
     }
 
     private func periodText(_ item: FinanceImport) -> String {
@@ -164,7 +164,7 @@ struct StatementsSection: View {
         let manual = store.state.records.first { $0.id == suggestion.manualId }
         return VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
             Text("Похоже на одну операцию: «\(manual?.title ?? "")» \(MoneyFormat.kzt(manual?.amountMinor ?? 0)), \(MoneyFormat.date(manual?.date))")
-                .font(.footnote)
+                .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
                 .foregroundColor(DS.Colors.textPrimary)
             HStack(spacing: DS.Metrics.spacing8) {
                 PillButton("Объединить", style: .primary) { merge(suggestion) }
@@ -330,19 +330,19 @@ struct StatementQueueSheet: View {
                     ForEach(queue, id: \.self) { url in
                         HStack {
                             Text(BankStatementInbox.originalName(url))
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textPrimary)
                                 .lineLimit(1)
                             Spacer()
                             Button("Убрать") { onRemove(url) }
-                                .font(.subheadline)
+                                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.destructive)
                                 .frame(minHeight: DS.Metrics.minHitTarget)
                         }
                     }
                 }
                 Text("Файлы читаются на телефоне и никуда не отправляются.")
-                    .font(.caption)
+                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
                 if isReading {
                     ProgressView("Читаю выписки…")
@@ -367,7 +367,7 @@ struct StatementQueueSheet: View {
             MoneyRow(label: "На проверку", value: "\(s.review)")
         }
         ForEach(s.problems, id: \.self) { problem in
-            Text(problem).font(.caption).foregroundColor(DS.Colors.destructive)
+            Text(problem).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
         }
     }
 }
@@ -383,7 +383,7 @@ struct BalancePrompt: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(account.name): сколько на счёте сегодня?")
-                .font(.subheadline)
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
             HStack {
                 TextField("0", text: $text)
@@ -439,7 +439,7 @@ struct RecordEditSheet: View {
                     TextField("Сумма, ₸", text: $amount)
                         .keyboardType(.decimalPad)
                     if let amountError {
-                        Text(amountError).font(.caption).foregroundColor(DS.Colors.destructive)
+                        Text(amountError).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
                     }
                     DatePicker("Дата", selection: $date, displayedComponents: .date)
                         .environment(\.locale, Locale(identifier: "ru_RU"))

@@ -11,7 +11,7 @@ struct SanPlanWidgetsBundle: WidgetBundle {
 }
 
 /// The workout plate from the canvas (`docs/design/canvas-r5/Widget.html`): the hero in the pose of the phase,
-/// a coral kicker «ОТДЫХ · 2/4», the exercise, a big Dela timer and the two buttons that make sense now.
+/// a coral kicker «ОТДЫХ · 2/4», the exercise, a big timer and the two buttons that make sense now.
 /// Data comes only from `WorkoutActivityAttributes.ContentState`, as before.
 struct WorkoutLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
@@ -302,13 +302,20 @@ enum WidgetPalette {
     static let muted = hex(0xB8AFD4)
 }
 
-/// Dela Gothic One and Golos Text at fixed sizes: the plate has a hard 160 pt height limit.
-/// The fonts ship in `SanPlanWidgets/Fonts`; until they are listed in the widget's Info.plist the system font stands in.
+/// Onest at fixed sizes: the plate has a hard 160 pt height limit.
 enum WidgetType {
     static func display(_ size: CGFloat) -> Font {
-        .custom("DelaGothicOne-Regular", fixedSize: size)
+        text(size, .bold)
     }
     static func text(_ size: CGFloat, _ weight: Font.Weight) -> Font {
-        .custom("Golos Text", fixedSize: size).weight(weight)
+        .custom(face(weight), fixedSize: size)
+    }
+    private static func face(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .semibold: return "Onest-SemiBold"
+        case .medium: return "Onest-Medium"
+        case .bold, .heavy, .black: return "Onest-Bold"
+        default: return "Onest-Regular"
+        }
     }
 }
