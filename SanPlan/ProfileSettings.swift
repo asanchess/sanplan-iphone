@@ -262,7 +262,6 @@ struct ProfileSettingsScreen: View {
                 ProfileToggleRow(name: "Сразу списком с галочками", isOn: $noteStartsAsList)
             }
             ProfileGroup("Заметки") {
-                ProfileToggleRow(name: "Закреплённые на «Сегодня»", isOn: cardBinding(.notes))
                 ProfileRow("Хранить удалённое") {
                     Picker("Хранить удалённое", selection: $keepDays) {
                         ForEach(SectionPrefs.keepDayChoices, id: \.self) { Text("\($0) дней").tag($0) }
