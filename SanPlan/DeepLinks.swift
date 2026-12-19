@@ -6,9 +6,11 @@ import Foundation
 public enum DeepLink: Equatable {
     public enum Period: String, Equatable { case week, month }
 
-    /// Деньги / Обзор, with «Траты по дням» on this period.
+    /// Деньги / Сводка, with «Траты по дням» on this period.
     case moneyOverview(Period)
-    /// Деньги / План (envelopes).
+    /// Деньги / Отложено (envelopes).
+    case moneySaved
+    /// Деньги / План (payments and limits).
     case moneyPlan
     /// Деньги / Операции.
     case moneyOperations
@@ -27,7 +29,7 @@ public enum DeepLink: Equatable {
     /// The tab this place lives in (`MainTab` raw value).
     public var tabRawValue: Int {
         switch self {
-        case .moneyOverview, .moneyPlan, .moneyOperations: return 1
+        case .moneyOverview, .moneySaved, .moneyPlan, .moneyOperations: return 1
         case .plansAll, .habits, .goals, .alarms: return 2
         case .workoutHistory, .workoutSession: return 3
         case .notes: return 4

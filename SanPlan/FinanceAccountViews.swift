@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Экраны учёта по счетам (docs/finance/ACCOUNTS-SPEC-2026-11-27.md §4, §7, §8): отчёт после загрузки,
-// «Проверь», счета с остатками, мастер после очистки.
+// «Проверь», мастер после очистки.
 
 extension FinanceStore {
     /// One change by the owner, with «Отменить». Returns why it was not saved.
@@ -16,28 +16,7 @@ extension FinanceStore {
 }
 
 private extension FinanceState {
-    var accountList: [FinanceAccount] { ledger?.accounts ?? [] }
-    func accountName(_ id: String?) -> String { accountList.first { $0.id == id }?.name ?? "" }
-}
-
-/// In place of «Чистыми» while some account has no balance.
-struct MissingBalanceCard: View {
-    let accounts: [String]
-    let onOpen: () -> Void
-
-    var body: some View {
-        Card {
-            Text("Чистыми: —")
-                .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
-                .foregroundColor(DS.Colors.textPrimary)
-            Text("Введи остаток по счетам: \(accounts.joined(separator: ", ")). Пустой счёт — 0.")
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.warning)
-                .fixedSize(horizontal: false, vertical: true)
-            PillButton("Указать остатки", style: .primary, action: onOpen)
-        }
-        .accessibilityIdentifier("money-missing-balances")
-    }
+    func accountName(_ id: String?) -> String { accountTitle(id) ?? "" }
 }
 
 /// The alarm of a negative total and the statements whose closing balance differs from ours.
@@ -67,131 +46,6 @@ struct BalanceNotes: View {
         if let error {
             Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
         }
-    }
-}
-
-// MARK: - Accounts
-
-struct AccountsSheet: View {
-    @ObservedObject var store: FinanceStore
-    let today: String
-    let onClose: () -> Void
-
-    @State private var editing: FinanceAccount?
-    @State private var gluing: (source: FinanceAccount, target: FinanceAccount)?
-    @State private var error: String?
-
-    var body: some View {
-        let accounts = store.state.accountList
-        FinanceSheet(title: "Счета и остатки", onClose: onClose) {
-            if let total = FinanceLedger.total(on: today, in: store.state) {
-                MoneyRow(label: "Всего на счетах", value: FinanceText.money(total), emphasized: true)
-            } else if !FinanceLedger.missingBalances(in: store.state).isEmpty {
-                Text("Общая сумма появится, когда остаток указан у каждого счёта. Пустой счёт — 0.")
-                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                    .foregroundColor(DS.Colors.warning)
-            }
-            BalanceNotes(store: store, today: today)
-            ForEach(accounts) { account in
-                row(account, others: accounts.filter { $0.id != account.id })
-            }
-            if let error {
-                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
-            }
-        }
-        .sheet(item: $editing) { account in
-            AnchorSheet(store: store, account: account, today: today) { editing = nil }
-        }
-        .alert("Это один счёт?", isPresented: Binding(get: { gluing != nil }, set: { if !$0 { gluing = nil } }), presenting: gluing) { pair in
-            Button("Объединить") {
-                error = store.applyLedger("Счета объединены.", today: today) {
-                    try FinanceLedger.glue(pair.source.id, into: pair.target.id, in: $0)
-                }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: { pair in
-            Text("Операции «\(pair.source.name)» перейдут на «\(pair.target.name)», и следующие выписки тоже.")
-        }
-    }
-
-    private func row(_ account: FinanceAccount, others: [FinanceAccount]) -> some View {
-        Card {
-            if let balance = FinanceLedger.balance(account, on: today, in: store.state) {
-                MoneyRow(label: account.name, value: FinanceText.money(balance), emphasized: true)
-                if let minor = account.anchorMinor, let date = account.anchorDate {
-                    Text("Считается от остатка \(FinanceText.money(minor)) на \(MoneyFormat.date(date)).")
-                        .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-            } else {
-                MoneyRow(label: account.name, value: "остаток не указан", emphasized: true)
-            }
-            PillButton(account.anchorDate == nil ? "Указать остаток" : "Изменить остаток", style: .secondary) {
-                editing = account
-            }
-            if !others.isEmpty {
-                Menu("Объединить с…") {
-                    ForEach(others) { target in
-                        Button(target.name) { gluing = (account, target) }
-                    }
-                }
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .frame(minHeight: DS.Metrics.minHitTarget)
-            }
-        }
-    }
-}
-
-struct AnchorSheet: View {
-    @ObservedObject var store: FinanceStore
-    let account: FinanceAccount
-    let today: String
-    let onClose: () -> Void
-
-    @State private var amount = ""
-    @State private var date = Date()
-    @State private var error: String?
-
-    private var format: DateFormatter { PlanDateTime.formatter("yyyy-MM-dd", timeZone: "Asia/Qyzylorda") }
-
-    var body: some View {
-        FinanceSheet(title: account.name, onClose: onClose) {
-            Text("Сколько на счёте сейчас. Для прошлой даты — сколько было в конце того дня. Долг по кредитной карте — со знаком минус.")
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textSecondary)
-            TextField("Сумма, ₸", text: $amount)
-                .keyboardType(.numbersAndPunctuation)
-                .moneyField()
-                .accessibilityLabel("Остаток, тенге")
-            DatePicker("Дата", selection: $date, in: ...Date(), displayedComponents: .date)
-                .environment(\.locale, Locale(identifier: "ru_RU"))
-            if let error {
-                Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
-            }
-            PillButton("Сохранить", style: .primary, isEnabled: !amount.isEmpty) { save() }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func save() {
-        guard let minor = Self.minor(amount) else {
-            error = "Введи сумму числом."
-            return
-        }
-        let day = min(format.string(from: date), today)
-        error = store.applyLedger("Остаток сохранён.", today: today) {
-            try FinanceLedger.setAnchor(account.id, minor: minor, date: day, today: today, in: $0)
-        }
-        if error == nil { onClose() }
-    }
-
-    /// «152 300,50» or «−5000»; zero is a balance too.
-    static func minor(_ raw: String) -> Int64? {
-        var text = raw.replacingOccurrences(of: ",", with: ".").filter { !$0.isWhitespace }
-        let negative = text.hasPrefix("-") || text.hasPrefix("−")
-        if negative { text.removeFirst() }
-        guard let value = try? parseKzt(text) else { return nil }
-        return negative ? -value : value
     }
 }
 
@@ -238,7 +92,7 @@ struct AccountReviewSheet: View {
                         }
                     }
                     ForEach(store.state.accountList.filter { $0.id != record.accountId }) { account in
-                        Button("\(incoming ? "Со счёта" : "На счёт") «\(account.name)»") { answer(record, .transfer(account.id)) }
+                        Button("\(incoming ? "Со счёта" : "На счёт") «\(account.title)»") { answer(record, .transfer(account.id)) }
                     }
                     Button("Счёт вне приложения") { answer(record, .transfer(nil)) }
                 }

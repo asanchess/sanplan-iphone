@@ -1,7 +1,7 @@
 import XCTest
 @testable import SanPlan
 
-/// The numbers behind the new «Обзор»: the pace mark of an envelope, the cushion and its history, the top categories.
+/// The numbers behind «Деньги»: the pace of an envelope, the top categories, the sketches' own numbers.
 final class MoneyVisualsTests: XCTestCase {
     private func goal(_ id: String, saved: Int64, target: Int64 = 100_000, made: String? = nil, due: String? = nil) -> FinanceRecord {
         FinanceRecord(id: id, kind: "goal", title: id, amountMinor: target * 100, date: made, savedMinor: saved * 100, dueDate: due)
@@ -29,37 +29,6 @@ final class MoneyVisualsTests: XCTestCase {
         XCTAssertNil(MoneyVisuals.paceGap(goal: goal("d", saved: 1), today: "2026-01-06"))
     }
 
-    // MARK: Cushion
-
-    func testHistoryTakesBackEveryMoveAfterEachMonthEnd() {
-        let log = [
-            EnvelopeLogEntry(id: "1", goalId: "old", amountMinor: 40_000 * 100, date: "2026-10-15"),
-            EnvelopeLogEntry(id: "2", goalId: "old", amountMinor: 60_000 * 100, date: "2026-11-05"),
-            EnvelopeLogEntry(id: "3", goalId: "gone", amountMinor: 99_000 * 100, date: "2026-11-06"),
-        ]
-        // «new» was made on 10 November with 50 000 already in it; «gone» was deleted.
-        let s = state([goal("old", saved: 100_000), goal("new", saved: 50_000, made: "2026-11-10")], log: log)
-        let history = MoneyVisuals.savedHistory(s, today: "2026-11-19", months: 3)
-        XCTAssertEqual(history.map(\.month), ["2026-09", "2026-10", "2026-11"])
-        XCTAssertEqual(history.map(\.minor), [0, 40_000 * 100, 150_000 * 100])
-    }
-
-    func testCushionInMonthsOfThePlanPayments() {
-        let rent = FinanceRecord(id: "rent", kind: "obligation", title: "Аренда", amountMinor: 100_000 * 100, frequency: "monthly")
-        let c = MoneyVisuals.cushion(state([goal("a", saved: 245_000, target: 300_000), rent]), today: "2026-11-19")
-        XCTAssertEqual(c.savedMinor, 245_000 * 100)
-        XCTAssertEqual(c.monthlyMinor, 100_000 * 100)
-        XCTAssertEqual(c.monthsText, "2,4")
-        XCTAssertEqual(c.history.count, 6)
-        XCTAssertEqual(c.history.last?.month, "2026-11")
-    }
-
-    func testCushionWithoutAMonthOfLivingHasNoMonths() {
-        let c = MoneyVisuals.cushion(state([goal("a", saved: 10_000)]), today: "2026-11-19")
-        XCTAssertNil(c.months)
-        XCTAssertNil(c.monthsText)
-    }
-
     // MARK: Tiles
 
     func testTopThreeCategoriesOfThisCalendarMonth() {
@@ -79,8 +48,26 @@ final class MoneyVisualsTests: XCTestCase {
     }
 
     func testShortSumsForTheNarrowTile() {
-        XCTAssertEqual(MoneyOverviewTiles.short(48_400), "48 тыс.")
-        XCTAssertEqual(MoneyOverviewTiles.short(1_250_000), "1,2 млн")
-        XCTAssertEqual(MoneyOverviewTiles.short(2_000_000), "2 млн")
+        XCTAssertEqual(MoneyVisuals.short(48_400), "48 тыс.")
+        XCTAssertEqual(MoneyVisuals.short(1_250_000), "1,2 млн")
+        XCTAssertEqual(MoneyVisuals.short(2_000_000), "2 млн")
     }
+
+    #if DEBUG
+    /// The demo carries the sketches' numbers, so one calculation is checked from the accounts to the sum for a day.
+    func testTheSketchNumbers() throws {
+        let today = "2026-12-18"
+        let demo = MoneyDemo.state(today: today)
+        let s = try FinanceBudgeting.snapshot(demo, today: today)
+        XCTAssertEqual(s.freeMinor, 186_400_00)
+        XCTAssertEqual(s.unpaidPaymentsMinor, 5_990_00)
+        XCTAssertEqual(s.daysLeft, 14)
+        XCTAssertEqual(s.perDayMinor.map { ($0 + 50) / 100 }, 12_886)
+        XCTAssertEqual(s.setAside.totalMinor, 320_000_00)
+        XCTAssertEqual(s.setAside.waiting.map(\.minor), [20_000_00])
+        let sums = FinanceBudgeting.ledgerTotals(FinanceBudgeting.ledger(demo, filter: LedgerFilter(month: "2026-12")))
+        XCTAssertEqual(sums.incomeMinor, 90_850_00)
+        XCTAssertEqual(sums.expenseMinor, 62_670_00)
+    }
+    #endif
 }

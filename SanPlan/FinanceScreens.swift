@@ -1,9 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Деньги, round 6: a 1:1 port of docs/design/canvas-r5/Money.html. The header scrolls with the content;
-/// the day limit and «Обзор / План / Операции» come first; the bottom bar «Кофе 1200 · Добавить» is the section's «+»
-/// (voice or text), and what it adds lands in «Операции». Everything takes the section colour from `sectionAccent`.
+/// Деньги: «Сводка / Отложено / План / Операции» as tiles, after the approved sketches docs/design/ui-2026-12.
+/// The field «Кофе 1200 · Добавить» is the section's «+» (voice or text); what it adds lands in «Операции».
+/// Everything takes the section colour from `sectionAccent`.
 public struct FinanceScreen: View {
     @Binding var showSettings: Bool
     @ObservedObject private var store: FinanceStore
@@ -42,10 +42,10 @@ public struct FinanceScreen: View {
     @State private var tab: FinanceTab = .overview
     /// «Траты по дням»: week or month; a deep link can ask for either.
     @State private var period: DeepLink.Period = .week
-    @State private var showBreakdown = false
+    /// «Куда уходит» by days and categories.
+    @State private var showSpending = false
     @State private var showReconcile = false
-    /// «Счета и остатки» from the card that asks for the balances; held here so it stays open when the card goes.
-    @State private var showBalances = false
+    @State private var addsAccount = false
     @State private var ledgerFilter = LedgerFilter(month: FinanceText.currentMonth())
     @State private var didApplyScreenshotRoute = false
     /// Read so «можно сегодня», the month and the week are drawn again when the day turns over.
@@ -83,45 +83,12 @@ public struct FinanceScreen: View {
     /// Gregorian day in Qyzylorda whatever calendar the phone uses.
     private var todayString: String { FinanceText.today() }
 
-    /// «НОЯБРЬ»: only the month; the net has its own large line «Чистыми за ноябрь» under the day limit.
+    /// «декабрь · +28 180 ₸»: what came minus what went this month.
     private var moneyKicker: String {
-        FinanceText.monthName(currentMonthString)
-    }
-
-    /// «Чистыми за ноябрь +197 972 ₸» under «Можно потратить сегодня»; nil without a balance.
-    private var monthNet: (month: String, minor: Int64)? {
-        guard let clean = snapshot?.cleanMinor else { return nil }
-        return (FinanceText.monthName(currentMonthString), clean)
-    }
-
-    /// Траты этого месяца и сумма лимитов в тенге, для «Можно потратить сегодня» по нажатию.
-    private var monthSpending: (spent: Int64, limit: Int64)? {
-        guard let limits = store.state.budget?.limits, !limits.isEmpty else { return nil }
-        let byCategory = store.periodSummary(from: String(todayString.prefix(7)) + "-01", to: todayString).byCategory
-        let spent = limits.keys.reduce(Int64(0)) { $0 + (byCategory[$1] ?? 0) }
-        return (spent, limits.values.reduce(0, +) / FinanceBudgeting.oneTenge)
-    }
-
-    /// «Чистыми X ₸» and why, under the day limit (was the pinned CleanHeader).
-    private var cleanLine: (amount: String, note: String, warns: Bool)? {
-        guard let s = snapshot else { return nil }
-        guard let clean = s.cleanMinor else {
-            if !FinanceLedger.missingBalances(in: store.state).isEmpty {
-                return ("—", "Остаток указан не у всех счетов", true)
-            }
-            if FinanceLedger.hasUnknownOwnAccount(in: store.state) {
-                return ("—", "Часть денег ушла на свой счёт, которого здесь нет: загрузите его выписку", true)
-            }
-            return ("—", "Остаток не указан: нажмите «+» и напишите «остаток 150000»", true)
-        }
-        let amount = FinanceText.money(clean)
-        if clean < 0 { return (amount, "Не хватает \(FinanceText.money(-clean)) на план месяца", true) }
-        if let asOf = s.asOf, s.isStale {
-            return (amount, "остаток на \(FinanceText.dayMonth(asOf)) · пора загрузить свежую выписку", true)
-        }
-        if s.limits.isEmpty { return (amount, "Лимитов нет — на повседневные траты ничего не учтено", true) }
-        guard let asOf = s.asOf else { return (amount, "на счетах", false) }
-        return (amount, "на счетах на \(FinanceText.dayMonth(asOf))", false)
+        let sums = FinanceBudgeting.ledgerTotals(FinanceBudgeting.ledger(store.state, filter: LedgerFilter(month: currentMonthString)))
+        let name = FinanceText.monthName(currentMonthString)
+        guard sums.count > 0 else { return name }
+        return name + " · " + FinanceText.signed(sums.incomeMinor - sums.expenseMinor)
     }
 
     private var currentMonthString: String {
@@ -142,9 +109,11 @@ public struct FinanceScreen: View {
         !drafts.isEmpty && (textInput != sourceText || kindHint != sourceHint)
     }
 
-    private var snapshot: BudgetSnapshot? {
-        guard !store.state.records.isEmpty else { return nil }
-        return try? FinanceBudgeting.snapshot(store.state, today: todayString)
+    /// Nothing entered yet: neither a record nor an account.
+    private var isEmpty: Bool { store.state.records.isEmpty && store.state.accountList.isEmpty }
+
+    private func snapshot() -> BudgetSnapshot? {
+        isEmpty ? nil : try? FinanceBudgeting.snapshot(store.state, today: todayString)
     }
 
     public var body: some View {
@@ -154,27 +123,16 @@ public struct FinanceScreen: View {
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: MoneyStyle.blockGap) {
+                        let snapshot = self.snapshot()
+                        VStack(alignment: .leading, spacing: DS.Metrics.blockGap) {
                             ScreenHeader("Деньги", kicker: moneyKicker) {}
 
-                            // As on the canvas: the day's number first, then the section switcher.
-                            if !store.state.records.isEmpty {
-                                CanSpendTodayCard(
-                                    result: store.canSpendToday(on: todayString),
-                                    month: monthSpending,
-                                    clean: cleanLine,
-                                    net: monthNet,
-                                    onBreakdown: { showBreakdown = true },
-                                    onSetLimits: { tab = .plan }
-                                )
-                                .tourTarget("money.canSpend")
-                                let missing = FinanceLedger.missingBalances(in: store.state)
-                                if monthNet == nil, !missing.isEmpty {
-                                    MissingBalanceCard(accounts: missing) { showBalances = true }
-                                }
-                                ArnaSegmented("Раздел денег", selection: $tab, options: FinanceTab.allCases.map { ($0, $0.title) },
-                                              icons: ["chart.pie", "target", "arrow.left.arrow.right"])
+                            if !isEmpty {
+                                MoneyTabTiles(selection: $tab)
                                     .tourTarget("money.sections")
+                                if tab != .overview {
+                                    MoneyFreeStrip(snapshot: snapshot, showsPerDay: tab != .saved) { tab = .overview }
+                                }
                             }
                             messages
 
@@ -182,18 +140,16 @@ public struct FinanceScreen: View {
                                 reviewSection.id("review")
                             }
 
-                            if store.state.records.isEmpty {
+                            if isEmpty {
                                 if drafts.isEmpty {
                                     emptyStateView
                                 }
-                                statementsSection
-                                    .tourTarget("money.statements")
                                 vaultActionsSection
                             } else {
-                                tabContent
+                                tabContent(snapshot)
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DS.Metrics.screenGutter)
                         .padding(.top, 8)
                         .padding(.bottom, 24)
                     }
@@ -232,6 +188,9 @@ public struct FinanceScreen: View {
             case .moneyOverview(let p):
                 tab = .overview
                 period = p
+                showSpending = !isEmpty
+            case .moneySaved:
+                tab = .saved
             case .moneyPlan:
                 tab = .plan
             case .moneyOperations:
@@ -346,22 +305,11 @@ public struct FinanceScreen: View {
             .environment(\.sectionAccent, accent)
             .tint(accent)
         }
-        .sheet(isPresented: $showBreakdown) {
-            CleanBreakdownSheet(snapshot: snapshot, onSetLimits: {
-                showBreakdown = false
-                tab = .plan
-            }) { showBreakdown = false }
-            .environment(\.sectionAccent, accent)
-        }
-        .sheet(isPresented: $showBalances) {
-            AccountsSheet(store: store, today: todayString) { showBalances = false }
-                .environment(\.sectionAccent, accent)
-        }
         .sheet(isPresented: $showReconcile) {
             ReconcileSheet(today: todayString, apply: financeApply) { showReconcile = false }
                 .environment(\.sectionAccent, accent)
         }
-        .onChange(of: store.state.records.isEmpty) { _, isEmpty in
+        .onChange(of: isEmpty) { _, isEmpty in
             // Sign-out or a reset empties the state: nothing typed into the feed may outlive it.
             if isEmpty {
                 ledgerFilter = LedgerFilter(month: currentMonthString)
@@ -371,7 +319,7 @@ public struct FinanceScreen: View {
         }
     }
 
-    /// Debug screenshots: made-up money in memory and the asked-for tab (money-overview / money-plan / money-ops).
+    /// Debug screenshots: made-up money in memory and the asked-for tab (money-overview / money-saved / money-plan / money-ops).
     private func applyScreenshotRoute() {
         #if DEBUG
         guard !didApplyScreenshotRoute else { return }
@@ -381,6 +329,7 @@ public struct FinanceScreen: View {
         }
         switch ScreenshotRoute.screen ?? "" {
         case "money-overview": tab = .overview
+        case "money-saved": tab = .saved
         case "money-plan": tab = .plan
         case "money-ops": tab = .operations
         default: break
@@ -391,41 +340,34 @@ public struct FinanceScreen: View {
     // MARK: - Tabs
 
     @ViewBuilder
-    private var tabContent: some View {
+    private func tabContent(_ snapshot: BudgetSnapshot?) -> some View {
         switch tab {
         case .overview:
-            FinanceOverviewTab(
-                store: store,
-                today: todayString,
-                apply: financeApply,
-                period: $period,
+            MoneySummaryTab(
+                store: store, today: todayString, snapshot: snapshot,
+                showsSpending: $showSpending, period: $period,
                 onCategory: { category in
-                    ledgerFilter = LedgerFilter(
-                        month: currentMonthString,
-                        kind: .expense,
-                        category: category == "Остальное" ? nil : category
-                    )
+                    ledgerFilter = LedgerFilter(month: currentMonthString, kind: .expense, category: category == "Остальное" ? nil : category)
                     tab = .operations
                 },
-                onOpenPlan: { tab = .plan }
+                onSaved: { tab = .saved }
             )
+        case .saved:
+            MoneySavedTab(store: store, today: todayString, snapshot: snapshot, apply: financeApply)
         case .plan:
-            FinancePlanTab(store: store, today: todayString, apply: financeApply)
+            MoneyPlanTab(store: store, today: todayString, apply: financeApply)
         case .operations:
-            // Top to bottom: «Выписки из банка» with the folded «История загрузок», then the folded «История операций».
-            statementsSection
-                .tourTarget("money.statements")
-            OperationsFeed(
-                store: store, filter: $ledgerFilter,
-                onEdit: { recordToEdit = $0 },
-                onDelete: { recordToDelete = $0 },
-                onCategory: { recordToCategorize = $0 }
+            MoneyOperationsTab(
+                store: store, today: todayString, filter: $ledgerFilter, suggestions: $mergeSuggestions, errorMessage: $errorMessage,
+                isReading: readsStatement, onPick: pickStatements,
+                onEdit: { recordToEdit = $0 }, onDelete: { recordToDelete = $0 }, onCategory: { recordToCategorize = $0 }
             )
             ManualEntriesCard(state: store.state) { recordToEdit = $0 }
-            // With account balances the total comes from the accounts («Счета и остатки»).
-            if !(store.state.ledger?.accounts ?? []).contains(where: { $0.anchorDate != nil }) {
+            // With accounts the total comes from their balances («Сводка»).
+            if store.state.accountList.isEmpty {
                 ReconcileCard(snapshot: snapshot) { showReconcile = true }
             }
+            ImportsHistory(store: store, today: todayString, errorMessage: $errorMessage, suggestions: $mergeSuggestions)
             vaultActionsSection
         }
     }
@@ -451,18 +393,6 @@ public struct FinanceScreen: View {
                     .foregroundColor(accent)
             }
         }
-    }
-
-    private var statementsSection: some View {
-        StatementsSection(
-            store: store,
-            today: todayString,
-            errorMessage: $errorMessage,
-            statusMessage: $statusMessage,
-            isReading: readsStatement,
-            suggestions: $mergeSuggestions,
-            onPick: pickStatements
-        )
     }
 
     private func pickStatements() {
@@ -564,19 +494,30 @@ public struct FinanceScreen: View {
 
     private var emptyStateView: some View {
         Card {
-            VStack(spacing: DS.Metrics.spacing16) {
+            VStack(spacing: DS.Metrics.spacing12) {
                 EmptyState(
                     title: "Сколько у вас денег сейчас?",
-                    message: "Нажмите «+» и напишите обычным текстом: «остаток 100000», «обед 2500», «зарплата 300000». Можно голосом.",
+                    message: "Добавьте счета: карту, депозит, наличные. Или загрузите выписку, счета появятся сами.",
                     icon: "creditcard"
                 )
 
-                MoneyPrimaryButton("Добавить первую запись") {
-                    fieldOpen = true
-                }
-                .accessibilityIdentifier("money-first-record")
+                MoneyPrimaryButton("Добавить счёт") { addsAccount = true }
+                    .accessibilityIdentifier("money-first-account")
+                MoneyOutlineButton("Загрузить выписку", icon: "doc.text.magnifyingglass", isLoading: readsStatement, action: pickStatements)
+                    .accessibilityHint("Импорт PDF-выписки")
+                    .accessibilityIdentifier("statement-import")
+                    .tourTarget("money.statements")
+                Text("Kaspi и Halyk в PDF, можно несколько сразу. Файлы читаются на телефоне и никуда не отправляются.")
+                    .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                    .foregroundColor(DS.Colors.textSecondary)
+                MoneyTextButton("Записать трату или доход словами") { fieldOpen = true }
+                    .accessibilityIdentifier("money-first-record")
             }
             .frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $addsAccount) {
+            AccountSheet(store: store, account: nil, today: todayString) { addsAccount = false }
+                .environment(\.sectionAccent, accent)
         }
     }
 
@@ -829,7 +770,7 @@ public struct FinanceScreen: View {
             try store.commit(drafts: drafts, today: todayString)
             self.drafts = []
             self.parseNote = nil
-            // What was just added shows in the feed and first in «Добавлено вручную» on the operations tab.
+            // What was just added shows in the feed, and first in «Добавлено вручную».
             self.tab = .operations
             inputs.clear(.money)
             fieldOpen = false
@@ -838,8 +779,8 @@ public struct FinanceScreen: View {
             self.sourceHint = ""
             self.draftEdited = false
             statusMessage = count == 1
-                ? "Добавлено. Запись — в «Операциях» и первая в «Добавлено вручную», её можно изменить или удалить."
-                : "Добавлено записей: \(count). Они в «Операциях» и первые в «Добавлено вручную», их можно изменить или удалить."
+                ? "Добавлено. Чтобы изменить запись, нажмите на неё."
+                : "Добавлено записей: \(count). Чтобы изменить запись, нажмите на неё."
         } catch {
             errorMessage = error.localizedDescription
         }

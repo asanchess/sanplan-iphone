@@ -29,6 +29,7 @@ enum FinanceText {
     private static let weekdayDay = formatter("EE, d MMMM")
     private static let dayMonthFormat = formatter("d MMMM")
     private static let standaloneMonth = formatter("LLLL")
+    private static let shortDayFormat = formatter("d MMM")
 
     static func today() -> String { ymd.string(from: Date()) }
 
@@ -70,6 +71,15 @@ enum FinanceText {
     /// «+12 000 ₸», «−3 400 ₸», «0 ₸».
     static func signed(_ minor: Int64) -> String {
         minor > 0 ? "+" + money(minor) : money(minor)
+    }
+
+    /// «150 000»: a sum without the sign of the currency, where the next one carries it.
+    static func plain(_ minor: Int64) -> String { String(money(minor).dropLast(2)) }
+
+    /// «22 дек»
+    static func shortDay(_ date: String) -> String {
+        guard let d = ymd.date(from: date) else { return date }
+        return shortDayFormat.string(from: d).replacingOccurrences(of: ".", with: "")
     }
 
     /// Whole tenge typed into a field: digits only, at most a hundred billion, so minor units never overflow.
@@ -177,195 +187,6 @@ struct FinanceSheet<Content: View>: View {
     }
 }
 
-// MARK: - Tabs
-
-enum FinanceTab: String, CaseIterable, Identifiable {
-    case overview, plan, operations
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .overview: return "Обзор"
-        case .plan: return "План"
-        case .operations: return "Операции"
-        }
-    }
-}
-
-// MARK: - Pinned header
-
-struct CleanHeader: View {
-    let snapshot: BudgetSnapshot?
-    let onTap: () -> Void
-
-    /// The header rounds the daily amount down to 100 ₸; the exact one is in the breakdown.
-    private var perDay: String? {
-        guard let s = snapshot, s.limitsRemainingMinor > 0 else { return nil }
-        let rounded = s.flexiblePerDayMinor / 10_000 * 10_000
-        return "~" + FinanceText.money(rounded) + "/день на гибкие траты"
-    }
-
-    private var amountText: String {
-        guard let clean = snapshot?.cleanMinor else { return "—" }
-        return FinanceText.money(clean)
-    }
-
-    private var amountColor: Color {
-        guard let clean = snapshot?.cleanMinor else { return DS.Colors.textSecondary }
-        return clean < 0 ? DS.Colors.destructive : DS.Colors.textPrimary
-    }
-
-    private var note: (text: String, warns: Bool) {
-        guard let s = snapshot, let clean = s.cleanMinor else {
-            return ("Остаток не указан: добавь его через «+»", true)
-        }
-        if clean < 0 { return ("Не хватает \(FinanceText.money(-clean)) на план месяца", true) }
-        // A stale balance comes first: the number itself may be wrong. The breakdown still says there are no limits.
-        if let asOf = s.asOf, s.isStale {
-            return ("остаток на \(FinanceText.dayMonth(asOf)) · пора загрузить свежую выписку", true)
-        }
-        // Without limits nothing is kept for everyday spending, so «Чистыми» is not money free to spend.
-        if s.limits.isEmpty { return ("Лимитов нет — на повседневные траты ничего не учтено. Задать их можно в «Плане»", true) }
-        guard let asOf = s.asOf else { return ("на счетах", false) }
-        return ("на счетах на \(FinanceText.dayMonth(asOf))", false)
-    }
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 2) {
-                // One line when it fits; on a small phone or with large text the daily amount moves under the sum.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        label
-                        amount
-                        if let perDay { perDayText("· " + perDay) }
-                        Spacer(minLength: 0)
-                        infoIcon
-                    }
-                    .lineLimit(1)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            label
-                            amount.minimumScaleFactor(0.6).lineLimit(1)
-                            Spacer(minLength: 0)
-                            infoIcon
-                        }
-                        if let perDay { perDayText(perDay).fixedSize(horizontal: false, vertical: true) }
-                    }
-                }
-                Text(note.text)
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                    .foregroundColor(note.warns ? DS.Colors.warning : DS.Colors.textSecondary)
-                    .lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, DS.Metrics.spacing16)
-            .padding(.vertical, DS.Metrics.spacing12)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
-            .block(radius: DS.Metrics.innerRadius)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Показать, из чего складывается сумма")
-        .accessibilityIdentifier("clean-header")
-    }
-
-    private var label: some View {
-        Text("Чистыми").font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
-    }
-
-    private var amount: some View {
-        Text(amountText).font(DS.Fonts.text(20, .semibold, relativeTo: .title3)).foregroundColor(amountColor)
-    }
-
-    private func perDayText(_ text: String) -> some View {
-        Text(text).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
-    }
-
-    private var infoIcon: some View {
-        Image(systemName: "info.circle").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
-    }
-}
-
-struct CleanBreakdownSheet: View {
-    let snapshot: BudgetSnapshot?
-    let onSetLimits: () -> Void
-    let onClose: () -> Void
-
-    var body: some View {
-        FinanceSheet(title: "Из чего складывается", onClose: onClose) {
-            if let s = snapshot, let accounts = s.onAccountsMinor, let clean = s.cleanMinor {
-                Card {
-                    VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                        MoneyRow(label: s.asOf.map { "На счетах на \(FinanceText.dayMonth($0))" } ?? "На счетах",
-                                 value: FinanceText.money(accounts))
-                        MoneyRow(label: s.outsideMinor > 0 ? "− Отложено в конвертах со счетов" : "− Отложено в конвертах",
-                                 value: FinanceText.money(s.reservedMinor))
-                        MoneyRow(label: "− Платежи месяца, ещё не оплачены", value: FinanceText.money(s.unpaidPaymentsMinor))
-                        MoneyRow(label: "− Остатки лимитов", value: FinanceText.money(s.limitsRemainingMinor))
-                        Divider().background(DS.Colors.hairline)
-                        MoneyRow(label: "= Чистыми", value: FinanceText.money(clean), emphasized: true,
-                                 valueColor: clean < 0 ? DS.Colors.destructive : DS.Colors.textPrimary)
-                        Text("Деньги, которые не заняты ни конвертами, ни планом месяца. Перерасход лимита уже есть в остатке на счетах.")
-                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                            .foregroundColor(DS.Colors.textSecondary)
-                        if s.outsideMinor > 0 {
-                            Text("Ещё \(FinanceText.money(s.outsideMinor)) в конвертах лежит вне счетов, поэтому не вычитается.")
-                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                                .foregroundColor(DS.Colors.textSecondary)
-                        }
-                    }
-                }
-                Card {
-                    VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                        SectionHeader("Гибкие траты")
-                        MoneyRow(label: "Остатки лимитов", value: FinanceText.money(s.limitsRemainingMinor))
-                        MoneyRow(label: "Дней до конца месяца, с сегодняшним", value: "\(s.daysLeft)")
-                        MoneyRow(label: "В день", value: FinanceText.money(s.flexiblePerDayMinor), emphasized: true)
-                        if s.limits.isEmpty {
-                            Text("Лимитов на этот месяц нет, поэтому на повседневные траты в «Чистыми» ничего не оставлено.")
-                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                                .foregroundColor(DS.Colors.textSecondary)
-                            PillButton("Задать лимиты", style: .secondary, action: onSetLimits)
-                        }
-                    }
-                }
-            } else {
-                Text("Остаток на счетах ещё не известен. Укажи его по каждому счёту в «Счета и остатки» (пустой — 0). Без счетов — добавь через «+» («у меня сейчас 150000»).")
-                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: - Обзор
-
-struct MonthRef: Identifiable {
-    let id: String
-}
-
-struct FinanceOverviewTab: View {
-    @ObservedObject var store: FinanceStore
-    let today: String
-    let apply: FinanceApply
-    /// «Траты по дням» period; a deep link (.moneyOverview(.month)) sets it.
-    @Binding var period: DeepLink.Period
-    let onCategory: (String) -> Void
-    let onOpenPlan: () -> Void
-
-    /// Owner request 19.11: the month and «Куда уходит» side by side, then everything about saving.
-    var body: some View {
-        VStack(alignment: .leading, spacing: MoneyStyle.blockGap) {
-            MoneyOverviewTiles(state: store.state, today: today, period: $period, onCategory: onCategory)
-            MoneySavingsBlock(store: store, today: today, apply: apply)
-        }
-    }
-}
-
 struct HintRow: View {
     let hint: FinanceHint
 
@@ -391,105 +212,6 @@ struct HintRow: View {
                 .foregroundColor(DS.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// «Свободно» — деньги на счетах, которых не ждут ни накопления, ни платежи плана этого месяца. Предлагается не больше трети.
-struct FreeOfferRow: View {
-    let offer: FreeBalanceOffer
-    let goal: FinanceRecord?
-    let goals: [FinanceRecord]
-    let apply: FinanceApply
-
-    @State private var choosing = false
-
-    var body: some View {
-        SetAsideOfferBody(
-            caption: "Свободно \(FinanceText.money(offer.freeMinor)) после накоплений и платежей плана",
-            amount: offer.suggestedMinor, goal: goal, choosing: $choosing,
-            onSetAside: { goalId, amount in setAside(goalId, amount) },
-            onSkip: { apply(nil) { try FinanceBudgeting.answerFreeOffer($0, month: offer.month) } }
-        )
-        .sheet(isPresented: $choosing) {
-            SetAsideChoiceSheet(goals: goals, initialGoalId: goal?.id, suggestedMinor: offer.suggestedMinor,
-                                commit: { setAside($0, $1) }, onClose: { choosing = false })
-        }
-    }
-
-    @discardableResult
-    private func setAside(_ goalId: String, _ amount: Int64) -> String? {
-        let title = goals.first { $0.id == goalId }?.title ?? ""
-        return apply("Отложено \(FinanceText.money(amount)) в «\(title)».") {
-            let saved = try FinanceBudgeting.setAside($0, amountMinor: amount, goalId: goalId, raiseTarget: true)
-            return try FinanceBudgeting.answerFreeOffer(saved, month: offer.month)
-        }
-    }
-}
-
-struct SetAsideOfferRow: View {
-    let offer: SetAsideOffer
-    let goal: FinanceRecord?
-    let goals: [FinanceRecord]
-    let apply: FinanceApply
-
-    @State private var choosing = false
-
-    var body: some View {
-        SetAsideOfferBody(
-            caption: "\(offer.incomeTitle) · \(FinanceText.money(offer.incomeMinor)) · \(FinanceText.dayMonth(offer.date))",
-            amount: offer.suggestedMinor, goal: goal, choosing: $choosing,
-            onSetAside: { goalId, amount in setAside(goalId, amount) },
-            onSkip: { apply(nil) { try FinanceBudgeting.skipSetAside($0, incomeId: offer.incomeId) } }
-        )
-        .sheet(isPresented: $choosing) {
-            SetAsideChoiceSheet(goals: goals, initialGoalId: goal?.id, suggestedMinor: offer.suggestedMinor,
-                                commit: { setAside($0, $1) }, onClose: { choosing = false })
-        }
-    }
-
-    @discardableResult
-    private func setAside(_ goalId: String, _ amount: Int64) -> String? {
-        let title = goals.first { $0.id == goalId }?.title ?? ""
-        return apply("Отложено \(FinanceText.money(amount)) в «\(title)».") {
-            try FinanceBudgeting.setAside($0, amountMinor: amount, goalId: goalId, incomeId: offer.incomeId, raiseTarget: true)
-        }
-    }
-}
-
-/// The shared look of a set-aside offer: the button names the envelope and the amount, «Изменить» picks others.
-struct SetAsideOfferBody: View {
-    let caption: String
-    let amount: Int64
-    let goal: FinanceRecord?
-    @Binding var choosing: Bool
-    let onSetAside: (_ goalId: String, _ amount: Int64) -> Void
-    let onSkip: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
-            Text(caption)
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textPrimary)
-                .lineLimit(2)
-            if let goal, FinanceEnvelopes.room(goal) < amount {
-                Text("Цель «\(goal.title)» вырастет до \(FinanceText.money((goal.savedMinor ?? 0) + amount)).")
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-            if let goal, amount > 0 {
-                PillButton("В «\(goal.title)» \(FinanceText.money(amount))", style: .primary) { onSetAside(goal.id, amount) }
-                    .accessibilityIdentifier("set-aside-offer")
-            }
-            HStack(spacing: DS.Metrics.spacing12) {
-                if goal != nil {
-                    PillButton("Изменить", style: .secondary) { choosing = true }
-                }
-                PillButton("Не сейчас", style: .secondary, action: onSkip)
-            }
-        }
-        .padding(12)
-        .background(DS.Colors.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
     }
 }
 
@@ -591,284 +313,7 @@ struct MonthReviewSheet: View {
     }
 }
 
-// MARK: - План
-
-/// The day salary comes: «В день» counts to it. Filled with the day guessed from statements; a day typed here wins.
-struct PaydayCard: View {
-    @ObservedObject var store: FinanceStore
-    let apply: FinanceApply
-    @State private var text = ""
-    @State private var error: String?
-
-    var body: some View {
-        Card {
-            HStack {
-                Text("День зарплаты")
-                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                    .foregroundColor(DS.Colors.textPrimary)
-                Spacer()
-                TextField("—", text: $text)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 60)
-                    .moneyField()
-                    .accessibilityLabel("День зарплаты, число месяца")
-                Text("число").foregroundColor(DS.Colors.textSecondary)
-            }
-            Text(store.state.budget?.payday == nil ? "Угадан по выпискам. «В день» считается до этого числа." : "«В день» считается до этого числа.")
-                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                .foregroundColor(DS.Colors.textSecondary)
-            if text != (FinanceBudgeting.payday(store.state).map(String.init) ?? "") {
-                PillButton("Сохранить", style: .primary) { save() }
-            }
-            if let error { Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive) }
-        }
-        .onAppear { text = FinanceBudgeting.payday(store.state).map(String.init) ?? "" }
-    }
-
-    private func save() {
-        guard let day = Int(text), (1...31).contains(day) else {
-            error = "Число от 1 до 31."
-            return
-        }
-        error = apply("День зарплаты: \(day).") { try FinanceBudgeting.updateBudget($0) { $0.payday = day } }
-    }
-}
-
-struct FinancePlanTab: View {
-    @ObservedObject var store: FinanceStore
-    let today: String
-    let apply: FinanceApply
-
-    @State private var editingLimits = false
-    @State private var payingObligation: FinanceRecord? = nil
-    @State private var addingPayment = false
-    @State private var reviewMonth: MonthRef? = nil
-    @Environment(\.sectionAccent) private var accent
-
-    private var month: String { String(today.prefix(7)) }
-
-    /// Owner request 19.11: payments first (added right here), then this month's limits; the envelopes live in «Обзор».
-    var body: some View {
-        VStack(alignment: .leading, spacing: MoneyStyle.blockGap) {
-            paymentsCard
-            matchesCard
-            limitsCard
-            PaydayCard(store: store, apply: apply)
-            if let pending = FinanceBudgeting.pendingReviewMonth(store.state, today: today) {
-                pendingReviewCard(pending)
-            }
-            let hints = FinanceBudgeting.hints(store.state, today: today)
-            if !hints.isEmpty {
-                hintsCard(Array(hints.prefix(3)))
-            }
-            MoneyOutlineButton("Итоги месяца", icon: "doc.text.magnifyingglass") {
-                reviewMonth = MonthRef(id: month)
-            }
-        }
-        .sheet(isPresented: $editingLimits) {
-            LimitsEditSheet(store: store, today: today, apply: apply) { editingLimits = false }
-                .environment(\.sectionAccent, accent)
-        }
-        .sheet(item: $payingObligation) { ob in
-            PaymentLinkSheet(store: store, today: today, obligation: ob, apply: apply) { payingObligation = nil }
-                .environment(\.sectionAccent, accent)
-        }
-        .sheet(isPresented: $addingPayment) {
-            NewPaymentSheet(today: today, apply: apply) { addingPayment = false }
-                .environment(\.sectionAccent, accent)
-        }
-        .sheet(item: $reviewMonth) { ref in
-            MonthReviewSheet(store: store, today: today, month: ref.id, apply: apply) { reviewMonth = nil }
-                .environment(\.sectionAccent, accent)
-        }
-    }
-
-    // MARK: Month review and hints (moved here from «Обзор», which keeps only the canvas blocks)
-
-    private func hintsCard(_ hints: [FinanceHint]) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                SectionHeader("Стоит посмотреть")
-                ForEach(hints) { hint in
-                    HintRow(hint: hint)
-                }
-            }
-        }
-    }
-
-    private func pendingReviewCard(_ pending: String) -> some View {
-        let review = FinanceBudgeting.review(store.state, month: pending, today: today)
-        let goal = FinanceEnvelopes.savingsGoal(store.state)
-        let offer = goal == nil ? 0 : review.savedOnLimitsMinor
-        return Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                SectionHeader("Итоги \(FinanceText.monthGenitive(pending))")
-                MoneyRow(label: "Доходы", value: FinanceText.money(review.incomeMinor))
-                MoneyRow(label: "Расходы", value: FinanceText.money(review.expenseMinor))
-                if review.previousExpenseMinor > 0 {
-                    MoneyRow(label: "Расходы месяцем раньше", value: FinanceText.money(review.previousExpenseMinor))
-                }
-                if !review.limits.isEmpty {
-                    let kept = review.limits.filter { $0.overMinor == 0 }.count
-                    MoneyRow(label: "Уложился в лимиты", value: "\(kept) из \(review.limits.count)")
-                    if review.overspentMinor > 0 {
-                        MoneyRow(label: "Перерасход", value: FinanceText.money(review.overspentMinor), valueColor: DS.Colors.destructive)
-                    }
-                    if review.savedOnLimitsMinor > 0 {
-                        MoneyRow(label: "Осталось от лимитов", value: FinanceText.money(review.savedOnLimitsMinor), valueColor: DS.Colors.positive)
-                    }
-                }
-                if let goal, offer > 0 {
-                    if FinanceEnvelopes.room(goal) < offer {
-                        Text("Цель «\(goal.title)» вырастет до \(FinanceText.money((goal.savedMinor ?? 0) + offer)).")
-                            .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                            .foregroundColor(DS.Colors.textSecondary)
-                    }
-                    MoneyPrimaryButton("Отложить \(FinanceText.money(offer)) в «\(goal.title)»") {
-                        apply("Отложено \(FinanceText.money(offer)).") { state in
-                            let saved = try FinanceBudgeting.setAside(state, amountMinor: offer, goalId: goal.id, raiseTarget: true)
-                            return try FinanceBudgeting.markReviewed(saved, month: pending)
-                        }
-                    }
-                }
-                HStack(spacing: DS.Metrics.spacing12) {
-                    PillButton("Подробнее", style: .secondary) { reviewMonth = MonthRef(id: pending) }
-                    PillButton("Закрыть", style: .secondary) {
-                        apply(nil) { try FinanceBudgeting.markReviewed($0, month: pending) }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: Payments and limits
-
-    @ViewBuilder
-    private var matchesCard: some View {
-        let matches = FinanceBudgeting.paymentMatches(store.state, today: today)
-        if !matches.isEmpty {
-            Card {
-                VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                    SectionHeader("Похоже на оплату")
-                    ForEach(matches) { m in
-                        VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
-                            Text("Это «\(m.obligationTitle)» за \(FinanceText.monthName(month))?")
-                                .font(DS.Fonts.text(16, .semibold))
-                                .foregroundColor(DS.Colors.textPrimary)
-                            Text("\(m.recordTitle) · \(FinanceText.money(m.amountMinor)) · \(FinanceText.dayMonth(m.date))")
-                                .font(DS.Fonts.text(14, .medium, relativeTo: .caption))
-                                .foregroundColor(DS.Colors.textSecondary)
-                            HStack(spacing: DS.Metrics.spacing12) {
-                                PillButton("Да", style: .primary) {
-                                    apply("«\(m.obligationTitle)» оплачен.") {
-                                        try FinanceBudgeting.linkPayment($0, recordId: m.recordId, obligationId: m.obligationId)
-                                    }
-                                }
-                                PillButton("Нет", style: .secondary) {
-                                    apply(nil) { try FinanceBudgeting.dismissMatch($0, m) }
-                                }
-                            }
-                        }
-                        .padding(12)
-                        .background(DS.Colors.surfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                }
-            }
-        }
-    }
-
-    private var paymentsCard: some View {
-        let obligations = store.state.records.filter { $0.kind == "obligation" }
-        return Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                HStack(alignment: .firstTextBaseline) {
-                    SectionHeader("Обязательные платежи")
-                    Spacer(minLength: 8)
-                    if !obligations.isEmpty {
-                        Text(FinanceText.money(obligations.reduce(Int64(0)) { $0 + Self.monthly($1) }) + " в мес.")
-                            .font(DS.Fonts.text(14, .bold, relativeTo: .subheadline))
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
-                if obligations.isEmpty {
-                    Text("Аренда, связь, подписки — то, что уходит каждый месяц.")
-                        .font(DS.Fonts.text(15, .medium))
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-                ForEach(obligations) { ob in
-                    PaymentRow(
-                        obligation: ob,
-                        status: FinanceBudgeting.paymentStatus(store.state, obligation: ob, today: today),
-                        onMark: { payingObligation = ob },
-                        onUnmark: {
-                            apply("Отметка об оплате «\(ob.title)» снята.") {
-                                try FinanceBudgeting.togglePaidByHand($0, obligationId: ob.id, today: today)
-                            }
-                        }
-                    )
-                }
-                MoneyOutlineButton("Добавить платёж", icon: "plus") { addingPayment = true }
-                    .accessibilityIdentifier("money-add-payment")
-            }
-        }
-    }
-
-    /// A weekly payment counted as a month of it.
-    private static func monthly(_ ob: FinanceRecord) -> Int64 {
-        let amount = ob.amountMinor ?? 0
-        return ob.frequency == "weekly" ? amount * 52 / 12 : amount
-    }
-
-    /// The limits are one list for every month: on the 1st each starts again from zero.
-    private var limitsCard: some View {
-        let limits = FinanceBudgeting.limitStatuses(store.state, month: month, today: today)
-        let limitSum = limits.reduce(Int64(0)) { $0 + $1.limitMinor }
-        let spentSum = limits.reduce(Int64(0)) { $0 + $1.spentMinor }
-        return Card {
-            VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
-                HStack(alignment: .firstTextBaseline) {
-                    SectionHeader("Лимиты · \(FinanceText.monthName(month))")
-                    Spacer(minLength: 8)
-                    Text("с 1-го заново")
-                        .font(DS.Fonts.text(13, .semibold, relativeTo: .caption))
-                        .foregroundColor(DS.Colors.textMuted)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                if limits.isEmpty {
-                    Text("Лимитов пока нет. Приложение предложит их по средним тратам — останется поправить.")
-                        .font(DS.Fonts.text(15, .medium))
-                        .foregroundColor(DS.Colors.textSecondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(FinanceText.money(max(limitSum - spentSum, 0)))")
-                            .font(DS.Fonts.text(28, .heavy, relativeTo: .title))
-                            .foregroundColor(spentSum > limitSum ? DS.Colors.destructive : DS.Colors.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                        Text(spentSum > limitSum
-                             ? "сверх лимитов \(FinanceText.money(spentSum - limitSum))"
-                             : "осталось из \(FinanceText.money(limitSum))")
-                            .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
-                            .foregroundColor(DS.Colors.textSecondary)
-                        MoneyBar(fraction: Double(spentSum) / Double(max(limitSum, 1)), height: 12,
-                                 color: spentSum > limitSum ? DS.Colors.destructive : accent)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                ForEach(limits) { LimitBar(status: $0) }
-                MoneyTextButton(limits.isEmpty ? "Задать лимиты" : "Изменить лимиты") {
-                    editingLimits = true
-                }
-            }
-        }
-        .accessibilityIdentifier("money-limits")
-    }
-}
+// MARK: - Envelopes
 
 /// One envelope opened from the «Конверты» row: progress, «Отложить / Забрать», income choice and the full history.
 struct EnvelopeSheet: View {
@@ -890,8 +335,13 @@ struct EnvelopeSheet: View {
             if let g = goals.first(where: { $0.id == goalId }) {
                 EnvelopeRow(
                     goal: g,
+                    places: FinanceBudgeting.envelopePlaces(g, in: store.state),
+                    state: store.state,
                     receivesIncome: g.id == savingsId,
                     canChoose: goals.count > 1,
+                    onMovePlace: { from, to in
+                        apply(nil) { try FinanceBudgeting.relocate($0, goalId: g.id, from: from, to: to) }
+                    },
                     onAdd: { movingEnvelope = EnvelopeMove(goal: g, isWithdraw: false) },
                     onWithdraw: { movingEnvelope = EnvelopeMove(goal: g, isWithdraw: true) },
                     onChoose: { apply(nil) { try FinanceBudgeting.updateBudget($0) { $0.savingsGoalId = g.id } } },
@@ -914,7 +364,7 @@ struct EnvelopeSheet: View {
                 .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(accent)
                 .frame(minHeight: DS.Metrics.minHitTarget)
-                Text("Деньги остаются на картах, но не входят в «Чистыми».")
+                Text("Деньги остаются на месте, но не входят в «Свободно».")
                     .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             } else {
@@ -925,7 +375,7 @@ struct EnvelopeSheet: View {
         }
         .presentationDetents([.medium, .large])
         .sheet(item: $movingEnvelope) { move in
-            EnvelopeMoveSheet(move: move, apply: apply) { movingEnvelope = nil }
+            EnvelopeMoveSheet(move: move, state: store.state, apply: apply) { movingEnvelope = nil }
                 .environment(\.sectionAccent, accent)
         }
         .sheet(isPresented: $editingItems) {
@@ -1105,101 +555,6 @@ struct EnvelopeItemsEditSheet: View {
     }
 }
 
-struct PaymentRow: View {
-    @Environment(\.sectionAccent) private var accent
-    let obligation: FinanceRecord
-    let status: PaymentStatus
-    let onMark: () -> Void
-    let onUnmark: () -> Void
-
-    private var isMonthly: Bool { obligation.frequency == "monthly" }
-    /// A weekly payment shows a tick only on the day its charge is paid.
-    private var isPaid: Bool { status.isDue && status.isPaid }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: DS.Metrics.spacing12) {
-            Image(systemName: isPaid ? "checkmark.circle.fill" : "circle")
-                .foregroundColor(isPaid ? DS.Colors.positive : DS.Colors.textSecondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(obligation.title)
-                    .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                    .foregroundColor(DS.Colors.textPrimary)
-                Text(statusText)
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-            Spacer(minLength: 8)
-            Text(FinanceText.money(obligation.amountMinor ?? 0))
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textPrimary)
-            if status.isDue && !status.isPaid {
-                Button("Оплачен", action: onMark)
-                    .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
-                    .foregroundColor(accent)
-                    .frame(minWidth: DS.Metrics.minHitTarget, minHeight: DS.Metrics.minHitTarget)
-                    .accessibilityLabel("Отметить оплату «\(obligation.title)»")
-            } else if status.markedByHand {
-                Button("Снять", action: onUnmark)
-                    .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
-                    .foregroundColor(accent)
-                    .frame(minWidth: DS.Metrics.minHitTarget, minHeight: DS.Metrics.minHitTarget)
-                    .accessibilityLabel("Снять отметку об оплате «\(obligation.title)»")
-            }
-        }
-    }
-
-    private var statusText: String {
-        if !isMonthly {
-            let left = status.chargesLeft == 0 ? "в этом месяце больше нет" : "до конца месяца ещё \(status.chargesLeft)"
-            return (isPaid ? "сегодня оплачен · " : "каждую неделю · ") + left
-        }
-        if status.markedByHand { return "оплачен, отмечен вручную" }
-        if status.isPaid { return "оплачен" }
-        if status.paidMinor > 0 { return "оплачено \(FinanceText.money(status.paidMinor)), ожидается остаток" }
-        return "ожидается"
-    }
-}
-
-struct LimitBar: View {
-    @Environment(\.sectionAccent) private var accent
-    let status: LimitStatus
-
-    private var tint: Color {
-        if status.overMinor > 0 { return DS.Colors.destructive }
-        if status.runsOutDay != nil { return DS.Colors.warning }
-        return accent
-    }
-
-    private var note: String {
-        if status.overMinor > 0 { return "перерасход \(FinanceText.money(status.overMinor))" }
-        if let day = status.runsOutDay { return "осталось \(FinanceText.money(status.remainingMinor)) · при таком темпе закончится \(day)-го" }
-        return "осталось \(FinanceText.money(status.remainingMinor))"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(status.category)
-                    .font(DS.Fonts.text(16, .semibold))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text("\(FinanceText.money(status.spentMinor)) из \(FinanceText.money(status.limitMinor))\(status.isAuto ? " · авто" : "")")
-                    .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            MoneyBar(fraction: Double(status.spentMinor) / Double(max(status.limitMinor, 1)), height: 10, color: tint)
-            Text(note)
-                .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
-                .foregroundColor(status.overMinor > 0 ? DS.Colors.destructive : DS.Colors.textSecondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct EnvelopeMove: Identifiable {
     var id: String { goal.id + (isWithdraw ? "-out" : "-in") }
     let goal: FinanceRecord
@@ -1209,8 +564,11 @@ struct EnvelopeMove: Identifiable {
 struct EnvelopeRow: View {
     @Environment(\.sectionAccent) private var accent
     let goal: FinanceRecord
+    let places: [(place: EnvelopePlace, minor: Int64)]
+    let state: FinanceState
     let receivesIncome: Bool
     let canChoose: Bool
+    let onMovePlace: (_ from: EnvelopePlace, _ to: EnvelopePlace) -> Void
     let onAdd: () -> Void
     let onWithdraw: () -> Void
     let onChoose: () -> Void
@@ -1237,12 +595,26 @@ struct EnvelopeRow: View {
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
-            ProgressView(value: Double(min(saved, target)), total: Double(target))
-                .tint(accent)
-            if let outside = goal.outsideMinor, outside > 0 {
-                Text("из них вне счетов \(FinanceText.money(outside))")
-                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                    .foregroundColor(DS.Colors.textSecondary)
+            MoneyBar(fraction: Double(saved) / Double(target), height: 10, color: accent.vivid, endColor: DS.Colors.today.vivid)
+            // Where each part lies; a wrong answer is put right here.
+            ForEach(places, id: \.place) { part in
+                let look = state.placeLook(part.place)
+                HStack(spacing: 8) {
+                    Image(systemName: look.icon).frame(width: 22).accessibilityHidden(true)
+                    Text("\(look.title) · \(FinanceText.money(part.minor))").lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    if !state.accountList.isEmpty {
+                        Menu("Лежит не здесь") {
+                            ForEach(PlacePicker.all(state.accountList).filter { $0.place != part.place }, id: \.place) { option in
+                                Button(option.label) { onMovePlace(part.place, option.place) }
+                            }
+                        }
+                        .foregroundColor(accent)
+                        .frame(minHeight: DS.Metrics.minHitTarget)
+                    }
+                }
+                .font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.textPrimary)
             }
             HStack(spacing: DS.Metrics.spacing16) {
                 Button("Отложить", action: onAdd)
@@ -1259,7 +631,7 @@ struct EnvelopeRow: View {
             if !history.isEmpty {
                 Divider().overlay(DS.Colors.hairline)
                 ForEach(showsAllHistory ? history : Array(history.prefix(3))) { line in
-                    EnvelopeHistoryLine(line: line) { onUndoLine(line) }
+                    EnvelopeHistoryLine(line: line, account: state.accountTitle(line.account)) { onUndoLine(line) }
                 }
                 if history.count > 3 {
                     Button(showsAllHistory ? "Свернуть историю" : "Вся история (\(history.count))") { showsAllHistory.toggle() }
@@ -1279,6 +651,7 @@ struct EnvelopeRow: View {
 struct EnvelopeHistoryLine: View {
     @Environment(\.sectionAccent) private var accent
     let line: EnvelopeLogEntry
+    let account: String?
     let onUndo: () -> Void
 
     var body: some View {
@@ -1287,7 +660,7 @@ struct EnvelopeHistoryLine: View {
                 Text("\(line.amountMinor > 0 ? "Отложил" : "Забрал") \(FinanceText.money(abs(line.amountMinor)))")
                     .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                     .foregroundColor(line.amountMinor > 0 ? DS.Colors.positive : DS.Colors.textPrimary)
-                Text(FinanceText.dayMonth(line.date) + (line.outside == true ? " · вне счетов" : ""))
+                Text(FinanceText.dayMonth(line.date) + (line.outside == true ? " · вне счетов" : account.map { " · " + $0 } ?? ""))
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -1306,18 +679,23 @@ struct SetAsideChoiceSheet: View {
     @Environment(\.sectionAccent) private var accent
     let goals: [FinanceRecord]
     let suggestedMinor: Int64
+    /// Offered as the place of the money; empty when the place is already known.
+    let accounts: [FinanceAccount]
     /// Runs the set-aside; returns the reason when it failed.
-    let commit: (_ goalId: String, _ amountMinor: Int64) -> String?
+    let commit: (_ goalId: String, _ amountMinor: Int64, _ place: EnvelopePlace) -> String?
     let onClose: () -> Void
 
     @State private var goalId: String
+    @State private var place: EnvelopePlace
     @State private var amount: String
     @State private var error: String? = nil
 
-    init(goals: [FinanceRecord], initialGoalId: String?, suggestedMinor: Int64,
-         commit: @escaping (_ goalId: String, _ amountMinor: Int64) -> String?, onClose: @escaping () -> Void) {
+    init(goals: [FinanceRecord], initialGoalId: String?, suggestedMinor: Int64, accounts: [FinanceAccount] = [], initialPlace: EnvelopePlace = .unplaced,
+         commit: @escaping (_ goalId: String, _ amountMinor: Int64, _ place: EnvelopePlace) -> String?, onClose: @escaping () -> Void) {
         self.goals = goals
         self.suggestedMinor = suggestedMinor
+        self.accounts = accounts
+        _place = State(initialValue: initialPlace)
         self.commit = commit
         self.onClose = onClose
         _goalId = State(initialValue: initialGoalId ?? goals.first?.id ?? "")
@@ -1355,6 +733,7 @@ struct SetAsideChoiceSheet: View {
                 .keyboardType(.numberPad)
                 .moneyField()
                 .onChange(of: amount) { _, _ in error = nil }
+            if !accounts.isEmpty { PlacePicker(title: "Где лежат деньги", place: $place, options: PlacePicker.all(accounts)) }
             if let goal, let tenge = FinanceText.tenge(amount), tenge * 100 > FinanceEnvelopes.room(goal) {
                 Text("Цель «\(goal.title)» вырастет до \(FinanceText.money((goal.savedMinor ?? 0) + tenge * 100)).")
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
@@ -1373,7 +752,7 @@ struct SetAsideChoiceSheet: View {
             error = "Введи сумму в тенге."
             return
         }
-        if let failure = commit(goalId, tenge * 100) { error = failure } else { onClose() }
+        if let failure = commit(goalId, tenge * 100, place) { error = failure } else { onClose() }
     }
 }
 
@@ -1560,6 +939,7 @@ struct PaymentLinkSheet: View {
 
 struct EnvelopeMoveSheet: View {
     let move: EnvelopeMove
+    let state: FinanceState
     let apply: FinanceApply
     let onClose: () -> Void
 
@@ -1567,36 +947,29 @@ struct EnvelopeMoveSheet: View {
     @State private var error: String? = nil
     /// Set when the amount is above what is left to the target; the next tap grows the target.
     @State private var growTarget = false
-    /// The money is not on the accounts (cash, a deposit), so «Чистыми» does not change.
-    @State private var outside: Bool
+    @State private var place: EnvelopePlace
+    /// The parts of the envelope, for taking back.
+    private let held: [(place: EnvelopePlace, minor: Int64)]
 
-    init(move: EnvelopeMove, apply: FinanceApply, onClose: @escaping () -> Void) {
+    init(move: EnvelopeMove, state: FinanceState, apply: FinanceApply, onClose: @escaping () -> Void) {
         self.move = move
+        self.state = state
         self.apply = apply
         self.onClose = onClose
-        // Taking back from an envelope that holds only outside money starts on that part.
-        let held = move.goal.outsideMinor ?? 0
-        _outside = State(initialValue: move.isWithdraw && held > 0 && held == (move.goal.savedMinor ?? 0))
+        held = FinanceBudgeting.envelopePlaces(move.goal, in: state)
+        // Taking back starts on the biggest part.
+        _place = State(initialValue: move.isWithdraw ? held.max(by: { $0.minor < $1.minor })?.place ?? .unplaced
+                                                     : FinanceBudgeting.defaultPlace(state, today: FinanceText.today()))
     }
-
-    private var outsideHeld: Int64 { move.goal.outsideMinor ?? 0 }
-    private var onAccountsHeld: Int64 { (move.goal.savedMinor ?? 0) - outsideHeld }
 
     private var limit: Int64 {
         guard move.isWithdraw else { return FinanceEnvelopes.room(move.goal) }
-        return outside ? outsideHeld : onAccountsHeld
+        return held.first { $0.place == place }?.minor ?? 0
     }
 
-    /// Taking back offers the choice only when both parts hold money.
-    private var showsSource: Bool { !move.isWithdraw || (outsideHeld > 0 && onAccountsHeld > 0) }
-
-    private var sourceNote: String {
-        switch (move.isWithdraw, outside) {
-        case (false, false): return "Деньги остаются на карте, но перестают быть «Чистыми»."
-        case (false, true): return "Наличные или вклад, которых нет в выписках. «Чистыми» не изменится."
-        case (true, false): return "Сумма снова станет «Чистыми»."
-        case (true, true): return "Деньги вне счетов: «Чистыми» не изменится."
-        }
+    private var options: [(place: EnvelopePlace, label: String)] {
+        guard move.isWithdraw else { return PlacePicker.all(state.accountList) }
+        return held.map { (place: $0.place, label: state.placeLook($0.place).title + " · " + FinanceText.money($0.minor)) }
     }
 
     var body: some View {
@@ -1604,18 +977,14 @@ struct EnvelopeMoveSheet: View {
             Text(move.isWithdraw ? "Сейчас отложено \(FinanceText.money(limit))." : "До цели осталось \(FinanceText.money(limit)).")
                 .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
-            if showsSource {
-                Picker(move.isWithdraw ? "Откуда" : "Где лежат деньги", selection: $outside) {
-                    Text("На счетах").tag(false)
-                    Text("Вне счетов").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: outside) { _, _ in
-                    growTarget = false
-                    error = nil
-                }
+            if options.count > 1 {
+                PlacePicker(title: move.isWithdraw ? "Откуда" : "Где лежат деньги", place: $place, options: options)
+                    .onChange(of: place) { _, _ in
+                        growTarget = false
+                        error = nil
+                    }
             }
-            Text(sourceNote)
+            Text(state.placeNote(place, isWithdraw: move.isWithdraw))
                 .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textSecondary)
             TextField("Сумма, ₸", text: $amount)
@@ -1653,15 +1022,15 @@ struct EnvelopeMoveSheet: View {
         }
         let goalId = move.goal.id
         let raise = growTarget
-        let fromOutside = outside
+        let place = self.place
         let failure: String?
         if move.isWithdraw {
             failure = apply("Забрано \(FinanceText.money(minor)).") {
-                try FinanceBudgeting.withdraw($0, amountMinor: minor, goalId: goalId, outsideAccounts: fromOutside)
+                try FinanceBudgeting.withdraw($0, amountMinor: minor, goalId: goalId, place: place)
             }
         } else {
-            failure = apply("Отложено \(FinanceText.money(minor))\(fromOutside ? " вне счетов" : "").") {
-                try FinanceBudgeting.setAside($0, amountMinor: minor, goalId: goalId, raiseTarget: raise, outsideAccounts: fromOutside)
+            failure = apply("Отложено \(FinanceText.money(minor)).") {
+                try FinanceBudgeting.setAside($0, amountMinor: minor, goalId: goalId, raiseTarget: raise, place: place)
             }
         }
         if let failure { error = failure; growTarget = false } else { onClose() }
@@ -1669,6 +1038,7 @@ struct EnvelopeMoveSheet: View {
 }
 
 struct NewEnvelopeSheet: View {
+    let state: FinanceState
     let today: String
     let apply: FinanceApply
     let onClose: () -> Void
@@ -1676,7 +1046,8 @@ struct NewEnvelopeSheet: View {
     @State private var title = "Подушка"
     @State private var target = ""
     @State private var saved = ""
-    @State private var savedOutside = false
+    /// Nil until the owner picks: the account the app would suggest.
+    @State private var chosenPlace: EnvelopePlace?
     @State private var hasDue = false
     @State private var due = Calendar.current.date(byAdding: .month, value: 6, to: Date()) ?? Date()
     @State private var error: String? = nil
@@ -1704,13 +1075,9 @@ struct NewEnvelopeSheet: View {
                 .keyboardType(.numberPad)
                 .moneyField()
             if !saved.filter(\.isNumber).isEmpty {
-                Picker("Где лежат деньги", selection: $savedOutside) {
-                    Text("На счетах").tag(false)
-                    Text("Вне счетов").tag(true)
-                }
-                .pickerStyle(.segmented)
-                Text(savedOutside ? "Наличные или вклад, которых нет в выписках. «Чистыми» не изменится."
-                                  : "Деньги остаются на карте, но перестают быть «Чистыми».")
+                PlacePicker(title: "Где лежат деньги", place: Binding(get: { place }, set: { chosenPlace = $0 }),
+                            options: PlacePicker.all(state.accountList))
+                Text(state.placeNote(place, isWithdraw: false))
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -1721,6 +1088,8 @@ struct NewEnvelopeSheet: View {
         }
         .presentationDetents([.medium, .large])
     }
+
+    private var place: EnvelopePlace { chosenPlace ?? FinanceBudgeting.defaultPlace(state, today: today) }
 
     private func save() {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1744,14 +1113,13 @@ struct NewEnvelopeSheet: View {
         }
         let draft = FinanceDraft(kind: "goal", title: name, amountMinor: goal * 100, savedMinor: already * 100, dueDate: dueDay)
         let date = today
-        let outsideMinor = savedOutside && already > 0 ? already * 100 : nil
+        let place = self.place
         let failure = apply("Конверт «\(name)» создан.") { state in
             let before = Set(state.records.map(\.id))
-            var next = try commitFinance(state: state, drafts: [draft], batchId: UUID().uuidString, nowDate: date)
-            if let outsideMinor, let i = next.records.firstIndex(where: { $0.kind == "goal" && !before.contains($0.id) }) {
-                next.records[i].outsideMinor = outsideMinor
-            }
-            return next
+            let next = try commitFinance(state: state, drafts: [draft], batchId: UUID().uuidString, nowDate: date)
+            guard already > 0, place != .unplaced,
+                  let id = next.records.first(where: { $0.kind == "goal" && !before.contains($0.id) })?.id else { return next }
+            return try FinanceBudgeting.relocate(next, goalId: id, from: .unplaced, to: place)
         }
         if let failure { error = failure } else { onClose() }
     }
@@ -1765,311 +1133,7 @@ struct NewEnvelopeSheet: View {
     }()
 }
 
-// MARK: - Операции
-
-struct OperationsFeed: View {
-    @Environment(\.sectionAccent) private var accent
-    @ObservedObject var store: FinanceStore
-    @Binding var filter: LedgerFilter
-    let onEdit: (FinanceRecord) -> Void
-    let onDelete: (FinanceRecord) -> Void
-    let onCategory: (FinanceRecord) -> Void
-
-    @State private var pageSize = 60
-    /// «История операций» starts folded; plain view state, not kept between launches.
-    @State private var showsHistory = false
-    /// Days the owner opened or closed by hand («yyyy-MM-dd» → open); untouched days start open only if they are today.
-    @State private var openDays: [String: Bool] = [:]
-
-    private static let page = 60
-
-    /// Canvas «Операции», folded: «История операций · N» opens filters, search and the days («СЕГОДНЯ»), each day
-    /// folded behind its header (today open) with 60-pt rows on #211A3A, 10 apart.
-    var body: some View {
-        let days = FinanceBudgeting.ledger(store.state, filter: filter)
-        let totals = FinanceBudgeting.ledgerTotals(days)
-        let today = FinanceText.today()
-        VStack(alignment: .leading, spacing: 10) {
-            MoneyFoldHeader("История операций", count: totals.count, isOpen: showsHistory) {
-                withAnimation(.snappy) { showsHistory.toggle() }
-            }
-            .accessibilityIdentifier("money-ops-history")
-            if showsHistory {
-                filters
-                searchField
-                if isFiltered {
-                    Text("Найдено: \(MoneyFormat.operations(totals.count)) · расходы \(FinanceText.money(totals.expenseMinor)) · доходы \(FinanceText.money(totals.incomeMinor))")
-                        .font(DS.Fonts.text(14, .medium, relativeTo: .caption))
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-                if days.isEmpty {
-                    Text(isFiltered ? "Ничего не найдено." : "Операций за \(periodTitle) нет.")
-                        .font(DS.Fonts.text(15, .medium))
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .padding(.vertical, DS.Metrics.spacing8)
-                }
-                ForEach(paged(days)) { day in
-                    dayHeader(day, today: today, isOpen: isOpen(day, today: today))
-                    if isOpen(day, today: today) {
-                        ForEach(day.entries) { entry in
-                            FinanceSwipeRow(actions: swipeActions(for: entry)) {
-                                LedgerRow(entry: entry, pairSource: pairSource(entry)) { onEdit(entry.record) }
-                            }
-                        }
-                    }
-                }
-                if totals.count > pageSize {
-                    Button("Показать ещё") { pageSize += Self.page }
-                        .font(DS.Fonts.text(16, .bold))
-                        .foregroundColor(accent)
-                        .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
-                }
-            }
-        }
-        .onChange(of: filter) { _, _ in pageSize = Self.page }
-        .onAppear {
-            // A category picked in «Обзор» lands here: show its operations, not a folded header.
-            if filter.category != nil { showsHistory = true }
-        }
-    }
-
-    /// Search and a category from «Обзор» show every matching day open; otherwise only today starts open.
-    private var opensAllDays: Bool {
-        filter.category != nil || !filter.query.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    private func isOpen(_ day: LedgerDay, today: String) -> Bool {
-        if opensAllDays { return true }
-        return openDays[day.date] ?? (day.date == today)
-    }
-
-    /// Swipe left: change the category (income and spending only) or delete.
-    private func swipeActions(for entry: LedgerEntry) -> [FinanceSwipeAction] {
-        let record = entry.record
-        var actions: [FinanceSwipeAction] = []
-        if record.kind == "income" || record.kind == "expense" {
-            actions.append(FinanceSwipeAction(id: "category", title: "Категория", systemImage: "tag") { onCategory(record) })
-        }
-        actions.append(FinanceSwipeAction(id: "delete", title: "Удалить", systemImage: "trash", isDestructive: true) { onDelete(record) })
-        return actions
-    }
-
-    private var periodTitle: String {
-        filter.month.map(FinanceText.monthName) ?? "всё время"
-    }
-
-    private var isFiltered: Bool {
-        filter.source != nil || filter.kind != .all || filter.category != nil
-            || !filter.query.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    private var months: [String] {
-        let all = Set(store.state.records.compactMap { r -> String? in
-            guard r.kind == "income" || r.kind == "expense", let d = r.date, d.count >= 7 else { return nil }
-            return String(d.prefix(7))
-        })
-        return all.union([FinanceText.currentMonth()]).sorted(by: >)
-    }
-
-    private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: DS.Metrics.spacing8) {
-                Menu {
-                    ForEach(months, id: \.self) { m in
-                        Button(monthLabel(m)) { filter.month = m }
-                    }
-                    Button("Всё время") { filter.month = nil }
-                } label: {
-                    FilterChip(title: FinanceText.capitalized(periodTitle))
-                }
-                Menu {
-                    Button("Все счета") { filter.source = nil }
-                    ForEach(FinanceBudgeting.ledgerSources(store.state), id: \.self) { s in
-                        Button(s) { filter.source = s }
-                    }
-                } label: {
-                    FilterChip(title: filter.source ?? "Все счета", isActive: filter.source != nil)
-                }
-                Menu {
-                    ForEach(LedgerKind.allCases, id: \.self) { kind in
-                        Button(kindTitle(kind)) { filter.kind = kind }
-                    }
-                } label: {
-                    FilterChip(title: kindTitle(filter.kind), isActive: filter.kind != .all)
-                }
-                if let category = filter.category {
-                    Button {
-                        filter.category = nil
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(category)
-                            Image(systemName: "xmark").font(DS.Fonts.text(11, .bold, relativeTo: .caption2))
-                        }
-                        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                        .foregroundColor(MoneyStyle.onAccent)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: DS.Metrics.minHitTarget)
-                        .background(accent.satin)
-                        .clipShape(Capsule())
-                    }
-                    .accessibilityLabel("Убрать фильтр «\(category)»")
-                }
-            }
-        }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: DS.Metrics.spacing8) {
-            Image(systemName: "magnifyingglass").foregroundColor(DS.Colors.textSecondary)
-            TextField("Поиск: магазин, описание", text: $filter.query)
-                .accessibilityIdentifier("operations-search")
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            if !filter.query.isEmpty {
-                Button {
-                    filter.query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(DS.Colors.textSecondary)
-                }
-                .accessibilityLabel("Очистить поиск")
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(minHeight: DS.Metrics.minHitTarget)
-        .background(DS.Colors.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: DS.Metrics.innerRadius))
-    }
-
-    /// «СЕГОДНЯ» as on the canvas, with the day's net on the right; a tap folds or opens the day.
-    /// While searching every day stays open, so the header is not a toggle then.
-    private func dayHeader(_ day: LedgerDay, today: String, isOpen: Bool) -> some View {
-        let title = MoneyDays.title(day.date, today: today)
-        let net = FinanceText.signed(day.netMinor)
-        return Button {
-            guard !opensAllDays else { return }
-            withAnimation(.snappy) { openDays[day.date] = !isOpen }
-        } label: {
-            HStack(alignment: .center, spacing: 8) {
-                if !opensAllDays {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .rotationEffect(.degrees(isOpen ? 90 : 0))
-                }
-                Text(title.uppercased())
-                    .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                    .tracking(0.8)
-                    .foregroundColor(DS.Colors.textSecondary)
-                Spacer(minLength: 8)
-                Text(net)
-                    .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                    .foregroundColor(DS.Colors.textMuted)
-            }
-            .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, DS.Metrics.spacing4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(net)")
-        .accessibilityValue(isOpen ? "развёрнуто" : "свёрнуто")
-        .accessibilityAddTraits([.isHeader, .isButton])
-        .accessibilityIdentifier("money-day-\(day.date)")
-    }
-
-    private func monthLabel(_ month: String) -> String {
-        let name: String = FinanceText.capitalized(FinanceText.monthName(month))
-        return name + " " + String(month.prefix(4))
-    }
-
-    private func kindTitle(_ kind: LedgerKind) -> String {
-        switch kind {
-        case .all: return "Все типы"
-        case .expense: return "Расходы"
-        case .income: return "Доходы"
-        case .transfer: return "Переводы"
-        }
-    }
-
-    /// The bank on the other side of a transfer between own accounts.
-    private func pairSource(_ entry: LedgerEntry) -> String? {
-        guard entry.isOwnTransfer, let other = entry.record.pairedWith,
-              let record = store.state.records.first(where: { $0.id == other }) else { return nil }
-        return FinanceBudgeting.source(of: record, imports: FinanceBudgeting.importsById(store.state))
-    }
-
-    /// Whole pages of operations; a day cut by the page keeps its full total.
-    private func paged(_ days: [LedgerDay]) -> [LedgerDay] {
-        var out: [LedgerDay] = []
-        var left = pageSize
-        for day in days {
-            if left <= 0 { break }
-            var copy = day
-            if copy.entries.count > left { copy.entries = Array(copy.entries.prefix(left)) }
-            left -= copy.entries.count
-            out.append(copy)
-        }
-        return out
-    }
-}
-
-struct LedgerRow: View {
-    @Environment(\.sectionAccent) private var accent
-    let entry: LedgerEntry
-    let pairSource: String?
-    let onTap: () -> Void
-
-    private var record: FinanceRecord { entry.record }
-    private var muted: Bool { entry.isOwnTransfer || !entry.counts }
-
-    private var subtitle: String {
-        if entry.isOwnTransfer {
-            guard let other = pairSource else { return "\(entry.source) · свой перевод, вне итогов" }
-            let route = record.kind == "expense" ? "\(entry.source) → \(other)" : "\(other) → \(entry.source)"
-            return route + " · вне итогов"
-        }
-        var parts: [String] = []
-        if let c = record.category { parts.append(c) }
-        parts.append(entry.source)
-        if record.obligationId != nil { parts.append("платёж плана") }
-        if !entry.counts { parts.append("не учитывается") }
-        return parts.joined(separator: " · ")
-    }
-
-    private var amount: String {
-        let value = record.amountMinor ?? 0
-        return record.kind == "income" ? "+" + FinanceText.money(value) : "−" + FinanceText.money(value)
-    }
-
-    /// Canvas row: 60 high, 16 side padding, radius 18 on #211A3A; name 17/600, note 14/500, sum 17/800, income in the accent.
-    var body: some View {
-        Button(action: onTap) {
-            HStack(alignment: .center, spacing: DS.Metrics.spacing12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(record.title)
-                        .font(DS.Fonts.text(17, .semibold))
-                        .foregroundColor(muted ? DS.Colors.textSecondary : DS.Colors.textPrimary)
-                        .lineLimit(2)
-                    Text(subtitle)
-                        .font(DS.Fonts.text(14, .medium, relativeTo: .caption))
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text(amount)
-                    .font(DS.Fonts.text(17, .heavy))
-                    .foregroundColor(muted ? DS.Colors.textSecondary : (record.kind == "income" ? accent : DS.Colors.textPrimary))
-                    .strikethrough(!entry.counts && !entry.isOwnTransfer)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .frame(minHeight: 60)
-            .block(radius: 18)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Открыть запись для изменения")
-    }
-}
+// MARK: - Balance without accounts
 
 struct ReconcileCard: View {
     let snapshot: BudgetSnapshot?
@@ -2168,6 +1232,7 @@ struct ManualEntriesCard: View {
     let state: FinanceState
     let onEdit: (FinanceRecord) -> Void
 
+    @State private var isOpen = false
     @State private var showsAll = false
     private static let shortList = 5
 
@@ -2175,9 +1240,12 @@ struct ManualEntriesCard: View {
         let entries = FinanceBudgeting.manualEntries(state)
         let shown = showsAll ? entries : Array(entries.prefix(Self.shortList))
         if !entries.isEmpty {
-            Card {
+            MoneyFoldHeader("Добавлено вручную", count: entries.count, isOpen: isOpen) {
+                withAnimation(.snappy) { isOpen.toggle() }
+            }
+            .accessibilityIdentifier("manual-entries")
+            if isOpen { Card {
                 VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                    SectionHeader("Добавлено вручную · \(entries.count)")
                     ForEach(shown, id: \.id) { record in
                         ManualEntryRow(record: record) { onEdit(record) }
                         if record.id != shown.last?.id {
@@ -2194,8 +1262,7 @@ struct ManualEntriesCard: View {
                         .accessibilityIdentifier("manual-entries-toggle")
                     }
                 }
-            }
-            .accessibilityIdentifier("manual-entries")
+            } }
         }
     }
 }
@@ -2261,7 +1328,7 @@ struct ManualEntryRow: View {
     }
 }
 
-/// Fix or remove a hand-entered record; «Чистыми», the plan and the envelopes recount at once.
+/// Fix or remove a hand-entered record; «Свободно», the plan and the envelopes recount at once.
 struct ManualEditSheet: View {
     let record: FinanceRecord
     /// Nil when saved; otherwise the reason, and the sheet stays open.
@@ -2314,7 +1381,7 @@ struct ManualEditSheet: View {
                         .pickerStyle(.segmented)
                     }
                     if record.kind == "goal" {
-                        Text("Отложено \(FinanceText.money(record.savedMinor ?? 0)). Положить или забрать деньги можно в самом конверте на вкладке «План».")
+                        Text("Отложено \(FinanceText.money(record.savedMinor ?? 0)). Положить или забрать деньги можно в самом конверте на вкладке «Отложено».")
                             .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                             .foregroundColor(DS.Colors.textSecondary)
                     }

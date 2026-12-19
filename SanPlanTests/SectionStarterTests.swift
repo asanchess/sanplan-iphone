@@ -5,8 +5,8 @@ import XCTest
 final class SectionStarterTests: XCTestCase {
     func testMoneyAndNotesOnly() {
         let s = SectionStarter.suggestions(keep: [.notes, .money])
-        XCTAssertEqual(s.map(\.title), ["Поставить лимит на день", "Начать копить (конверт)", "Загрузить выписку", "Первая заметка"])
-        XCTAssertEqual(s.map(\.link), [.moneyPlan, .moneyPlan, .moneyOperations, .notes])
+        XCTAssertEqual(s.map(\.title), ["Поставить лимиты на месяц", "Начать копить (конверт)", "Загрузить выписку", "Первая заметка"])
+        XCTAssertEqual(s.map(\.link), [.moneyPlan, .moneySaved, .moneyOperations, .notes])
     }
 
     func testPlansAndWorkout() {

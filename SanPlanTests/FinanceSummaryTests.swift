@@ -55,63 +55,49 @@ final class FinanceSummaryTests: XCTestCase {
 
     // MARK: Можно потратить сегодня
 
-    func testNoLimitsGivesNil() {
-        XCTAssertNil(FinanceSummaries.canSpendToday(state([]), on: "2026-11-12"))
+    private func balance(_ tenge: Int64) -> FinanceRecord {
+        FinanceRecord(id: "b", kind: "balance", title: "Остаток", amountMinor: tenge * 100, date: "2026-11-01")
     }
 
-    func testSplitsRemainingLimitOverDaysLeftIncludingToday() throws {
-        // Лимит 30 000, до сегодняшнего дня потрачено 3 000, 19 дней (12–30 ноября).
-        let s = state([op("a", "expense", 3_000, "2026-11-05", category: "Кафе")], limits: ["Кафе": 30_000])
+    private var rent: FinanceRecord {
+        FinanceRecord(id: "rent", kind: "obligation", title: "Аренда", amountMinor: 40_000_00, date: "2026-09-01", frequency: "monthly")
+    }
+
+    func testWithoutABalanceThereIsNoSum() {
+        XCTAssertNil(FinanceSummaries.canSpendToday(state([], limits: ["Кафе": 30_000]), on: "2026-11-12"))
+    }
+
+    func testDividesFreeMoneyLessPaymentsOverDaysLeftIncludingToday() throws {
+        // На счетах 100 000, накопления 22 000, аренда 40 000 не оплачена, 19 дней (12–30 ноября).
+        let goal = FinanceRecord(id: "g", kind: "goal", title: "Подушка", amountMinor: 500_000_00, savedMinor: 22_000_00)
+        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(state([balance(100_000), goal, rent]), on: "2026-11-12"))
+        XCTAssertEqual(r.amount, 38_000 / 19)
+        XCTAssertTrue(r.basis.contains("78") && r.basis.contains("40") && r.basis.contains("19 дней"), r.basis)
+    }
+
+    func testSpendingTodayIsSharedByTheDaysLeftWhileTheMorningShareStays() throws {
+        let s = state([balance(38_000), op("a", "expense", 1_900, "2026-11-12", category: "Кафе")])
         let r = try XCTUnwrap(FinanceSummaries.canSpendToday(s, on: "2026-11-12"))
-        XCTAssertEqual(r.amount, 27_000 / 19)
-        XCTAssertTrue(r.basis.contains("19 дней"))
+        XCTAssertEqual(r.amount, 36_100 / 19)
+        XCTAssertEqual(r.dayLimit, 2_000)
+        XCTAssertEqual(r.spentToday, 1_900)
     }
 
-    func testTodaySpendingReducesTodayButNotTomorrowsShare() throws {
-        let s = state([op("a", "expense", 600, "2026-11-12", category: "Кафе")], limits: ["Кафе": 30_000])
-        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(s, on: "2026-11-12"))
-        XCTAssertEqual(r.amount, 30_000 / 19 - 600)
-        XCTAssertTrue(r.basis.contains("сегодня уже потрачено"))
-    }
-
-    func testLastDayOfMonthGivesWholeRemainder() throws {
-        let s = state([op("a", "expense", 10_000, "2026-11-05", category: "Кафе")], limits: ["Кафе": 30_000])
-        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(s, on: "2026-11-30"))
+    func testLastDayOfMonthGivesEverything() throws {
+        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(state([balance(20_000)]), on: "2026-11-30"))
         XCTAssertEqual(r.amount, 20_000)
         XCTAssertTrue(r.basis.contains("1 день"))
     }
 
-    func testOverspentLimitGivesZeroAndSaysSo() throws {
-        let s = state([op("a", "expense", 35_000, "2026-11-05", category: "Кафе")], limits: ["Кафе": 30_000])
-        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(s, on: "2026-11-12"))
-        XCTAssertEqual(r.amount, 0)
-        XCTAssertEqual(r.basis, "Лимиты месяца исчерпаны")
-    }
-
-    func testOverspentCategoryDoesNotEatOtherCategories() throws {
-        let s = state([op("a", "expense", 35_000, "2026-11-05", category: "Кафе")], limits: ["Кафе": 30_000, "Такси": 19_000])
-        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(s, on: "2026-11-12"))
-        XCTAssertEqual(r.amount, 1_000)
-    }
-
-    func testCappedByMoneyLeftAfterPaymentsAndEnvelopes() throws {
-        // На счетах 100 000, накопления 50 000 и аренда 40 000 не оплачена: свободно 10 000, доля лимитов 20 000 больше.
-        let s = state([
-            FinanceRecord(id: "b", kind: "balance", title: "Остаток", amountMinor: 100_000_00, date: "2026-11-01"),
-            FinanceRecord(id: "g", kind: "goal", title: "Подушка", amountMinor: 500_000_00, savedMinor: 50_000_00),
-            FinanceRecord(id: "rent", kind: "obligation", title: "Аренда", amountMinor: 40_000_00, date: "2026-09-01", frequency: "monthly"),
-        ], limits: ["Кафе": 380_000])
-        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(s, on: "2026-11-12"))
-        XCTAssertEqual(r.amount, 10_000)
-        XCTAssertTrue(r.basis.hasPrefix("Ограничено свободными деньгами"))
+    func testLimitsDoNotChangeTheSum() throws {
+        let without = try XCTUnwrap(FinanceSummaries.canSpendToday(state([balance(38_000)]), on: "2026-11-12"))
+        XCTAssertEqual(FinanceSummaries.canSpendToday(state([balance(38_000)], limits: ["Кафе": 1_000]), on: "2026-11-12"), without)
     }
 
     func testNegativeFreeMoneyGivesZero() throws {
-        let s = state([
-            FinanceRecord(id: "b", kind: "balance", title: "Остаток", amountMinor: 10_000_00, date: "2026-11-01"),
-            FinanceRecord(id: "rent", kind: "obligation", title: "Аренда", amountMinor: 40_000_00, date: "2026-09-01", frequency: "monthly"),
-        ], limits: ["Кафе": 30_000])
-        XCTAssertEqual(FinanceSummaries.canSpendToday(s, on: "2026-11-12")?.amount, 0)
+        let r = try XCTUnwrap(FinanceSummaries.canSpendToday(state([balance(10_000), rent]), on: "2026-11-12"))
+        XCTAssertEqual(r.amount, 0)
+        XCTAssertTrue(r.basis.contains("не хватает"), r.basis)
     }
 
     @MainActor
@@ -137,10 +123,10 @@ final class FinanceSwipeTests: XCTestCase {
         XCTAssertEqual(changed.date, "2026-11-10")
     }
 
-    func testCanSpendGapNamesMissingLimits() {
+    func testCanSpendGapAsksForBalances() {
         XCTAssertNotNil(FinanceSummaries.canSpendGap(FinanceState(records: []), on: "2026-11-12"))
-        let withLimit = FinanceState(records: [], budget: FinanceBudget(limits: ["Кафе": 30_000_00]))
-        XCTAssertNil(FinanceSummaries.canSpendGap(withLimit, on: "2026-11-12"))
+        let known = FinanceState(records: [FinanceRecord(id: "b", kind: "balance", title: "Остаток", amountMinor: 1_000_00, date: "2026-11-01")])
+        XCTAssertNil(FinanceSummaries.canSpendGap(known, on: "2026-11-12"))
     }
 
     func testRecategorizeUnknownRecordThrows() {

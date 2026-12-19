@@ -20,6 +20,30 @@ public struct FinanceAccount: Codable, Equatable, Identifiable, Sendable {
     public var anchorSeen: [String]?
     /// Bank closing balances the owner accepted; each keeps a «Корректировка» while operations are missing.
     public var accepted: [FinanceBankBalance]?
+    /// What the account is for: one of `tags` or the owner's own word. Nil: never chosen; "": no tag on purpose.
+    public var tag: String?
+
+    static let savingsTag = "Откладываю"
+    static let tags = ["Основной", "Зарплата", "Стипендия", "Запасной", savingsTag]
+
+    /// A deposit is for saving until the owner says otherwise.
+    public var shownTag: String? {
+        if let tag { return tag.isEmpty ? nil : tag }
+        return kind == "deposit" ? Self.savingsTag : nil
+    }
+
+    /// Money here is set aside: it is never part of «Свободно».
+    public var isSavings: Bool { shownTag == Self.savingsTag }
+
+    /// The name without the card's digits, which have a line of their own.
+    public var title: String { name.replacingOccurrences(of: #" \*\d{4}$"#, with: "", options: .regularExpression) }
+
+    /// «Kaspi ·4821»; nil for cash.
+    public var maskText: String? {
+        guard kind != "cash" else { return nil }
+        let digits = identifiers.first.map { " ·" + $0.suffix(4) } ?? ""
+        return bank + digits
+    }
 }
 
 public struct FinanceBankBalance: Codable, Equatable, Sendable {
@@ -136,7 +160,8 @@ public enum FinanceLedger {
         let masks = parts[2].isEmpty ? statement.identifiers : [parts[2]]
         let found = ledger.accounts.firstIndex { $0.bank == bank && !Set($0.identifiers).isDisjoint(with: masks) }
             // A deposit made up for a transfer has no mask yet; a statement without a number joins the bank's account.
-            ?? ledger.accounts.firstIndex { $0.bank == bank && $0.kind == kind && (masks.isEmpty || (kind == "deposit" && $0.identifiers.isEmpty)) }
+            // So does an account the owner added by hand before its first statement.
+            ?? ledger.accounts.firstIndex { $0.bank == bank && $0.kind == kind && (masks.isEmpty || $0.identifiers.isEmpty) }
         if let found {
             ledger.accounts[found].identifiers += masks.filter { !ledger.accounts[found].identifiers.contains($0) }
             return ledger.accounts[found].id
@@ -579,6 +604,38 @@ public enum FinanceLedger {
         }
     }
 
+    /// «+ Счёт»: an account added by hand, with what is on it today.
+    public static func addAccount(bank: String, kind: String, name: String, tag: String?, minor: Int64, today: String,
+                                  in state: FinanceState) throws -> FinanceState {
+        var id = ""
+        let next = try change(state) { ledger, _ in id = create(bank: bank, kind: kind, masks: [], in: &ledger) }
+        return try setAnchor(id, minor: minor, date: today, today: today, in: editAccount(id, name: name, tag: tag, in: next))
+    }
+
+    /// The owner's own name and tag; the bank's digits stay in `identifiers`.
+    public static func editAccount(_ id: String, name: String, tag: String?, in state: FinanceState) throws -> FinanceState {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= FinanceConstants.maxTitleLen, (tag ?? "").count <= FinanceConstants.maxTitleLen else {
+            throw FinanceError.invalidDraft("Нужно название счёта")
+        }
+        return try change(state) { ledger, _ in
+            guard let i = ledger.accounts.firstIndex(where: { $0.id == id }) else { return }
+            if name != ledger.accounts[i].title { ledger.accounts[i].name = name }
+            ledger.accounts[i].tag = tag?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// Only an account nothing refers to can be deleted; one with operations is merged into another instead.
+    public static func canDelete(_ id: String, in state: FinanceState) -> Bool {
+        !(state.ledger?.statements ?? []).contains { $0.accounts.contains(id) }
+            && !state.records.contains { $0.accountId == id || $0.transfer?.from == id || $0.transfer?.to == id }
+    }
+
+    public static func deleteAccount(_ id: String, in state: FinanceState) throws -> FinanceState {
+        guard canDelete(id, in: state) else { throw FinanceError.invalidState("На счёте есть операции: его можно объединить с другим") }
+        return try change(state) { ledger, _ in ledger.accounts.removeAll { $0.id == id } }
+    }
+
     /// «Принять остаток банка».
     public static func accept(_ diff: BalanceDiff, in state: FinanceState) throws -> FinanceState {
         try change(state) { ledger, _ in
@@ -673,6 +730,7 @@ public enum FinanceLedger {
             for k in ledger.statements.indices {
                 ledger.statements[k].accounts = ledger.statements[k].accounts.map { $0 == source ? target : $0 }
             }
+            next.budget?.moveEnvelopeParts(from: source, to: target)
         }
     }
 
@@ -771,6 +829,7 @@ public enum FinanceLedger {
             next.ledger = ledger == FinanceLedgerState() ? nil : ledger
         }
         var budget = next.budget ?? FinanceBudget()
+        budget.envelopeParts = nil
         budget.financeV2 = true
         next.budget = budget
         return try validateFinance(next)

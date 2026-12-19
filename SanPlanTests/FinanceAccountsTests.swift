@@ -254,6 +254,44 @@ final class FinanceAccountsTests: XCTestCase {
         XCTAssertNil(FinanceLedger.upkeep(next))
     }
 
+    /// The owner names an account before its first statement: the statement finds it instead of adding a second one.
+    func testAStatementAdoptsAnAccountAddedByHandAndKeepsItsNameAndTag() throws {
+        var state = try FinanceLedger.addAccount(bank: "Kaspi", kind: "card", name: "Основная", tag: "Основной", minor: 94_200_00,
+                                                 today: "2026-03-01", in: FinanceState())
+        let id = try XCTUnwrap(state.ledger?.accounts.first?.id)
+        XCTAssertTrue(FinanceLedger.canDelete(id, in: state))
+        state = try apply(kaspi([line("2026-03-02", -1_000_00, "Покупка", "Magnum")]), "k", to: state)
+        let cards = (state.ledger?.accounts ?? []).filter { $0.bank == "Kaspi" && $0.kind == "card" }
+        XCTAssertEqual(cards.map(\.name), ["Основная"])
+        XCTAssertEqual(cards.first?.tag, "Основной")
+        XCTAssertFalse(FinanceLedger.canDelete(id, in: state), "an account with operations is merged, not deleted")
+        XCTAssertThrowsError(try FinanceLedger.deleteAccount(id, in: state))
+    }
+
+    func testADepositIsForSavingUntilTheOwnerSaysOtherwise() throws {
+        var account = FinanceAccount(id: "d", bank: "Kaspi", kind: "deposit", name: "Kaspi Депозит *1234", identifiers: ["1234"])
+        XCTAssertTrue(account.isSavings)
+        XCTAssertEqual(account.title, "Kaspi Депозит")
+        XCTAssertEqual(account.maskText, "Kaspi ·1234")
+        account.tag = ""
+        XCTAssertFalse(account.isSavings)
+        XCTAssertNil(account.shownTag)
+    }
+
+    func testMergingAccountsMovesTheEnvelopeMoneyLyingOnThem() throws {
+        let goal = FinanceRecord(id: "g", kind: "goal", title: "Отпуск", amountMinor: 100_000_00, savedMinor: 0)
+        var state = FinanceState(records: [goal])
+        for name in ["А", "Б"] {
+            state = try FinanceLedger.addAccount(bank: name, kind: "card", name: name, tag: nil, minor: 50_000_00, today: "2026-03-01", in: state)
+        }
+        let ids = (state.ledger?.accounts ?? []).map(\.id)
+        state = try FinanceBudgeting.setAside(state, amountMinor: 10_000_00, goalId: "g", place: .account(ids[0]))
+        state = try FinanceBudgeting.setAside(state, amountMinor: 5_000_00, goalId: "g", place: .account(ids[1]))
+        state = try FinanceLedger.glue(ids[0], into: ids[1], in: state)
+        XCTAssertEqual(state.budget?.envelopeParts, ["g": [ids[1]: 15_000_00]])
+        XCTAssertEqual(state.budget?.envelopeLog?.map(\.account), [ids[1], ids[1]])
+    }
+
     func testClearingFinancesKeepsOnlyEnvelopesAndCategoryRules() throws {
         var goal = FinanceRecord(id: "g", kind: "goal", title: "Отпуск", amountMinor: 100_000, date: "2026-01-01")
         goal.savedMinor = 40_000
@@ -269,10 +307,10 @@ final class FinanceAccountsTests: XCTestCase {
 
     @MainActor
     func testTypedBalanceAndGapText() {
-        XCTAssertEqual(AnchorSheet.minor("152 300,50"), 15_230_050)
-        XCTAssertEqual(AnchorSheet.minor("−5000"), -500_000)
-        XCTAssertEqual(AnchorSheet.minor("0"), 0)
-        XCTAssertNil(AnchorSheet.minor("много"))
+        XCTAssertEqual(AccountSheet.minor("152 300,50"), 15_230_050)
+        XCTAssertEqual(AccountSheet.minor("−5000"), -500_000)
+        XCTAssertEqual(AccountSheet.minor("0"), 0)
+        XCTAssertNil(AccountSheet.minor("много"))
         XCTAssertEqual(ImportReport.gapText("Kaspi Gold", from: "2026-03-01", to: "2026-03-15"), "Kaspi Gold: нет данных с 01.03 по 15.03")
     }
 }

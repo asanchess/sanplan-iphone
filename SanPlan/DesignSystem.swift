@@ -331,6 +331,8 @@ struct Chip: View {
 /// The dashed «+ добавить» block: an empty place that can be filled.
 struct AddTile: View {
     let title: String
+    /// In a row of tiles it grows to the height of its neighbour.
+    var fillsRow = false
     let action: () -> Void
 
     var body: some View {
@@ -338,7 +340,7 @@ struct AddTile: View {
             Label(title, systemImage: "plus")
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 48, maxHeight: fillsRow ? .infinity : nil)
                 .dashedEdge(radius: DS.Metrics.innerRadius)
                 .contentShape(Rectangle())
         }
@@ -347,9 +349,9 @@ struct AddTile: View {
 }
 
 extension View {
-    func dashedEdge(radius: CGFloat) -> some View {
+    func dashedEdge(radius: CGFloat, color: Color = DS.Colors.edgeLit) -> some View {
         overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .strokeBorder(DS.Colors.edgeLit, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
+            .strokeBorder(color, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
             .allowsHitTesting(false))
     }
 }

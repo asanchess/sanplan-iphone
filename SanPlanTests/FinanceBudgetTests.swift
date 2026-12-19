@@ -35,7 +35,7 @@ final class FinanceBudgetTests: XCTestCase {
         )
     }
 
-    // MARK: «Чистыми»
+    // MARK: «Свободно» and «в день»
 
     /// Less than half a tenge below zero rounds to 0 and must not show «−0 ₸».
     func testMoneyNeverShowsMinusZero() {
@@ -44,33 +44,149 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertEqual(FinanceBudgeting.money(1_234_567_00), "1 234 567 ₸")
     }
 
-    func testCleanTakesOutEnvelopesUnpaidPaymentsAndWhatIsLeftOnLimits() throws {
+    func testFreeTakesOutEnvelopesAndPerDayTakesOutUnpaidPayments() throws {
         let snap = try FinanceBudgeting.snapshot(november(), today: "2026-11-10")
         XCTAssertEqual(snap.onAccountsMinor, 300_000_00)
-        XCTAssertEqual(snap.reservedMinor, 50_000_00)
+        XCTAssertEqual(snap.setAside.totalMinor, 50_000_00)
         XCTAssertEqual(snap.unpaidPaymentsMinor, 120_000_00)
-        XCTAssertEqual(snap.limitsRemainingMinor, 60_000_00)
-        XCTAssertEqual(snap.cleanMinor, 70_000_00)
+        XCTAssertEqual(snap.freeMinor, 250_000_00)
         XCTAssertEqual(snap.daysLeft, 21)
-        // Per day: (accounts − unpaid payments − envelopes) ÷ days to the month's end (no payday known).
-        XCTAssertEqual(snap.flexiblePerDayMinor, (300_000_00 - 120_000_00 - 50_000_00) / 21)
+        XCTAssertEqual(snap.perDayMinor, (250_000_00 - 120_000_00) / 21)
+        XCTAssertEqual(snap.missingMinor, 0)
         XCTAssertEqual(snap.asOf, "2026-11-01")
         XCTAssertTrue(snap.isStale, "a balance nine days old asks for a fresh statement")
     }
 
-    func testOverspendingALimitLowersCleanThroughTheBalance() throws {
+    /// The day shown on a payment: the owner's, else the day it was paid last time, never past the month's end.
+    func testPaymentDay() throws {
+        let today = "2027-02-10"
         var state = november()
-        state.records.append(op("cafe2", "expense", 70_000, "2026-11-08", category: "Кафе и рестораны"))
-        let snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
-        // 90 000 spent of 80 000: nothing left on the limit, and the extra 10 000 already left the accounts.
-        XCTAssertEqual(snap.limitsRemainingMinor, 0)
-        XCTAssertEqual(snap.cleanMinor, (230_000 - 50_000 - 120_000) * 100)
+        let ob = try XCTUnwrap(state.records.first { $0.id == "rent" })
+        XCTAssertNil(FinanceBudgeting.paymentDate(state, obligation: ob, today: today), "nobody said when")
+        var paid = op("paid", "expense", 120_000, "2027-01-28")
+        paid.obligationId = "rent"
+        state.records.append(paid)
+        XCTAssertEqual(FinanceBudgeting.paymentDate(state, obligation: ob, today: today), "2027-02-28")
+        state = try FinanceBudgeting.updateBudget(state) { $0.paymentDays = ["rent": 31, "gone": 5, "cafe1": 0] }
+        XCTAssertEqual(state.budget?.paymentDays, ["rent": 31], "only payments of the plan keep a day")
+        XCTAssertEqual(FinanceBudgeting.paymentDate(state, obligation: ob, today: today), "2027-02-28")
+        XCTAssertEqual(FinanceBudgeting.paymentDate(state, obligation: ob, today: "2027-03-01"), "2027-03-31")
+        let weekly = FinanceRecord(id: "w", kind: "obligation", title: "Зал", amountMinor: 1_000_00, date: "2027-02-01", frequency: "weekly")
+        XCTAssertEqual(FinanceBudgeting.paymentDate(state, obligation: weekly, today: today), "2027-02-15")
     }
 
-    func testNegativeCleanWhenThePlanDoesNotFit() throws {
+    func testPaymentsThatDoNotFitLeaveNothingPerDay() throws {
         var state = november()
         state.records[0].amountMinor = 100_000_00
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, (80_000 - 50_000 - 120_000 - 60_000) * 100)
+        let snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
+        XCTAssertEqual(snap.freeMinor, 30_000_00)
+        XCTAssertEqual(snap.perDayMinor, 0)
+        XCTAssertEqual(snap.missingMinor, 90_000_00)
+    }
+
+    // MARK: Accounts and the parts of envelopes
+
+    /// The owner's own example: 90 500 in cash with 70 000 of it in envelopes, a deposit, two cards.
+    private func wallet() throws -> FinanceState {
+        var state = november()
+        state.records.removeAll { $0.kind == "balance" || $0.kind == "expense" }
+        state.records[0].savedMinor = 0
+        let accounts: [(String, String, String, String?, Int64)] = [
+            ("Kaspi", "card", "Основная", "Основной", 94_200), ("Halyk", "card", "Зарплатная", "Зарплата", 71_700),
+            ("Cash", "cash", "Наличка", "Запасной", 90_500), ("Kaspi", "deposit", "Депозит", nil, 250_000),
+        ]
+        for (bank, kind, name, tag, tenge) in accounts {
+            state = try FinanceLedger.addAccount(bank: bank, kind: kind, name: name, tag: tag, minor: tenge * 100, today: "2026-11-10", in: state)
+        }
+        return state
+    }
+
+    private func id(_ name: String, _ state: FinanceState) throws -> String {
+        try XCTUnwrap(state.ledger?.accounts.first { $0.name == name }?.id)
+    }
+
+    func testFreeLeavesOutSavingsAccountsAndEnvelopesInCash() throws {
+        var state = try wallet()
+        let cash = try id("Наличка", state), deposit = try id("Депозит", state)
+        state = try FinanceBudgeting.setAside(state, amountMinor: 70_000_00, goalId: "cushion", place: .account(cash))
+        state = try FinanceBudgeting.setAside(state, amountMinor: 230_000_00, goalId: "cushion", place: .account(deposit))
+        let snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
+        XCTAssertEqual(snap.freeMinor, (94_200 + 71_700 + 20_500) * 100)
+        XCTAssertEqual(snap.setAside.totalMinor, 320_000_00)
+        XCTAssertEqual(snap.setAside.held[cash], 70_000_00)
+        XCTAssertEqual(snap.setAside.waiting, [.init(accountId: deposit, minor: 20_000_00)], "the deposit holds 20 000 no envelope claims")
+        XCTAssertEqual((snap.freeMinor ?? 0) + snap.setAside.totalMinor, snap.onAccountsMinor, "no tenge is counted twice or lost")
+    }
+
+    /// Until the owner says where the old envelopes lie, they are taken to be on the savings account first.
+    func testEnvelopesWithoutAPlaceFillTheSavingsAccountFirstAndCanBePlaced() throws {
+        var state = try wallet()
+        state = try FinanceBudgeting.setAside(state, amountMinor: 300_000_00, goalId: "cushion")
+        var snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
+        XCTAssertEqual(snap.setAside.unplacedMinor, 300_000_00)
+        XCTAssertEqual(snap.setAside.reservedMinor, 50_000_00, "the deposit has room for 250 000 of them")
+        XCTAssertTrue(snap.setAside.waiting.isEmpty)
+        XCTAssertEqual((snap.freeMinor ?? 0) + snap.setAside.totalMinor, snap.onAccountsMinor)
+
+        state = try FinanceBudgeting.relocate(state, goalId: "cushion", from: .unplaced, to: .outside)
+        snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
+        XCTAssertEqual(snap.setAside.unplacedMinor, 0)
+        XCTAssertEqual(snap.freeMinor, 256_400_00)
+        XCTAssertEqual(snap.setAside.totalMinor, 550_000_00)
+        XCTAssertEqual(state.records.first { $0.id == "cushion" }?.savedMinor, 300_000_00, "placing money changes no total")
+        XCTAssertEqual(FinanceBudgeting.envelopeHistory(state, goalId: "cushion").count, 1, "and writes no history")
+    }
+
+    func testPartsFollowUndoPurchasesAndAWebEditThatLoweredTheEnvelope() throws {
+        var state = try wallet()
+        let cash = try id("Наличка", state), deposit = try id("Депозит", state)
+        state = try FinanceBudgeting.setAside(state, amountMinor: 30_000_00, goalId: "cushion", place: .account(cash))
+        let line = try XCTUnwrap(FinanceBudgeting.envelopeHistory(state, goalId: "cushion").first)
+        XCTAssertEqual(line.account, cash)
+        XCTAssertThrowsError(try FinanceBudgeting.withdraw(state, amountMinor: 1_00, goalId: "cushion", place: .account(deposit)))
+        let undone = try FinanceBudgeting.undoEnvelopeLine(state, lineId: line.id)
+        XCTAssertNil(undone.budget?.envelopeParts)
+        XCTAssertEqual(undone.records.first { $0.id == "cushion" }?.savedMinor, 0)
+
+        state = try FinanceBudgeting.setAside(state, amountMinor: 50_000_00, goalId: "cushion", place: .account(deposit))
+        let i = try XCTUnwrap(state.records.firstIndex { $0.id == "cushion" })
+        state.records[i].savedMinor = 40_000_00
+        let parts = try XCTUnwrap(validateFinance(state).budget?.envelopeParts?["cushion"])
+        XCTAssertEqual(parts.values.reduce(0, +), 40_000_00, "the parts never hold more than the envelope")
+    }
+
+    func testPlacesOfEnvelopesSurviveTheCloud() throws {
+        var state = try wallet()
+        state = try FinanceBudgeting.setAside(state, amountMinor: 30_000_00, goalId: "cushion", place: .account(id("Наличка", state)))
+        let entries = FinanceCloud.plan(existing: [:], state: state).puts
+        let back = FinanceCloud.state(from: entries.map { VaultItem(id: $0.id, updatedAt: 1, data: $0.data) })
+        XCTAssertEqual(back.budget?.envelopeParts, state.budget?.envelopeParts)
+        XCTAssertEqual(back.ledger?.accounts.map(\.shownTag), ["Основной", "Зарплата", "Запасной", "Откладываю"])
+    }
+
+    func testNewEnvelopeMoneyGoesWhereTheIncomeCameOrToTheMainAccount() throws {
+        var state = try wallet()
+        let halyk = try id("Зарплатная", state), main = try id("Основная", state)
+        XCTAssertEqual(FinanceBudgeting.defaultPlace(state, today: "2026-11-10"), .account(main))
+        var salary = op("pay", "income", 100_000, "2026-11-10")
+        salary.accountId = halyk
+        state.records.append(salary)
+        XCTAssertEqual(FinanceBudgeting.defaultPlace(state, incomeId: "pay", today: "2026-11-10"), .account(halyk))
+        XCTAssertEqual(FinanceBudgeting.defaultPlace(november(), today: "2026-11-10"), .unplaced)
+    }
+
+    func testFeedShowsAnOwnTransferOnceAndEnvelopeMovesOfTheDay() throws {
+        var out = op("out", "expense", 10_000, "2026-11-09"), back = op("in", "income", 10_000, "2026-11-09")
+        out.pairedWith = "in"; out.excluded = true; out.transfer = .init(from: "a", to: "b")
+        back.pairedWith = "out"; back.excluded = true; back.transfer = .init(from: "a", to: "b")
+        var state = november()
+        state.records += [out, back]
+        state = try FinanceBudgeting.setAside(state, amountMinor: 5_000_00, goalId: "cushion", date: "2026-11-08")
+        let days = FinanceBudgeting.ledger(state, filter: LedgerFilter(month: "2026-11"))
+        XCTAssertEqual(days.map(\.date), ["2026-11-09", "2026-11-08", "2026-11-05"])
+        XCTAssertEqual(days[0].entries.map(\.id), ["out"])
+        XCTAssertEqual(days[1].moves.map(\.amountMinor), [5_000_00])
+        XCTAssertTrue(FinanceBudgeting.ledger(state, filter: LedgerFilter(kind: .expense)).allSatisfy { $0.moves.isEmpty })
     }
 
     func testReconcileReplacesTheSameDayAndBecomesTheBalance() throws {
@@ -85,7 +201,7 @@ final class FinanceBudgetTests: XCTestCase {
 
     // MARK: Payments of the plan
 
-    func testPaidRentLeavesCleanUnchangedAndTheMerchantIsLearned() throws {
+    func testPaidRentLeavesPerDayUnchangedAndTheMerchantIsLearned() throws {
         var state = november()
         state.records.append(op("pay1", "expense", 120_000, "2026-11-06", category: "Переводы", merchant: "Иванов А."))
         // A transfer to a person shares no word with «Аренда»: nothing is guessed the first time.
@@ -94,8 +210,10 @@ final class FinanceBudgetTests: XCTestCase {
         state = try FinanceBudgeting.linkPayment(state, recordId: "pay1", obligationId: "rent")
         let snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
         XCTAssertEqual(snap.unpaidPaymentsMinor, 0)
-        XCTAssertEqual(snap.limitsRemainingMinor, 60_000_00, "a payment of the plan never eats a limit")
-        XCTAssertEqual(snap.cleanMinor, 70_000_00, "paying a planned payment does not change «Чистыми»")
+        XCTAssertEqual(snap.freeMinor, 130_000_00)
+        XCTAssertEqual(snap.perDayMinor, 130_000_00 / 21, "paying a planned payment does not change «в день»")
+        let cafe = FinanceBudgeting.limitStatuses(state, month: "2026-11", today: "2026-11-10").first { $0.category == "Кафе и рестораны" }
+        XCTAssertEqual(cafe?.remainingMinor, 60_000_00, "a payment of the plan never eats a limit")
 
         // Next month the same person within 10 % is offered as the rent; a far amount is not.
         state.records.append(op("pay2", "expense", 125_000, "2026-12-02", category: "Переводы", merchant: "Иванов  А."))
@@ -118,15 +236,12 @@ final class FinanceBudgetTests: XCTestCase {
 
     // MARK: Limits
 
-    func testPaydayIsGuessedFromSalaryAndAutoLimitsGiveWayToManualOnes() throws {
+    func testAutoLimitsGiveWayToManualOnes() throws {
         var state = FinanceState(records: [
             op("s1", "income", 300_000, "2026-09-10", category: "Зарплата"),
             op("s2", "income", 300_000, "2026-10-10", category: "Зарплата"),
             op("c1", "expense", 30_000, "2026-10-05", category: "Кафе и рестораны"),
         ])
-        XCTAssertEqual(FinanceBudgeting.payday(state), 10)
-        XCTAssertEqual(FinanceBudgeting.daysToPayday(10, today: "2026-11-03"), 7)
-        XCTAssertEqual(FinanceBudgeting.daysToPayday(10, today: "2026-11-10"), 30)
         let auto = try XCTUnwrap(FinanceBudgeting.limitStatuses(state, month: "2026-11", today: "2026-11-03").first { $0.category == "Кафе и рестораны" })
         XCTAssertTrue(auto.isAuto)
         XCTAssertEqual(auto.limitMinor, 15_000_00)
@@ -515,31 +630,31 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertNil(FinanceText.tenge("99999999999999999999"))
     }
 
-    /// Cash or a deposit no statement shows: it fills the envelope but never comes out of «Чистыми».
+    /// Cash or a deposit no statement shows: it fills the envelope but never comes out of «Свободно».
     func testMoneyOutsideTheAccountsFillsTheEnvelopeButNotTheBalance() throws {
         var state = november()
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, 70_000_00)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, 250_000_00)
 
-        state = try FinanceBudgeting.setAside(state, amountMinor: 30_000_00, goalId: "cushion", outsideAccounts: true)
+        state = try FinanceBudgeting.setAside(state, amountMinor: 30_000_00, goalId: "cushion", place: .outside)
         var snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
-        XCTAssertEqual(snap.cleanMinor, 70_000_00, "outside money leaves «Чистыми» alone")
-        XCTAssertEqual(snap.reservedMinor, 50_000_00)
-        XCTAssertEqual(snap.outsideMinor, 30_000_00)
+        XCTAssertEqual(snap.freeMinor, 250_000_00, "outside money leaves «Свободно» alone")
+        XCTAssertEqual(snap.setAside.reservedMinor, 50_000_00)
+        XCTAssertEqual(snap.setAside.outsideMinor, 30_000_00)
         XCTAssertEqual(state.records.first { $0.id == "cushion" }?.savedMinor, 80_000_00)
 
         state = try FinanceBudgeting.setAside(state, amountMinor: 10_000_00, goalId: "cushion")
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, 60_000_00)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, 240_000_00)
 
-        XCTAssertThrowsError(try FinanceBudgeting.withdraw(state, amountMinor: 40_000_00, goalId: "cushion", outsideAccounts: true))
-        state = try FinanceBudgeting.withdraw(state, amountMinor: 20_000_00, goalId: "cushion", outsideAccounts: true)
+        XCTAssertThrowsError(try FinanceBudgeting.withdraw(state, amountMinor: 40_000_00, goalId: "cushion", place: .outside))
+        state = try FinanceBudgeting.withdraw(state, amountMinor: 20_000_00, goalId: "cushion", place: .outside)
         snap = try FinanceBudgeting.snapshot(state, today: "2026-11-10")
-        XCTAssertEqual(snap.cleanMinor, 60_000_00, "taking outside money back changes nothing on the accounts")
-        XCTAssertEqual(snap.outsideMinor, 10_000_00)
+        XCTAssertEqual(snap.freeMinor, 240_000_00, "taking outside money back changes nothing on the accounts")
+        XCTAssertEqual(snap.setAside.outsideMinor, 10_000_00)
 
         XCTAssertThrowsError(try FinanceBudgeting.withdraw(state, amountMinor: 61_000_00, goalId: "cushion"),
                              "only 60 000 of the envelope is on the accounts")
         state = try FinanceBudgeting.withdraw(state, amountMinor: 10_000_00, goalId: "cushion")
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, 70_000_00)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, 250_000_00)
         XCTAssertTrue(FinanceBudgeting.exportText(state, today: "2026-11-10").contains("вне счетов"))
 
         // Lowering what is saved by hand lowers the outside part with it.
@@ -608,7 +723,7 @@ final class FinanceBudgetTests: XCTestCase {
 
     /// «Коплю на подушку 600к» about an envelope that already exists keeps its outside part and note.
     func testAPhraseAboutAnExistingEnvelopeKeepsWhatItDidNotSay() throws {
-        var state = try FinanceBudgeting.setAside(november(), amountMinor: 30_000_00, goalId: "cushion", outsideAccounts: true)
+        var state = try FinanceBudgeting.setAside(november(), amountMinor: 30_000_00, goalId: "cushion", place: .outside)
         let i = try XCTUnwrap(state.records.firstIndex { $0.id == "cushion" })
         state.records[i].note = "наличные дома"
         let draft = FinanceDraft(kind: "goal", title: "подушка", amountMinor: 600_000_00, savedMinor: 80_000_00)
@@ -618,22 +733,22 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertEqual(cushion.amountMinor, 600_000_00)
         XCTAssertEqual(cushion.outsideMinor, 30_000_00)
         XCTAssertEqual(cushion.note, "наличные дома")
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, 70_000_00)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, 250_000_00)
     }
 
     // MARK: Envelope history
 
-    /// The owner's phone, 17 November: «Чистыми» dropped by the set-aside but no envelope showed it. Every move now
-    /// lands in the chosen envelope and in its history, and taking the line back restores «Чистыми» exactly.
+    /// The owner's phone, 17 November: the free money dropped by the set-aside but no envelope showed it. Every move now
+    /// lands in the chosen envelope and in its history, and taking the line back restores «Свободно» exactly.
     func testSetAsideGoesIntoTheChosenEnvelopeAndItsHistoryCanBeUndone() throws {
         var start = november()
         start.records.append(FinanceRecord(id: "trip", kind: "goal", title: "Поездка", amountMinor: 100_000_00, savedMinor: 0))
-        let cleanBefore = try XCTUnwrap(FinanceBudgeting.snapshot(start, today: "2026-11-10").cleanMinor)
+        let freeBefore = try XCTUnwrap(FinanceBudgeting.snapshot(start, today: "2026-11-10").freeMinor)
 
         var state = try FinanceBudgeting.setAside(start, amountMinor: 30_000_00, goalId: "trip", date: "2026-11-10")
         XCTAssertEqual(state.records.first { $0.id == "trip" }?.savedMinor, 30_000_00, "the money is in the envelope the owner chose")
         XCTAssertEqual(state.records.first { $0.id == "cushion" }?.savedMinor, 50_000_00, "the other envelope is untouched")
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, cleanBefore - 30_000_00)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, freeBefore - 30_000_00)
         let history = FinanceBudgeting.envelopeHistory(state, goalId: "trip")
         XCTAssertEqual(history.map(\.amountMinor), [30_000_00])
         XCTAssertEqual(history.first?.date, "2026-11-10")
@@ -647,7 +762,7 @@ final class FinanceBudgetTests: XCTestCase {
         let setAside = try XCTUnwrap(FinanceBudgeting.envelopeHistory(state, goalId: "trip").first)
         state = try FinanceBudgeting.undoEnvelopeLine(state, lineId: setAside.id)
         XCTAssertEqual(state.records.first { $0.id == "trip" }?.savedMinor, 0)
-        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").cleanMinor, cleanBefore)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, freeBefore)
         XCTAssertTrue(FinanceBudgeting.envelopeHistory(state, goalId: "trip").isEmpty)
     }
 
@@ -663,9 +778,9 @@ final class FinanceBudgetTests: XCTestCase {
     }
 
     func testUndoRefusesWhenTheMoneyIsAlreadyTakenOutAndChangesNothing() throws {
-        var state = try FinanceBudgeting.setAside(november(), amountMinor: 20_000_00, goalId: "cushion", outsideAccounts: true, date: "2026-11-10")
+        var state = try FinanceBudgeting.setAside(november(), amountMinor: 20_000_00, goalId: "cushion", place: .outside, date: "2026-11-10")
         let line = try XCTUnwrap(FinanceBudgeting.envelopeHistory(state, goalId: "cushion").first)
-        state = try FinanceBudgeting.withdraw(state, amountMinor: 15_000_00, goalId: "cushion", outsideAccounts: true, date: "2026-11-11")
+        state = try FinanceBudgeting.withdraw(state, amountMinor: 15_000_00, goalId: "cushion", place: .outside, date: "2026-11-11")
         XCTAssertThrowsError(try FinanceBudgeting.undoEnvelopeLine(state, lineId: line.id))
         XCTAssertThrowsError(try FinanceBudgeting.undoEnvelopeLine(state, lineId: "env-missing"))
     }

@@ -185,7 +185,7 @@ public enum AskEngine {
             return AskAnswer(text: "\(period == .tomorrow ? "Завтра" : period == .yesterday ? "Вчера" : "Сегодня"): \(ReviewFormat.plural(items.count, "дело", "дела", "дел")).", lines: Array(lines) + more, isUnderstood: true)
         case .canSpendToday:
             guard let spend = data.canSpend else {
-                return AskAnswer(text: "Не хватает данных: в «Деньги» нужны лимиты на месяц.", lines: [], isUnderstood: true)
+                return AskAnswer(text: "Не хватает данных: в «Деньги» нужны остатки на счетах.", lines: [], isUnderstood: true)
             }
             return AskAnswer(text: "Сегодня можно потратить \(ReviewFormat.tenge(max(0, spend.amount) * 100)).", lines: [spend.basis], isUnderstood: true)
         }

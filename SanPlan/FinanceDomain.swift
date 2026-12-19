@@ -62,7 +62,7 @@ public struct FinanceRecord: Codable, Equatable, Identifiable {
     public var frequency: String?
     public var savedMinor: Int64?
     /// Envelopes only: the part of `savedMinor` kept outside the accounts (cash, a deposit no statement shows).
-    /// It counts toward the envelope and its target but is never taken out of «Чистыми».
+    /// It counts toward the envelope and its target but is never taken out of «Свободно».
     public var outsideMinor: Int64?
     public var dueDate: String?
     /// The bank statement import this record came from; nil for records entered by hand.

@@ -15,8 +15,8 @@ enum SectionStarter {
         SectionSettings.optional.filter { keep.contains($0) }.flatMap { tab -> [Suggestion] in
             switch tab {
             case .money: return [
-                Suggestion(title: "Поставить лимит на день", tab: tab, link: .moneyPlan),
-                Suggestion(title: "Начать копить (конверт)", tab: tab, link: .moneyPlan),
+                Suggestion(title: "Поставить лимиты на месяц", tab: tab, link: .moneyPlan),
+                Suggestion(title: "Начать копить (конверт)", tab: tab, link: .moneySaved),
                 Suggestion(title: "Загрузить выписку", tab: tab, link: .moneyOperations),
             ]
             case .plans: return [Suggestion(title: "Добавить первый план", tab: tab, link: .plansAll)]

@@ -45,7 +45,7 @@ public enum TourPlan {
         TourStep("money.intro", .money, target: "header.title",
                  "«Деньги» — траты, доходы и бюджет месяца."),
         TourStep("money.canSpend", .money, target: "money.canSpend",
-                 "Столько можно потратить сегодня, чтобы уложиться в месяц."),
+                 "Свободные деньги и сколько это в день до конца месяца."),
         TourStep("money.composer", .money, target: "shell.capture", key: true,
                  "«+» и «кофе 1200» — категорию подберу сам."),
         TourStep("money.statements", .money, target: "money.statements",

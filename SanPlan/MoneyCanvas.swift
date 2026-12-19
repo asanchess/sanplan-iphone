@@ -234,12 +234,15 @@ struct MoneyBar: View {
     let fraction: Double
     var height: CGFloat = 8
     let color: Color
+    /// The far end of the fill when it runs from one colour to another.
+    var endColor: Color? = nil
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(MoneyStyle.track)
-                Capsule().fill(color)
+                Capsule()
+                    .fill(LinearGradient(colors: [color, endColor ?? color], startPoint: .leading, endPoint: .trailing))
                     .frame(width: proxy.size.width * min(max(fraction, 0), 1))
             }
         }

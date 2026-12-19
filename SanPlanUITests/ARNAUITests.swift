@@ -127,12 +127,11 @@ final class ARNAUITests: XCTestCase {
 
         let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Добавлено.")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 10), "No success message after confirming")
-        // Confirming opens «Операции», where «Добавлено вручную» lists the record before the feed is even opened.
-        XCTAssertTrue(recordRow(token).waitForExistence(timeout: 5), "The new expense is not in «Добавлено вручную»")
+        // Confirming opens «Операции» with the record in today's block.
+        XCTAssertTrue(recordRow(token).waitForExistence(timeout: 5), "The new expense is not on «Операции»")
         openMoneySection("Операции")
         expandOperationsFeed()
-        // The feed row itself, not the «Добавлено вручную» card whose label also carries the token.
-        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ AND identifier != %@", token, "manual-entries")).firstMatch
+        let record = recordRow(token)
         XCTAssertTrue(record.waitForExistence(timeout: 5), "Saved expense is not in the operations feed")
         scrollTo(record)
 
@@ -140,7 +139,7 @@ final class ARNAUITests: XCTestCase {
         assertPlansVisible()
         openTab("Деньги")
         XCTAssertTrue(recordRow(token).waitForExistence(timeout: 5),
-                      "Saved expense disappeared after switching tabs (the Операции tab and the open feed must stay)")
+                      "Saved expense disappeared after switching tabs (the Операции tab must stay)")
     }
 
     // MARK: - 5. Money: draft survives a tab switch
@@ -447,11 +446,11 @@ final class ARNAUITests: XCTestCase {
         let shown = waitUntil(10) {
             self.app.buttons["statement-import"].exists || self.app.buttons["can-spend-today"].exists
         }
-        XCTAssertTrue(shown, "Money screen not shown (no statement import, no «Можно потратить сегодня»)", file: file, line: line)
+        XCTAssertTrue(shown, "Money screen not shown (no statement import, no «Свободные деньги»)", file: file, line: line)
         XCTAssertTrue(text("Деньги").exists, "Money heading missing", file: file, line: line)
         XCTAssertTrue(app.buttons["shell-plus"].exists, "«+» next to the bar missing", file: file, line: line)
         if app.buttons["can-spend-today"].exists {
-            for tab in ["Обзор", "План", "Операции"] {
+            for tab in ["Сводка", "Отложено", "План", "Операции"] {
                 XCTAssertTrue(exactButton(tab).exists, "Money tab «\(tab)» missing", file: file, line: line)
             }
         }
@@ -547,12 +546,12 @@ final class ARNAUITests: XCTestCase {
         if segment.waitForExistence(timeout: 3) { segment.tap() }
     }
 
-    /// «История операций» starts folded under the statements: opens it (today's day is open) and waits for its search field.
+    /// The magnifier opens the search and the filters above the feed.
     @MainActor
     private func expandOperationsFeed(file: StaticString = #filePath, line: UInt = #line) {
         let search = app.textFields["operations-search"]
         if !search.exists {
-            let header = app.buttons["money-ops-history"]
+            let header = app.buttons["operations-filters"]
             scrollTo(header, file: file, line: line)
             header.tap()
         }

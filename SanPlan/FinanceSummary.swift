@@ -20,7 +20,7 @@ public struct FinancePeriodSummary: Equatable {
 public struct CanSpendToday: Equatable {
     public let amount: Int64
     public let basis: String
-    /// Равная доля остатка лимитов на сегодня и сколько из неё уже потрачено (тенге); nil — без расчёта по дням.
+    /// Сколько на день выходило утром и сколько из этого уже потрачено (тенге); nil — без расчёта по дням.
     public var dayLimit: Int64? = nil
     public var spentToday: Int64 = 0
 }
@@ -82,50 +82,24 @@ public enum FinanceSummaries {
         }
     }
 
-    /// Правило «можно потратить сегодня» (то же самое в вебе, src/finance-summary.mjs):
-    ///
-    ///   остатокДоСегодня = Σ по категориям с лимитом max(0, лимит − потрачено в месяце ДО сегодняшнего дня)
-    ///   долят            = остатокДоСегодня / (дней до конца месяца, считая сегодня)
-    ///   сегодня          = max(0, долят − потрачено сегодня в категориях с лимитом)
-    ///   свободно         = остаток на счетах − накопления на счетах − неоплаченные платежи плана
-    ///   amount           = min(сегодня, max(0, свободно))   (если остаток на счетах известен)
-    ///
-    /// Обязательные платежи плана в лимиты не входят, поэтому они вычитаются через «свободно»:
-    /// если денег после платежей и накоплений меньше доли лимитов, сумма урезается до них.
-    /// Нет лимитов — nil (в Деньгах показывается подсказка задать их). Перерасход категории не уменьшает
-    /// долю других: остаток по категории не уходит ниже нуля. В последний день месяца делитель 1.
+    /// «Можно потратить сегодня»: («Свободно» − неоплаченные платежи до конца месяца) ÷ дни до конца месяца с сегодняшним.
+    /// `dayLimit` — то же деление для утра этого дня: потраченное сегодня ещё не ушло. Лимиты категорий не участвуют.
+    /// Nil, пока остаток какого-то счёта неизвестен.
     public static func canSpendToday(_ state: FinanceState, on today: String) -> CanSpendToday? {
-        guard isValidDateString(today),
-              let limits = state.budget?.limits, !limits.isEmpty,
-              let info = FinanceBudgeting.dayInfo(String(today.prefix(7)), today: today) else { return nil }
-        let month = String(today.prefix(7))
-        let daysLeft = max(1, info.total - info.elapsed + 1)
-        let flexible = FinanceBudgeting.flexibleExpenses(state, month: month, upTo: today)
-        var before: [String: Int64] = [:]
-        var todaySpent: Int64 = 0
-        for r in flexible {
-            let cat = name(r)
-            guard limits[cat] != nil else { continue }
-            if r.date == today { todaySpent += r.amountMinor ?? 0 } else { before[cat, default: 0] += r.amountMinor ?? 0 }
-        }
-        let remaining = limits.reduce(Int64(0)) { $0 + max(0, $1.value - max(0, before[$1.key] ?? 0)) }
-        let share = remaining / Int64(daysLeft)
-        var amount = max(0, share - max(0, todaySpent))
-        var basis: String
-        if remaining == 0 {
-            basis = "Лимиты месяца исчерпаны"
+        guard isValidDateString(today), let snap = try? FinanceBudgeting.snapshot(state, today: today),
+              let free = snap.freeMinor, let perDay = snap.perDayMinor else { return nil }
+        let spent = FinanceBudgeting.flexibleExpenses(state, month: String(today.prefix(7)), upTo: today)
+            .filter { $0.date == today && !FinanceBudgeting.isOwnTransfer($0) }
+            .reduce(Int64(0)) { $0 + ($1.amountMinor ?? 0) }
+        let morning = max(0, free + spent - snap.unpaidPaymentsMinor) / Int64(snap.daysLeft)
+        var basis = "Свободно \(FinanceBudgeting.money(free))"
+        if snap.missingMinor > 0 {
+            basis += ", на платежи до конца месяца не хватает \(FinanceBudgeting.money(snap.missingMinor))"
         } else {
-            basis = "Остаток лимитов \(FinanceBudgeting.money(remaining)) на \(daysLeft) \(dayWord(daysLeft))"
-            if todaySpent > 0 { basis += ", сегодня уже потрачено \(FinanceBudgeting.money(todaySpent))" }
+            if snap.unpaidPaymentsMinor > 0 { basis += " минус платежи \(FinanceBudgeting.money(snap.unpaidPaymentsMinor))" }
+            basis += " на \(snap.daysLeft) \(dayWord(snap.daysLeft)) до конца месяца"
         }
-        if let summary = try? financeSummary(state, today: today), let balance = summary.balanceMinor {
-            let free = max(0, balance - summary.reservedGoalMinor - summary.obligationsMinor)
-            if free < amount {
-                amount = free
-                basis = "Ограничено свободными деньгами: на счетах \(FinanceBudgeting.money(balance)), накопления и платежи плана вычтены"
-            }
-        }
-        return CanSpendToday(amount: tenge(amount), basis: basis, dayLimit: tenge(share), spentToday: tenge(todaySpent))
+        return CanSpendToday(amount: tenge(perDay), basis: basis, dayLimit: tenge(morning), spentToday: tenge(max(0, spent)))
     }
 
     static func dayWord(_ n: Int) -> String {
@@ -139,7 +113,7 @@ extension FinanceSummaries {
     /// Одна строка, чего не хватает для «Можно потратить сегодня»; nil, если сумма считается.
     /// Раздел «Сегодня» показывает её с кнопкой «Открыть деньги».
     public static func canSpendGap(_ state: FinanceState, on today: String) -> String? {
-        canSpendToday(state, on: today) == nil ? "Чтобы считать сумму на день, задайте лимиты по категориям" : nil
+        canSpendToday(state, on: today) == nil ? "Чтобы считать сумму на день, укажите остатки на счетах" : nil
     }
 }
 

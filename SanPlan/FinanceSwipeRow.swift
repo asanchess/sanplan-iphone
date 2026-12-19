@@ -51,12 +51,13 @@ struct FinanceSwipeRow<Content: View>: View {
             }
             .opacity(offset == 0 ? 0 : 1)
 
+            // The row lies inside a day's block: it needs a ground of its own only while it slides over the buttons.
             content()
-                .block(radius: 18)
+                .background(offset == 0 ? Color.clear : DS.Colors.surface)
                 .offset(x: offset)
                 .gesture(swipe)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityActions {
             ForEach(actions) { action in

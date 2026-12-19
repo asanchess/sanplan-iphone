@@ -47,6 +47,8 @@ struct FilterChips<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
+    /// Less than the usual 14 when four long names share the row with a button.
+    var sidePadding: CGFloat = 14
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
@@ -59,7 +61,7 @@ struct FilterChips<Value: Hashable>: View {
                         .font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
                         .lineLimit(1)
                         .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textPrimary)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, sidePadding)
                         .frame(height: 32)
                         .background { if isOn { Capsule().fill(accent.satin) } else { Color.clear.pill() } }
                         .frame(minHeight: DS.Metrics.minHitTarget)

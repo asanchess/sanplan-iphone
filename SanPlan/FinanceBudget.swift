@@ -1,7 +1,7 @@
 import Foundation
 
 // The monthly plan on top of the records (docs/personal-hub/FINANCE-BUDGET-SPEC.md):
-// envelopes, category limits, «Чистыми», payment matching, the operations feed, rule-based hints and the chat export.
+// envelopes, category limits, «Свободно» and «в день», payment matching, the operations feed, rule-based hints and the chat export.
 // Everything here is plain arithmetic on the device; nothing leaves the phone.
 
 /// The owner's plan and the answers already given, so the same question is never asked twice.
@@ -33,8 +33,11 @@ public struct FinanceBudget: Codable, Equatable {
     public var envelopeLog: [EnvelopeLogEntry]?
     /// Set once the v2 reset has run (FinanceV2.reset): imported money started over, plans kept.
     public var financeV2: Bool?
-    /// Day of the month the salary comes, set by the owner; nil: guessed from statements.
-    public var payday: Int?
+    /// Which account an envelope's money lies on: envelope → account → minor units. It is kept here, not in the
+    /// envelope's own record, because the web drops unknown fields of a record and carries those of the budget over.
+    public var envelopeParts: [String: [String: Int64]]?
+    /// The day of the month a payment is due, when the owner set one: payment → 1...31.
+    public var paymentDays: [String: Int]?
 
     public init(
         limits: [String: Int64]? = nil,
@@ -107,6 +110,8 @@ public struct FinanceBudget: Codable, Equatable {
             let parts = mark.split(separator: "|").map(String.init)
             return parts.count == 2 && obligations.contains(parts[0]) && (isValidMonthString(parts[1]) || isValidDateString(parts[1]))
         }
+        let days = (b.paymentDays ?? [:]).filter { obligations.contains($0.key) && (1...31).contains($0.value) }
+        out.paymentDays = days.isEmpty ? nil : days
         // Lines of a deleted envelope go with it; a malformed line is dropped rather than blocking the money.
         var seenLines = Set<String>()
         let log = (b.envelopeLog ?? []).filter { e in
@@ -115,8 +120,28 @@ public struct FinanceBudget: Codable, Equatable {
         }
         out.envelopeLog = log.isEmpty ? nil : Array(log.suffix(maxLogEntries))
         out.financeV2 = b.financeV2
-        out.payday = b.payday.flatMap { (1...31).contains($0) ? $0 : nil }
+        // The parts never hold more than the envelope does: the web may have lowered it without knowing about them.
+        var parts: [String: [String: Int64]] = [:]
+        for goal in records where goal.kind == "goal" {
+            var left = (goal.savedMinor ?? 0) - (goal.outsideMinor ?? 0)
+            for (account, minor) in (b.envelopeParts?[goal.id] ?? [:]).sorted(by: { $0.key < $1.key }) {
+                let kept = min(minor, left)
+                guard kept > 0 else { continue }
+                parts[goal.id, default: [:]][account] = kept
+                left -= kept
+            }
+        }
+        out.envelopeParts = parts.isEmpty ? nil : parts
         return out == FinanceBudget() ? nil : out
+    }
+
+    /// Two accounts became one: the envelope money of the first lies on the second.
+    mutating func moveEnvelopeParts(from source: String, to target: String) {
+        for goal in envelopeParts?.keys.sorted() ?? [] {
+            guard let minor = envelopeParts?[goal]?.removeValue(forKey: source) else { continue }
+            envelopeParts?[goal]?[target, default: 0] += minor
+        }
+        for i in envelopeLog?.indices ?? (0..<0) where envelopeLog?[i].account == source { envelopeLog?[i].account = target }
     }
 
     private static func answers(_ list: [String]?, keep: (String) -> Bool) -> [String]? {
@@ -159,10 +184,14 @@ public struct EnvelopeLogEntry: Codable, Equatable, Identifiable {
     public var date: String
     /// The money was or is outside the accounts (cash, a deposit).
     public var outside: Bool?
+    /// The account the money lies on; nil when it was not said or the money is outside the accounts.
+    public var account: String?
     /// How much the envelope's target grew with this set-aside, so taking it back shrinks the target again.
     public var raisedTargetMinor: Int64?
 
-    public init(id: String, goalId: String, amountMinor: Int64, date: String, outside: Bool? = nil, raisedTargetMinor: Int64? = nil) {
+    public init(id: String, goalId: String, amountMinor: Int64, date: String, outside: Bool? = nil, account: String? = nil,
+                raisedTargetMinor: Int64? = nil) {
+        self.account = account
         self.id = id
         self.goalId = goalId
         self.amountMinor = amountMinor
@@ -190,28 +219,58 @@ public struct LimitStatus: Equatable, Identifiable {
     public var usedPercent: Int { limitMinor > 0 ? Int(spentMinor * 100 / limitMinor) : 0 }
 }
 
-/// The header numbers: what is on the accounts and what is left once every plan is taken out.
+/// Where a part of an envelope lies.
+public enum EnvelopePlace: Hashable {
+    /// On the accounts, nobody said on which one.
+    case unplaced
+    case account(String)
+    /// Cash at home or a deposit the app does not see.
+    case outside
+}
+
+/// Where the set-aside money lies, worked out once for every sum of «Деньги».
+public struct SetAsideSplit: Equatable {
+    /// The balances of the accounts for saving.
+    public var savingsMinor: Int64 = 0
+    /// Envelope money lying on ordinary accounts: taken out of «Свободно».
+    public var reservedMinor: Int64 = 0
+    public var outsideMinor: Int64 = 0
+    /// Envelope money nobody said where it lies.
+    public var unplacedMinor: Int64 = 0
+    /// Envelope money per account.
+    public var held: [String: Int64] = [:]
+    /// «Ждёт конверта»: money on an account for saving that no envelope claims.
+    public var waiting: [Waiting] = []
+
+    public struct Waiting: Equatable, Identifiable {
+        public var id: String { accountId }
+        public let accountId: String
+        public let minor: Int64
+    }
+
+    /// «Отложено».
+    public var totalMinor: Int64 { savingsMinor + reservedMinor + outsideMinor }
+}
+
+/// The header numbers of «Деньги», one calculation for the whole app.
 public struct BudgetSnapshot: Equatable {
+    /// Every account, the ones for saving included; nil while some balance is unknown.
     public let onAccountsMinor: Int64?
     /// Date of the balance the numbers start from: the latest statement or reconciliation.
     public let asOf: String?
     public let statementAgeDays: Int?
-    /// What the envelopes hold on the accounts; this part is taken out of «Чистыми».
-    public let reservedMinor: Int64
-    /// What the envelopes hold outside the accounts (cash, a deposit); never taken out of «Чистыми».
-    public var outsideMinor: Int64 = 0
+    public let setAside: SetAsideSplit
     /// Payments of the plan not yet paid this month.
     public let unpaidPaymentsMinor: Int64
-    public let limits: [LimitStatus]
-    public let limitsRemainingMinor: Int64
-    /// On the accounts − envelopes − unpaid payments − what is left on the limits. Negative: the plan does not fit.
-    public let cleanMinor: Int64?
-    /// What is left on the limits per remaining day, today included.
-    /// (Money on non-deposit accounts − unpaid payments − envelopes) ÷ days to payday; without balances, what is
-    /// left on the limits per remaining day of the month.
-    public let flexiblePerDayMinor: Int64
-    /// Days to the next payday (or to the month's end), today included.
+    /// Days to the month's end, today included.
     public let daysLeft: Int
+
+    /// «Свободно»: the ordinary accounts less the envelope money lying on them. Nil while a balance is unknown.
+    public var freeMinor: Int64? { onAccountsMinor.map { $0 - setAside.savingsMinor - setAside.reservedMinor } }
+    /// «В день»: (Свободно − unpaid payments) ÷ days left, never below zero.
+    public var perDayMinor: Int64? { freeMinor.map { max(0, $0 - unpaidPaymentsMinor) / Int64(daysLeft) } }
+    /// How much the free money is short of the payments left this month.
+    public var missingMinor: Int64 { freeMinor.map { max(0, unpaidPaymentsMinor - $0) } ?? 0 }
 
     public var isStale: Bool { (statementAgeDays ?? 0) > 7 }
 }
@@ -223,7 +282,7 @@ public struct PaymentStatus: Equatable {
     /// Monthly: paid this month. Weekly: today's charge is paid, or none falls today.
     public let isPaid: Bool
     public let markedByHand: Bool
-    /// What «Чистыми» still keeps for it until the month ends.
+    /// What is still to be paid until the month ends.
     public let unpaidMinor: Int64
     /// Weekly: charges still ahead this month, today's included while unpaid. Monthly: 1 while unpaid.
     public let chargesLeft: Int
@@ -296,6 +355,8 @@ public struct LedgerDay: Equatable, Identifiable {
     public var entries: [LedgerEntry]
     /// Income minus spending of the day, counting only entries that count.
     public var netMinor: Int64
+    /// Money put into envelopes or taken back that day.
+    public var moves: [EnvelopeLogEntry] = []
 }
 
 public struct FinanceHint: Equatable, Identifiable {
@@ -408,64 +469,57 @@ public enum FinanceBudgeting {
         suggestedLimits(state, today: today).merging(state.budget?.limits ?? [:]) { _, manual in manual }
     }
 
-    /// The owner's payday, or the day salary came most often.
-    public static func payday(_ state: FinanceState) -> Int? {
-        if let day = state.budget?.payday { return day }
-        var count: [Int: Int] = [:]
-        for r in state.records where r.kind == "income" && r.excluded != true && r.category == "Зарплата" {
-            if let d = r.date.flatMap(parseYmd)?.day { count[d, default: 0] += 1 }
-        }
-        return count.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
-    }
-
-    /// Days from today to the next payday, today included.
-    static func daysToPayday(_ day: Int, today: String) -> Int? {
-        guard let (y, m, d) = parseYmd(today) else { return nil }
-        let start = daysSinceEpoch(year: y, month: m, day: d)
-        var (year, month) = (y, m)
-        if d >= min(day, getDaysInMonth(year: y, month: m)) { (year, month) = m == 12 ? (y + 1, 1) : (y, m + 1) }
-        let target = daysSinceEpoch(year: year, month: month, day: min(day, getDaysInMonth(year: year, month: month)))
-        return max(1, target - start)
-    }
-
-    /// Money on every account that is not a deposit; nil while the total is unknown.
-    static func nonDepositMinor(_ total: Int64?, _ state: FinanceState, today: String) -> Int64? {
-        guard let total else { return nil }
-        let deposits = (state.ledger?.accounts ?? []).filter { $0.kind == "deposit" }
-        return total - deposits.compactMap { FinanceLedger.balance($0, on: today, in: state) }.reduce(0, +)
-    }
-
     // MARK: Header
+
+    /// Where the set-aside money lies. Envelope money nobody placed is taken to lie on the accounts for saving first
+    /// and on the ordinary ones after that, so no tenge is ever taken out twice.
+    public static func setAsideSplit(_ state: FinanceState, today: String) -> SetAsideSplit {
+        var split = SetAsideSplit()
+        for goal in state.records where goal.kind == "goal" {
+            for part in envelopePlaces(goal, in: state) {
+                switch part.place {
+                case .account(let id): split.held[id, default: 0] += part.minor
+                case .outside: split.outsideMinor += part.minor
+                case .unplaced: split.unplacedMinor += part.minor
+                }
+            }
+        }
+        var room: Int64 = 0
+        let byAccounts = FinanceLedger.total(on: today, in: state) != nil
+        for account in state.ledger?.accounts ?? [] {
+            let held = split.held[account.id] ?? 0
+            let known = FinanceLedger.balance(account, on: today, in: state)
+            // An account without a balance is in no total, so its money is not taken out of one either.
+            if known == nil, byAccounts { split.outsideMinor += held; continue }
+            guard account.isSavings else { split.reservedMinor += held; continue }
+            let balance = known ?? held
+            split.savingsMinor += balance
+            guard balance > held else { continue }
+            room += balance - held
+            split.waiting.append(.init(accountId: account.id, minor: balance - held))
+        }
+        split.reservedMinor += max(0, split.unplacedMinor - room)
+        if split.unplacedMinor > 0 { split.waiting = [] }
+        return split
+    }
 
     public static func snapshot(_ state: FinanceState, today: String) throws -> BudgetSnapshot {
         let summary = try financeSummary(state, today: today)
-        let month = String(today.prefix(7))
-        let limits = limitStatuses(state, month: month, today: today)
-        let remaining = limits.reduce(Int64(0)) { $0 + $1.remainingMinor }
-        let days = dayInfo(month, today: today) ?? (elapsed: 1, total: 30)
-        let daysLeft = payday(state).flatMap { daysToPayday($0, today: today) } ?? max(1, days.total - days.elapsed + 1)
-        let free = nonDepositMinor(summary.balanceMinor, state, today: today)
-            .map { $0 - summary.obligationsMinor - summary.reservedGoalMinor }
+        let days = dayInfo(String(today.prefix(7)), today: today) ?? (elapsed: 1, total: 30)
         // Accounts with a balance are as fresh as their anchor or the newest statement.
         let anchored = (state.ledger?.accounts ?? []).compactMap(\.anchorDate)
         let covered = anchored.isEmpty ? [] : anchored + (state.imports ?? []).compactMap(\.periodEnd)
         let asOf = (state.records
             .filter { $0.kind == "balance" && $0.excluded != true && ($0.date ?? "") <= today }
             .compactMap(\.date) + covered.filter { $0 <= today }).max()
-        var snap = BudgetSnapshot(
+        return BudgetSnapshot(
             onAccountsMinor: summary.balanceMinor,
             asOf: asOf,
             statementAgeDays: asOf.flatMap { daysBetween($0, today) },
-            reservedMinor: summary.reservedGoalMinor,
+            setAside: setAsideSplit(state, today: today),
             unpaidPaymentsMinor: summary.obligationsMinor,
-            limits: limits,
-            limitsRemainingMinor: remaining,
-            cleanMinor: summary.balanceMinor.map { $0 - summary.reservedGoalMinor - summary.obligationsMinor - remaining },
-            flexiblePerDayMinor: (free ?? remaining) / Int64(daysLeft),
-            daysLeft: daysLeft
+            daysLeft: max(1, days.total - days.elapsed + 1)
         )
-        snap.outsideMinor = state.records.filter { $0.kind == "goal" }.reduce(Int64(0)) { $0 + ($1.outsideMinor ?? 0) }
-        return snap
     }
 
     /// The owner enters what is on the cards now; it becomes the newest balance, so the difference is neither
@@ -604,6 +658,18 @@ public enum FinanceBudgeting {
                              unpaidMinor: isPaid ? 0 : max(0, amount - paid), chargesLeft: isPaid ? 0 : 1, isDue: true)
     }
 
+    /// The day this month the payment is due: set by the owner, else the day it was paid last time. Nil when neither is known.
+    public static func paymentDate(_ state: FinanceState, obligation ob: FinanceRecord, today: String) -> String? {
+        if ob.frequency == "weekly" {
+            guard let start = ob.date else { return nil }
+            return (0..<7).map { MoneyDays.shift(today, by: $0) }.first { $0 >= start && MoneyDays.days(from: start, to: $0) % 7 == 0 }
+        }
+        let last = state.records.filter { $0.obligationId == ob.id && $0.kind == "expense" }.compactMap(\.date).max()
+        guard let day = state.budget?.paymentDays?[ob.id] ?? last.flatMap({ Int($0.suffix(2)) }) else { return nil }
+        let month = MoneyDays.month(of: today)
+        return month.isEmpty ? nil : month[min(day, month.count) - 1]
+    }
+
     /// Spending of this month not linked to any payment, the closest in amount first, for choosing by hand.
     public static func paymentCandidates(_ state: FinanceState, obligation ob: FinanceRecord, today: String) -> [FinanceRecord] {
         let month = String(today.prefix(7))
@@ -661,14 +727,13 @@ public enum FinanceBudgeting {
         return amount >= step ? amount : 0
     }
 
-    /// Free = on the accounts − envelopes − payments of the plan not yet paid this month (the limits are not taken out).
+    /// Free = «Свободно» − payments of the plan not yet paid this month (the limits are not taken out).
     /// Offered once a month; nil without a known balance, below the threshold or after an answer.
     public static func freeBalanceOffer(_ state: FinanceState, today: String) -> FreeBalanceOffer? {
         let month = String(today.prefix(7))
         guard !(state.budget?.freeOfferMonths ?? []).contains(month),
-              let summary = try? financeSummary(state, today: today),
-              let balance = summary.balanceMinor else { return nil }
-        let free = balance - summary.reservedGoalMinor - summary.obligationsMinor
+              let snap = try? snapshot(state, today: today), let onHand = snap.freeMinor else { return nil }
+        let free = onHand - snap.unpaidPaymentsMinor
         let amount = freeOfferAmount(freeMinor: free)
         return amount > 0 ? FreeBalanceOffer(freeMinor: free, suggestedMinor: amount, month: month) : nil
     }
@@ -678,11 +743,76 @@ public enum FinanceBudgeting {
         try updateBudget(state) { $0.freeOfferMonths = ($0.freeOfferMonths ?? []) + [month] }
     }
 
-    /// Moves money into an envelope. Nothing moves in the bank; the amount only stops being «Чистыми».
+    /// The parts of one envelope: its accounts in their own order, then outside them, then the rest nobody placed.
+    /// A part on an account that is not here (its record may still be loading) counts as not placed.
+    public static func envelopePlaces(_ goal: FinanceRecord, in state: FinanceState) -> [(place: EnvelopePlace, minor: Int64)] {
+        let parts = state.budget?.envelopeParts?[goal.id] ?? [:]
+        var list: [(place: EnvelopePlace, minor: Int64)] = (state.ledger?.accounts ?? [])
+            .compactMap { a in parts[a.id].map { (place: EnvelopePlace.account(a.id), minor: $0) } }
+        if let outside = goal.outsideMinor, outside > 0 { list.append((.outside, outside)) }
+        let rest = (goal.savedMinor ?? 0) - list.reduce(0) { $0 + $1.minor }
+        if rest > 0 { list.append((.unplaced, rest)) }
+        return list
+    }
+
+    /// Where new envelope money goes unless the owner says otherwise: the account the income came to, else the
+    /// «Основной» one, else the ordinary account with the most money.
+    public static func defaultPlace(_ state: FinanceState, incomeId: String? = nil, today: String) -> EnvelopePlace {
+        let ordinary = (state.ledger?.accounts ?? []).filter { !$0.isSavings }
+        if let incomeId, let id = state.records.first(where: { $0.id == incomeId })?.accountId, ordinary.contains(where: { $0.id == id }) {
+            return .account(id)
+        }
+        if let main = ordinary.first(where: { $0.shownTag == FinanceAccount.tags[0] }) { return .account(main.id) }
+        let richest = ordinary.max { (FinanceLedger.balance($0, on: today, in: state) ?? 0) < (FinanceLedger.balance($1, on: today, in: state) ?? 0) }
+        return richest.map { .account($0.id) } ?? .unplaced
+    }
+
+    /// Adds to one part of the envelope (or takes from it); the envelope's total moves with it.
+    private static func shift(_ state: inout FinanceState, _ i: Int, _ place: EnvelopePlace, by delta: Int64) {
+        state.records[i].savedMinor = (state.records[i].savedMinor ?? 0) + delta
+        switch place {
+        case .unplaced: break
+        case .outside: state.records[i].outsideMinor = (state.records[i].outsideMinor ?? 0) + delta
+        case .account(let id):
+            var budget = state.budget ?? FinanceBudget()
+            var parts = budget.envelopeParts ?? [:]
+            parts[state.records[i].id, default: [:]][id, default: 0] += delta
+            budget.envelopeParts = parts
+            state.budget = budget
+        }
+    }
+
+    private static func held(_ state: FinanceState, _ i: Int, _ place: EnvelopePlace) -> Int64 {
+        envelopePlaces(state.records[i], in: state).first { $0.place == place }?.minor ?? 0
+    }
+
+    private static func logEntry(_ goalId: String, _ amount: Int64, _ place: EnvelopePlace, date: String?, id: String? = nil) -> EnvelopeLogEntry {
+        var entry = EnvelopeLogEntry(id: id ?? "env-" + UUID().uuidString.lowercased(), goalId: goalId, amountMinor: amount, date: date ?? logDate())
+        if place == .outside { entry.outside = true }
+        if case .account(let account) = place { entry.account = account }
+        return entry
+    }
+
+    /// Says where a part of the envelope lies now; its total and its history stay as they are.
+    public static func relocate(_ state: FinanceState, goalId: String, from: EnvelopePlace, to: EnvelopePlace) throws -> FinanceState {
+        var next = try validateFinance(state)
+        guard let i = next.records.firstIndex(where: { $0.id == goalId && $0.kind == "goal" }) else {
+            throw FinanceError.invalidState("Конверта больше нет")
+        }
+        let minor = held(next, i, from)
+        if from == .unplaced {
+            let known = Set((next.ledger?.accounts ?? []).map(\.id))
+            next.budget?.envelopeParts?[goalId] = next.budget?.envelopeParts?[goalId]?.filter { known.contains($0.key) }
+        }
+        shift(&next, i, from, by: -minor)
+        shift(&next, i, to, by: minor)
+        return try validateFinance(next)
+    }
+
+    /// Moves money into an envelope. Nothing moves in the bank; the amount only stops being «Свободно».
     /// With `raiseTarget` an envelope that is full or nearly full grows its target instead of refusing.
-    /// With `outsideAccounts` the money is not on the accounts at all (cash, a deposit), so «Чистыми» stays as it is.
     public static func setAside(_ state: FinanceState, amountMinor: Int64, goalId: String, incomeId: String? = nil,
-                                raiseTarget: Bool = false, outsideAccounts: Bool = false,
+                                raiseTarget: Bool = false, place: EnvelopePlace = .unplaced,
                                 date: String? = nil, lineId: String? = nil) throws -> FinanceState {
         var next = try validateFinance(state)
         guard amountMinor > 0, let i = next.records.firstIndex(where: { $0.id == goalId && $0.kind == "goal" }) else {
@@ -699,16 +829,13 @@ public enum FinanceBudgeting {
             raised = saved - (next.records[i].amountMinor ?? 0)
             next.records[i].amountMinor = saved
         }
-        next.records[i].savedMinor = saved
-        if outsideAccounts {
-            next.records[i].outsideMinor = (next.records[i].outsideMinor ?? 0) + amountMinor
-        }
+        shift(&next, i, place, by: amountMinor)
         var budget = next.budget ?? FinanceBudget()
         budget.savingsGoalId = goalId
         if let incomeId { budget.handledIncomes = (budget.handledIncomes ?? []) + [incomeId] }
-        budget.envelopeLog = (budget.envelopeLog ?? []) + [EnvelopeLogEntry(
-            id: lineId ?? "env-" + UUID().uuidString.lowercased(), goalId: goalId, amountMinor: amountMinor,
-            date: date ?? logDate(), outside: outsideAccounts ? true : nil, raisedTargetMinor: raised > 0 ? raised : nil)]
+        var entry = logEntry(goalId, amountMinor, place, date: date, id: lineId)
+        if raised > 0 { entry.raisedTargetMinor = raised }
+        budget.envelopeLog = (budget.envelopeLog ?? []) + [entry]
         next.budget = budget
         return try validateFinance(next)
     }
@@ -754,8 +881,8 @@ public enum FinanceBudgeting {
         return try validateFinance(next)
     }
 
-    /// «Куплено»: what the envelope held for the item leaves it as a withdrawal (accounts part first), the target
-    /// shrinks by the item, and the item stays in the list struck through.
+    /// «Куплено»: what the envelope held for the item leaves it as withdrawals (the accounts first, outside money
+    /// last), the target shrinks by the item, and the item stays in the list struck through.
     public static func markItemBought(_ state: FinanceState, goalId: String, itemId: String,
                                       date: String? = nil) throws -> FinanceState {
         var next = try validateFinance(state)
@@ -763,11 +890,13 @@ public enum FinanceBudgeting {
               let fill = itemFills(next.records[i]).first(where: { $0.item.id == itemId }), fill.item.bought != true else {
             throw FinanceError.invalidState("Этой позиции уже нет")
         }
-        let outside = next.records[i].outsideMinor ?? 0
-        let fromAccounts = min(fill.filledMinor, (next.records[i].savedMinor ?? 0) - outside)
-        let fromOutside = fill.filledMinor - fromAccounts
-        if fromAccounts > 0 { next = try withdraw(next, amountMinor: fromAccounts, goalId: goalId, date: date) }
-        if fromOutside > 0 { next = try withdraw(next, amountMinor: fromOutside, goalId: goalId, outsideAccounts: true, date: date) }
+        var left = fill.filledMinor
+        let places = envelopePlaces(next.records[i], in: next)
+        for part in places.filter({ $0.place != .outside }) + places.filter({ $0.place == .outside }) where left > 0 {
+            let amount = min(left, part.minor)
+            next = try withdraw(next, amountMinor: amount, goalId: goalId, place: part.place, date: date)
+            left -= amount
+        }
         let saved = next.records[i].savedMinor ?? 0
         next.records[i].amountMinor = max((next.records[i].amountMinor ?? 0) - fill.item.amountMinor, saved, 1)
         var items = next.records[i].items ?? []
@@ -790,16 +919,20 @@ public enum FinanceBudgeting {
             throw FinanceError.invalidState("Этой записи уже нет")
         }
         let line = log[li]
-        let outside = line.outside == true
+        var place: EnvelopePlace = line.outside == true ? .outside : .unplaced
+        if let account = line.account, (next.ledger?.accounts ?? []).contains(where: { $0.id == account }) { place = .account(account) }
         let amount = abs(line.amountMinor)
         let saved = next.records[i].savedMinor ?? 0
-        let held = next.records[i].outsideMinor ?? 0
         if line.amountMinor > 0 {
-            guard (outside ? held : saved - held) >= amount else {
+            // Money put in before its place was chosen may lie on an account by now.
+            if place == .unplaced, held(next, i, place) < amount,
+               let other = envelopePlaces(next.records[i], in: next).first(where: { $0.place != .outside && $0.minor >= amount }) {
+                place = other.place
+            }
+            guard held(next, i, place) >= amount else {
                 throw FinanceError.invalidAmount("В конверте уже меньше, чем было отложено этой записью")
             }
-            next.records[i].savedMinor = saved - amount
-            if outside { next.records[i].outsideMinor = held - amount > 0 ? held - amount : nil }
+            shift(&next, i, place, by: -amount)
             if let raised = line.raisedTargetMinor, raised > 0 {
                 let target = next.records[i].amountMinor ?? 0
                 next.records[i].amountMinor = max(target - raised, saved - amount, 1)
@@ -807,38 +940,25 @@ public enum FinanceBudgeting {
         } else {
             let (back, overflow) = saved.addingReportingOverflow(amount)
             guard !overflow, isValidMoney(back) else { throw FinanceError.invalidAmount("Слишком большая сумма") }
-            next.records[i].savedMinor = back
             if back > (next.records[i].amountMinor ?? 0) { next.records[i].amountMinor = back }
-            if outside { next.records[i].outsideMinor = held + amount }
+            shift(&next, i, place, by: amount)
         }
         log.remove(at: li)
         next.budget?.envelopeLog = log.isEmpty ? nil : log
         return try validateFinance(next)
     }
 
-    /// Takes money back out of an envelope: from the part on the accounts (it becomes «Чистыми» again) or from the
-    /// part kept outside them (nothing on the accounts changes).
+    /// Takes money back out of one part of an envelope.
     public static func withdraw(_ state: FinanceState, amountMinor: Int64, goalId: String,
-                                outsideAccounts: Bool = false, date: String? = nil) throws -> FinanceState {
+                                place: EnvelopePlace = .unplaced, date: String? = nil) throws -> FinanceState {
         var next = try validateFinance(state)
         guard amountMinor > 0, let i = next.records.firstIndex(where: { $0.id == goalId && $0.kind == "goal" }) else {
             throw FinanceError.invalidAmount("Нельзя забрать больше, чем отложено")
         }
-        let saved = next.records[i].savedMinor ?? 0
-        let outside = next.records[i].outsideMinor ?? 0
-        let available = outsideAccounts ? outside : saved - outside
-        guard available >= amountMinor else {
-            throw FinanceError.invalidAmount(outsideAccounts ? "Вне счетов отложено меньше" : "Со счетов отложено меньше")
-        }
-        next.records[i].savedMinor = saved - amountMinor
-        if outsideAccounts {
-            let left = outside - amountMinor
-            next.records[i].outsideMinor = left > 0 ? left : nil
-        }
+        guard held(next, i, place) >= amountMinor else { throw FinanceError.invalidAmount("Здесь отложено меньше") }
+        shift(&next, i, place, by: -amountMinor)
         var budget = next.budget ?? FinanceBudget()
-        budget.envelopeLog = (budget.envelopeLog ?? []) + [EnvelopeLogEntry(
-            id: "env-" + UUID().uuidString.lowercased(), goalId: goalId, amountMinor: -amountMinor,
-            date: date ?? logDate(), outside: outsideAccounts ? true : nil)]
+        budget.envelopeLog = (budget.envelopeLog ?? []) + [logEntry(goalId, -amountMinor, place, date: date)]
         next.budget = budget
         return try validateFinance(next)
     }
@@ -869,6 +989,7 @@ public enum FinanceBudgeting {
     public static func ledger(_ state: FinanceState, filter: LedgerFilter = LedgerFilter()) -> [LedgerDay] {
         let imports = importsById(state)
         let query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let spending = Set(state.records.filter { $0.kind == "expense" }.map(\.id))
         var picked: [(index: Int, entry: LedgerEntry)] = []
         for (index, r) in state.records.enumerated() where r.kind == "income" || r.kind == "expense" {
             guard let date = r.date else { continue }
@@ -876,6 +997,8 @@ public enum FinanceBudgeting {
             let src = source(of: r, imports: imports)
             if let wanted = filter.source, wanted != src { continue }
             let own = isOwnTransfer(r)
+            // A transfer between two own accounts is one line, the side it left from; with one bank picked, its own side.
+            if own, filter.source == nil, r.kind == "income", r.transfer != nil, let other = r.pairedWith, spending.contains(other) { continue }
             switch filter.kind {
             case .all: break
             case .expense: if r.kind != "expense" || own { continue }
@@ -904,6 +1027,13 @@ public enum FinanceBudgeting {
                 let amount = item.entry.record.amountMinor ?? 0
                 days[last].netMinor += item.entry.record.kind == "income" ? amount : -amount
             }
+        }
+        guard filter.kind == .all, filter.category == nil, filter.source == nil, query.isEmpty else { return days }
+        for move in (state.budget?.envelopeLog ?? []).reversed() where filter.month.map({ move.date.hasPrefix($0) }) ?? true {
+            if !days.contains(where: { $0.date == move.date }) {
+                days.insert(LedgerDay(date: move.date, entries: [], netMinor: 0), at: days.firstIndex { $0.date < move.date } ?? days.endIndex)
+            }
+            if let i = days.firstIndex(where: { $0.date == move.date }) { days[i].moves.append(move) }
         }
         return days
     }
@@ -1155,10 +1285,12 @@ public enum FinanceBudgeting {
         if let snap = try? snapshot(state, today: today) {
             lines.append("")
             if let onAccounts = snap.onAccountsMinor { lines.append("На счетах: \(money(onAccounts)) (на \(snap.asOf ?? today)).") }
-            let outside = state.records.filter { $0.kind == "goal" }.reduce(Int64(0)) { $0 + ($1.outsideMinor ?? 0) }
-            let outsideNote = outside > 0 ? ", ещё \(money(outside)) вне счетов (наличные, вклад)" : ""
-            lines.append("Отложено на счетах: \(money(snap.reservedMinor))\(outsideNote). Откладываю \(state.budget?.savePercent ?? defaultSavePercent)% от каждого дохода.")
-            if let clean = snap.cleanMinor { lines.append("Свободно после всех планов: \(money(clean)).") }
+            let outside = snap.setAside.outsideMinor
+            let outsideNote = outside > 0 ? ", из них \(money(outside)) вне счетов (наличные, вклад)" : ""
+            lines.append("Отложено: \(money(snap.setAside.totalMinor))\(outsideNote). Откладываю \(state.budget?.savePercent ?? defaultSavePercent)% от каждого дохода.")
+            if let free = snap.freeMinor, let perDay = snap.perDayMinor {
+                lines.append("Свободно: \(money(free)), до конца месяца платежей на \(money(snap.unpaidPaymentsMinor)), в день выходит \(money(perDay)).")
+            }
         }
         let found = hints(state, today: today)
         if !found.isEmpty {
