@@ -156,8 +156,7 @@ struct ActiveWorkoutView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .frame(minHeight: DS.Metrics.minHitTarget)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DS.Colors.hairline, lineWidth: 1.5))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .block(radius: 14)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(title)

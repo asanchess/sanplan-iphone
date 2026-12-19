@@ -129,8 +129,7 @@ struct MoneyOutlineButton: View {
             }
             .foregroundColor(DS.Colors.textPrimary)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(DS.Colors.hairline, lineWidth: 1.5))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .block(radius: 18)
         }
         .buttonStyle(PressScaleStyle())
         .disabled(isLoading)

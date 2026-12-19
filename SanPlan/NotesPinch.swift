@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Two fingers on a ScrollView. The scroll view takes the fingers away from SwiftUI's `MagnifyGesture`,
-/// so the pinch is UIKit's and is recognized together with scrolling (see also `HorizontalSwipe`).
+/// Two fingers on a ScrollView, recognized together with its scrolling and reported while the fingers move
+/// (UIKit for the same reason as `HorizontalSwipe`).
 struct NotesPinch: UIGestureRecognizerRepresentable {
     /// 1 is the distance the fingers started with.
     var onScale: (CGFloat) -> Void

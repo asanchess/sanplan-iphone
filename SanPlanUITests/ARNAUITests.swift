@@ -415,8 +415,10 @@ final class ARNAUITests: XCTestCase {
         let view = app.buttons["notes-view"]
         XCTAssertTrue(view.waitForExistence(timeout: 10), "View button missing")
         XCTAssertTrue(waitUntil(5) { self.value(of: view).hasPrefix("Крупные") }, "value: \(value(of: view))")
-        let list = app.scrollViews.firstMatch
-        list.pinch(withScale: 0.4, velocity: -1)
+        // On a card, not on the whole list: the list lies under the tab bar, and a finger that starts there is not the list's.
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'note-card-' AND label CONTAINS 'Список покупок'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Card missing")
+        card.pinch(withScale: 0.4, velocity: -1)
         XCTAssertTrue(waitUntil(5) { self.value(of: view).hasPrefix("Мелкие") }, "Pinch did not make three columns: \(value(of: view))")
         XCTAssertTrue(view.isHittable, "The pinch opened a note")
         view.tap()
