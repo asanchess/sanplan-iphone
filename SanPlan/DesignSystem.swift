@@ -362,11 +362,8 @@ struct SectionBackdrop: View {
 
     var body: some View {
         DS.Colors.canvas
-            .overlay(alignment: .top) {
-                RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210)
-                    .frame(height: 210)
-            }
-            .clipped()
+            // No height of its own: as the strip under the clock it would lie over the first 210 pt of the screen.
+            .overlay(RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210))
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
