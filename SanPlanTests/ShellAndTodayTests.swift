@@ -14,6 +14,12 @@ final class ShellAndTodayTests: XCTestCase {
         XCTAssertNil(ArnaTabBar.tab(at: 10, width: 300, tabs: []))
     }
 
+    func testTheBarFloatsCloseToTheScreenEdge() {
+        XCTAssertEqual(34 + ArnaTabBar.bottomPadding(safeArea: 34), 21, "a phone with the home indicator")
+        XCTAssertEqual(ArnaTabBar.bottomPadding(safeArea: 336), -13, "while the keyboard is leaving")
+        XCTAssertEqual(ArnaTabBar.bottomPadding(safeArea: 0), 8, "a phone with a button")
+    }
+
     func testTimeLeftIsSaidInHoursAndMinutes() {
         XCTAssertEqual(TodayFormat.until(660, now: 620), "через 40 мин")
         XCTAssertEqual(TodayFormat.until(660, now: 530), "через 2 ч 10 мин")

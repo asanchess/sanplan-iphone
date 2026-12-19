@@ -61,6 +61,10 @@ struct ArnaTabBar: View {
         return tabs[min(max(Int(x / width * CGFloat(tabs.count)), 0), tabs.count - 1)]
     }
 
+    /// From the safe area to the bar, so that it floats 21 pt above the screen's edge like the system's bar in iOS 26.
+    /// Never lower than the home indicator allows (the keyboard also counts as safe area), and 8 pt on a phone without one.
+    static func bottomPadding(safeArea: CGFloat) -> CGFloat { min(max(21 - safeArea, -13), 8) }
+
     /// The room for the name inside the lens, 5 pt off its edge on each side, for a bar this wide on screen.
     static func nameWidth(bar: CGFloat, tabs: Int) -> CGFloat {
         (bar - 2 * (5 + spill)) / CGFloat(max(tabs, 1)) + 2 * spill - 10

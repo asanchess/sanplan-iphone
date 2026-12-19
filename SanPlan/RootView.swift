@@ -51,6 +51,8 @@ public struct RootView: View {
     @State private var bobikShot: BobikShot? = nil
     @State private var keyboardVisible = false
     @State private var tabBarHeight: CGFloat = 0
+    /// The home indicator's strip; the bar reaches into it, as the system's own does.
+    @State private var safeBottom: CGFloat = 34
     @State private var mounted: Set<MainTab> = []
     @ObservedObject private var undoCenter = UndoCenter.shared
     @ObservedObject private var reviewNotifications = ReviewNotifications.shared
@@ -360,13 +362,14 @@ public struct RootView: View {
                 }
                 .padding(.horizontal, DS.Metrics.screenGutter)
                 .padding(.top, 6)
-                .padding(.bottom, 4)
+                .padding(.bottom, ArnaTabBar.bottomPadding(safeArea: safeBottom))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
                 // The tour picks the tab itself; a stray tap must not take the person away from it.
                 .allowsHitTesting(!tour.isActive)
                 .animation(.easeInOut(duration: 0.3), value: tour.isActive)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
         .onChange(of: selectedTab, initial: true) { _, tab in
             mounted.insert(tab)
             // An unfinished phrase is on screen when the person comes back to it.
