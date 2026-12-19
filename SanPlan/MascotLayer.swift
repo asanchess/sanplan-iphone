@@ -128,7 +128,7 @@ struct PetLayer: View {
     @State private var facingLeft = false
     /// The sheet of a tap is open.
     @State private var asking = false
-    /// «Да»: the tour starts when the sheet is gone.
+    /// «Да»: the tour starts when the sheet is gone, not under it.
     @State private var wantsTour = false
     @State private var grab: CGSize?
     /// The screen as it was when the finger took the hero: under the finger it would hide its own landing place.
@@ -237,13 +237,16 @@ struct PetLayer: View {
         .coordinateSpace(NamedCoordinateSpace.named(Self.space))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { layerFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
-        .sheet(isPresented: $asking, onDismiss: {
+        .fullScreenCover(isPresented: $asking, onDismiss: {
             settling += 1
             guard wantsTour else { return }
             wantsTour = false
             TourCenter.shared.start(.section(TourSection(tab: tab)))
         }) {
-            MascotAskSheet(tab: tab, inputs: inputs, dictation: dictation, data: askData) { wantsTour = true }
+            MascotAskSheet(tab: tab, inputs: inputs, dictation: dictation, data: askData) { explain in
+                wantsTour = explain
+                show(false)
+            }
         }
         .onChange(of: tick) { _, _ in wander() }
         .onChange(of: ledges.tick) { _, _ in ledgeMoved() }
@@ -396,7 +399,14 @@ struct PetLayer: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         // It waits where it was tapped.
         if let move, move.walking { stop(at: move) }
-        asking = true
+        show(true)
+    }
+
+    /// The panel slides by itself; the cover under it comes and goes at once.
+    private func show(_ on: Bool) {
+        var plain = Transaction()
+        plain.disablesAnimations = true
+        withTransaction(plain) { asking = on }
     }
 
     /// Ends a walk where the hero is now, still on its edge.

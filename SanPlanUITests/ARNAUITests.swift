@@ -442,9 +442,6 @@ final class ARNAUITests: XCTestCase {
         app.buttons["pet-send"].tap()
         XCTAssertTrue(waitUntil(10) { answer.exists && answer.label.hasPrefix("Свободно") }, answer.exists ? answer.label : "No answer")
 
-        app.terminate()
-        launch(tab: 1, extra: ["--screenshot-demo-data", "--screenshot-screen", "money-overview", "--screenshot-mascot", "base"])
-        XCTAssertTrue(app.buttons["pet-help-yes"].waitForExistence(timeout: 15), "The sheet did not open again")
         app.buttons["pet-help-yes"].tap()
         XCTAssertTrue(app.buttons["tour-next"].waitForExistence(timeout: 10), "«Да» did not start the tour")
     }

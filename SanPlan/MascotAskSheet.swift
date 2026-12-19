@@ -2,61 +2,90 @@ import SwiftUI
 
 /// What a tap on the mascot opens (docs/design/ui-2026-12/07-mascot.webp): the mascot sits on the edge of a panel that offers
 /// to explain the screen or takes a question. Each question stands alone, so only the last one is shown.
+/// A clear full-screen cover, not a sheet: iOS puts its own glass card under a sheet and cuts the mascot off at its edge.
 struct MascotAskSheet: View {
     let tab: MainTab
     @ObservedObject var inputs: InputDrafts
     @ObservedObject var dictation: SpeechDictation
     let data: () -> AskData
-    let onExplain: () -> Void
+    /// Takes the cover away; true: «Да», explain the screen.
+    let onClose: (Bool) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
     @State private var question: String?
     /// nil while the answer is on its way.
     @State private var answer: HelpAnswer?
     @State private var height: CGFloat = 520
+    @State private var shown = false
+    @State private var pulled: CGFloat = 0
+    /// Everything fits, so a drag pulls the window down instead of scrolling it.
+    @State private var fits = true
 
     private var draft: String { inputs.ask.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var listening: Bool { dictation.isListening(to: .ask) }
     private var waiting: Bool { question != nil && answer == nil }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                hero
-                panel
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(shown ? 0.55 : 0)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+                .accessibilityHidden(true)
+            // Scrolls only when large text or the keyboard leaves no room.
+            ScrollView {
+                VStack(spacing: 0) {
+                    hero
+                    panel
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 12)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .padding(.horizontal, 8)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .frame(maxHeight: height)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fits = $0 > height - 1 }
+            .offset(y: shown || reduceMotion ? pulled : height + 80)
+            .opacity(shown || !reduceMotion ? 1 : 0)
+            .highPriorityGesture(DragGesture(minimumDistance: 14)
+                .onChanged { pulled = max($0.translation.height, 0) }
+                .onEnded { value in
+                    if value.predictedEndTranslation.height > 140 { close() } else { withAnimation(.spring(duration: 0.3)) { pulled = 0 } }
+                }, including: fits && !focused ? .all : .subviews)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
-        .presentationDetents([.height(height)])
+        .ignoresSafeArea(.container, edges: .bottom)
         .presentationBackground(.clear)
-        .presentationDragIndicator(.hidden)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: focused)
+        .accessibilityAction(.escape) { close() }
+        .onAppear { withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.38, bounce: 0.12)) { shown = true } }
         .onDisappear { if listening { dictation.stop() } }
         .task { if let asked = ScreenshotRoute.question { send(asked) } }
     }
 
-    /// Seated in every look; the picture's empty upper half stays above the frame.
+    private func close(explain: Bool = false) {
+        guard shown else { return }
+        focused = false
+        withAnimation(.easeIn(duration: reduceMotion ? 0.15 : 0.22)) { shown = false } completion: { onClose(explain) }
+    }
+
+    /// The walking mascot's seated picture, in the worn look; its empty upper half stays above the frame.
     private var hero: some View {
-        Image(MascotWardrobe.shared.heroImage(.rest))
+        Image(MascotWardrobe.shared.frame(MascotPoseKey.rest.rawValue) ?? MascotWardrobe.shared.heroImage(.rest))
             .resizable()
             .scaledToFit()
-            .frame(height: 170)
-            .frame(maxWidth: .infinity, minHeight: 106, maxHeight: 106, alignment: .bottomLeading)
-            .padding(.leading, 8)
+            .frame(height: 200)
+            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 100, alignment: .bottomLeading)
             .contentShape(Rectangle())
-            .onTapGesture { dismiss() }
-            .padding(.bottom, -14)
+            .onTapGesture { close() }
+            .padding(.bottom, -18)
             .zIndex(1)
             .accessibilityHidden(true)
     }
 
     private var panel: some View {
-        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
         return VStack(spacing: 14) {
             if let question {
                 exchange(question)
@@ -87,15 +116,12 @@ struct MascotAskSheet: View {
     private var explain: some View {
         VStack(spacing: 14) {
             Text("Объяснить этот экран?")
-                .font(DS.Fonts.display(22, relativeTo: .title2))
+                .font(DS.Fonts.display(26, relativeTo: .title))
                 .foregroundColor(DS.Colors.textPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 10) {
-                Button {
-                    onExplain()
-                    dismiss()
-                } label: {
+                Button { close(explain: true) } label: {
                     Text("Да")
                         .font(DS.Fonts.text(17, .bold))
                         .foregroundColor(DS.Colors.ink)
@@ -104,7 +130,7 @@ struct MascotAskSheet: View {
                         .contentShape(Capsule())
                 }
                 .accessibilityIdentifier("pet-help-yes")
-                Button { dismiss() } label: {
+                Button { close() } label: {
                     Text("Нет")
                         .font(DS.Fonts.text(17, .bold))
                         .foregroundColor(DS.Colors.textPrimary)
@@ -134,7 +160,7 @@ struct MascotAskSheet: View {
         return VStack(spacing: 8) {
             HStack(spacing: 8) { ForEach(ready.prefix(2), id: \.self) { chip($0).frame(maxWidth: .infinity) } }
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(ready.dropFirst(2), id: \.self) { chip($0) }
+            ForEach(ready.dropFirst(2), id: \.self) { chip($0).fixedSize(horizontal: false, vertical: true).containerRelativeFrame(.horizontal) { width, _ in width * 0.6 } }
         }
     }
 
@@ -183,6 +209,10 @@ struct MascotAskSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                HStack(spacing: 8) {
+                    followUp("Объяснить экран") { close(explain: true) }.accessibilityIdentifier("pet-help-yes")
+                    followUp("Закрыть") { close() }.accessibilityIdentifier("pet-help-no")
+                }
             } else {
                 HStack(spacing: 10) {
                     ProgressView().tint(tab.accent)
@@ -192,6 +222,18 @@ struct MascotAskSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func followUp(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .pill()
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
     }
 
     private func send(_ text: String) {
@@ -211,8 +253,7 @@ struct MascotAskSheet: View {
     // MARK: The field
 
     private var field: some View {
-        let empty = draft.isEmpty
-        return HStack(spacing: 2) {
+        HStack(spacing: 2) {
             TextField("Вопрос о приложении", text: Binding(get: { inputs.ask }, set: { inputs.edit(String($0.prefix(AppHelp.maxLength)), for: .ask) }),
                       prompt: Text("Вопрос о приложении").foregroundColor(DS.Colors.textSecondary))
                 .font(DS.Fonts.text(17, .medium))
@@ -232,17 +273,19 @@ struct MascotAskSheet: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(listening ? "Остановить диктовку" : "Диктовать вопрос")
-            Button { send(draft) } label: {
+            Rectangle().fill(DS.Colors.hairline).frame(width: 1, height: 26).padding(.trailing, 4)
+            // With nothing to send it opens the keyboard.
+            Button { if draft.isEmpty { focused = true } else { send(draft) } } label: {
                 Image(systemName: "paperplane.fill")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(empty ? DS.Colors.textSecondary : DS.Colors.ink)
-                    .frame(width: 40, height: 40)
-                    .background(empty ? AnyShapeStyle(DS.Colors.hairline) : AnyShapeStyle(tab.accent.satin), in: Circle())
+                    .foregroundColor(DS.Colors.ink)
+                    .frame(width: 42, height: 42)
+                    .background(tab.accent.satin, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(PressScaleStyle())
-            .disabled(empty || waiting)
+            .disabled(waiting)
             .accessibilityLabel("Спросить")
             .accessibilityIdentifier("pet-send")
         }
