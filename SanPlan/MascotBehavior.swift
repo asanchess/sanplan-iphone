@@ -175,7 +175,7 @@ enum MascotSpots {
     /// Every place on these edges, with how much it covers.
     static func find(ledges: [(id: UUID?, frame: CGRect)], size: CGSize, bounds: CGRect, avoid: [CGRect],
                      busy: (CGRect) -> Double) -> [MascotSpot] {
-        let taken = avoid + ledges.map(\.frame).filter { $0.height <= row }
+        let taken = avoid + ledges.map { $0.frame }.filter { $0.height <= row }
         return ledges.flatMap { ledge -> [MascotSpot] in
             let left = max(ledge.frame.minX + 4, bounds.minX), right = min(ledge.frame.maxX - 4, bounds.maxX) - size.width
             guard left <= right else { return [] }
