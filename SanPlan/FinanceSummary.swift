@@ -88,8 +88,10 @@ public enum FinanceSummaries {
     public static func canSpendToday(_ state: FinanceState, on today: String) -> CanSpendToday? {
         guard isValidDateString(today), let snap = try? FinanceBudgeting.snapshot(state, today: today),
               let free = snap.freeMinor, let perDay = snap.perDayMinor else { return nil }
+        // Paid from an «Откладываю» account: it took nothing from «Свободно».
+        let savings = Set((state.ledger?.accounts ?? []).filter(\.isSavings).map(\.id))
         let spent = FinanceBudgeting.flexibleExpenses(state, month: String(today.prefix(7)), upTo: today)
-            .filter { $0.date == today && !FinanceBudgeting.isOwnTransfer($0) }
+            .filter { $0.date == today && !FinanceBudgeting.isOwnTransfer($0) && !savings.contains($0.accountId ?? "") }
             .reduce(Int64(0)) { $0 + ($1.amountMinor ?? 0) }
         let morning = max(0, free + spent - snap.unpaidPaymentsMinor) / Int64(snap.daysLeft)
         var basis = "Свободно \(FinanceBudgeting.money(free))"

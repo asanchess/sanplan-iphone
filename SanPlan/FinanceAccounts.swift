@@ -633,7 +633,10 @@ public enum FinanceLedger {
 
     public static func deleteAccount(_ id: String, in state: FinanceState) throws -> FinanceState {
         guard canDelete(id, in: state) else { throw FinanceError.invalidState("На счёте есть операции: его можно объединить с другим") }
-        return try change(state) { ledger, _ in ledger.accounts.removeAll { $0.id == id } }
+        return try change(state) { ledger, next in
+            ledger.accounts.removeAll { $0.id == id }
+            next.budget?.dropEnvelopeParts(on: id)
+        }
     }
 
     /// «Принять остаток банка».
@@ -714,6 +717,7 @@ public enum FinanceLedger {
                 ledger.accounts[i].anchorDate = from.anchorDate
                 ledger.accounts[i].anchorSeen = from.anchorSeen
             }
+            if ledger.accounts[i].tag == nil { ledger.accounts[i].tag = from.tag }
             ledger.accounts.removeAll { $0.id == source }
             func moved(_ fp: String) -> String { fp.hasPrefix(source + ":") ? target + fp.dropFirst(source.count) : fp }
             for k in next.records.indices {

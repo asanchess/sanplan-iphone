@@ -135,6 +135,12 @@ public struct FinanceBudget: Codable, Equatable {
         return out == FinanceBudget() ? nil : out
     }
 
+    /// The account is gone: the envelope money that lay on it waits for a new place.
+    mutating func dropEnvelopeParts(on account: String) {
+        guard let parts = envelopeParts else { return }
+        envelopeParts = parts.mapValues { $0.filter { $0.key != account } }
+    }
+
     /// Two accounts became one: the envelope money of the first lies on the second.
     mutating func moveEnvelopeParts(from source: String, to target: String) {
         for goal in envelopeParts?.keys.sorted() ?? [] {
@@ -793,13 +799,26 @@ public enum FinanceBudgeting {
         return entry
     }
 
-    /// Says where a part of the envelope lies now; its total and its history stay as they are.
+    /// Where the money of one history line lies; an account that is gone leaves it without a place.
+    private static func linePlace(_ line: EnvelopeLogEntry, in state: FinanceState) -> EnvelopePlace {
+        if let account = line.account, (state.ledger?.accounts ?? []).contains(where: { $0.id == account }) { return .account(account) }
+        return line.outside == true ? .outside : .unplaced
+    }
+
+    /// Says where a part of the envelope lies now; its total stays, and its history lines follow, so they can still be undone.
     public static func relocate(_ state: FinanceState, goalId: String, from: EnvelopePlace, to: EnvelopePlace) throws -> FinanceState {
         var next = try validateFinance(state)
         guard let i = next.records.firstIndex(where: { $0.id == goalId && $0.kind == "goal" }) else {
             throw FinanceError.invalidState("Конверта больше нет")
         }
         let minor = held(next, i, from)
+        if var log = next.budget?.envelopeLog {
+            for k in log.indices where log[k].goalId == goalId && linePlace(log[k], in: next) == from {
+                log[k].outside = to == .outside ? true : nil
+                if case .account(let id) = to { log[k].account = id } else { log[k].account = nil }
+            }
+            next.budget?.envelopeLog = log
+        }
         if from == .unplaced {
             let known = Set((next.ledger?.accounts ?? []).map(\.id))
             let parts = next.budget?.envelopeParts?[goalId]?.filter { known.contains($0.key) }
@@ -920,8 +939,7 @@ public enum FinanceBudgeting {
             throw FinanceError.invalidState("Этой записи уже нет")
         }
         let line = log[li]
-        var place: EnvelopePlace = line.outside == true ? .outside : .unplaced
-        if let account = line.account, (next.ledger?.accounts ?? []).contains(where: { $0.id == account }) { place = .account(account) }
+        var place = linePlace(line, in: next)
         let amount = abs(line.amountMinor)
         let saved = next.records[i].savedMinor ?? 0
         if line.amountMinor > 0 {

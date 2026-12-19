@@ -155,6 +155,25 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertEqual(parts.values.reduce(0, +), 40_000_00, "the parts never hold more than the envelope")
     }
 
+    func testMovedEnvelopeMoneyCanBeUndoneAndADeletedAccountLetsItsPartGo() throws {
+        var state = try wallet()
+        let cash = try id("Наличка", state), deposit = try id("Депозит", state)
+        state = try FinanceBudgeting.setAside(state, amountMinor: 30_000_00, goalId: "cushion", place: .account(cash))
+        state = try FinanceBudgeting.relocate(state, goalId: "cushion", from: .account(cash), to: .account(deposit))
+        let line = try XCTUnwrap(FinanceBudgeting.envelopeHistory(state, goalId: "cushion").first)
+        XCTAssertEqual(line.account, deposit, "the history line follows its money")
+        let undone = try FinanceBudgeting.undoEnvelopeLine(state, lineId: line.id)
+        XCTAssertEqual(undone.records.first { $0.id == "cushion" }?.savedMinor, 0)
+        XCTAssertNil(undone.budget?.envelopeParts)
+
+        var budget = try XCTUnwrap(state.budget)
+        budget.dropEnvelopeParts(on: deposit)
+        state.budget = budget
+        state = try validateFinance(state)
+        XCTAssertNil(state.budget?.envelopeParts)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").setAside.unplacedMinor, 30_000_00, "no money is lost, it waits for a place")
+    }
+
     func testPlacesOfEnvelopesSurviveTheCloud() throws {
         var state = try wallet()
         state = try FinanceBudgeting.setAside(state, amountMinor: 30_000_00, goalId: "cushion", place: .account(id("Наличка", state)))
