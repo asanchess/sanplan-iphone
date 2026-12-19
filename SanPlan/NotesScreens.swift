@@ -72,7 +72,7 @@ struct NotesListView: View {
     @State private var openMonths: Set<String> = []
     @AppStorage("notes.columns") private var chosenColumns = 2
     /// Two fingers are on the cards: lifting them must not open a note.
-    @GestureState private var pinching = false
+    @State private var pinching = false
     @Environment(\.sectionAccent) private var accent
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -141,11 +141,11 @@ struct NotesListView: View {
             }
             .tourScrollHost()
             .scrollDismissesKeyboard(.interactively)
-            .simultaneousGesture(MagnifyGesture()
-                .updating($pinching) { _, state, _ in state = true }
-                .onEnded { pinch in
-                    if pinch.magnification < 0.85 { setColumns(3) } else if pinch.magnification > 1.15 { setColumns(2) }
-                })
+            // Two fingers would also drag the list.
+            .scrollDisabled(pinching)
+            .gesture(NotesPinch(onScale: { scale in
+                if scale < 0.8 { setColumns(3) } else if scale > 1.25 { setColumns(2) }
+            }, onActive: { pinching = $0 }))
             .refreshable { await store.sync() }
         }
         .shellRoot()

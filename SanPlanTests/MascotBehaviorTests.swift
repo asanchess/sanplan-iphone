@@ -37,6 +37,14 @@ final class MascotBehaviorTests: XCTestCase {
         }
     }
 
+    func testNeverInFrontOfALowBlock() {
+        let button = CGRect(x: 16, y: 300, width: 358, height: 52), card = CGRect(x: 16, y: 362, width: 358, height: 120)
+        let low = UUID(), tall = UUID()
+        let spots = MascotSpots.find(ledges: [(id: low, frame: button), (id: tall, frame: card)], size: size, bounds: bounds, avoid: []) { _ in 0 }
+        XCTAssertFalse(spots.isEmpty)
+        XCTAssertTrue(spots.allSatisfy { $0.ledge == low }, "on the button is fine, over its title is not")
+    }
+
     func testSitsWhereThereIsNoRoomToStand() {
         let card = CGRect(x: 16, y: 300, width: 358, height: 120)
         // A line of text 60 points above the edge: over the head of the sitting hero, across the standing one.

@@ -386,19 +386,20 @@ struct PetLayer: View {
         let y = top >= topY + 8 ? top : min(p.y + size.height + 8, floorY - 8 - h)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Объяснить этот экран?")
-                .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.hex(0x1B1430))
+                .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                answerButton("Да", fill: DS.Colors.hex(0xFFD23F)) { answer(true) }
-                answerButton("Нет", fill: DS.Colors.hex(0xD9CFF5)) { answer(false) }
+                answerButton("Да", text: DS.Colors.ink, fill: tab.accent.vivid) { answer(true) }
+                answerButton("Нет", text: DS.Colors.textPrimary, fill: DS.Colors.surfaceRaised) { answer(false) }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(width: wide, alignment: .leading)
-        .background(DS.Colors.hex(0xF1ECFF), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(DS.Colors.edge, lineWidth: 1))
+        // The finish of `block()`, which would make the bubble one more edge to stand on.
+        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).strokeBorder(Color.litEdge, lineWidth: 1))
         .shadow(color: .black.opacity(0.4), radius: 10, y: 8)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { bubbleSize = $0 }
         .offset(x: x, y: y)
@@ -406,13 +407,14 @@ struct PetLayer: View {
         .transition(.opacity)
     }
 
-    private func answerButton(_ title: String, fill: Color, action: @escaping () -> Void) -> some View {
+    private func answerButton(_ title: String, text: Color, fill: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.hex(0x1B1430))
+                .foregroundColor(text)
                 .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
-                .background(fill, in: RoundedRectangle(cornerRadius: DS.Metrics.innerRadius, style: .continuous))
+                .pill(fill: fill)
+                .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityIdentifier(title == "Да" ? "pet-help-yes" : "pet-help-no")

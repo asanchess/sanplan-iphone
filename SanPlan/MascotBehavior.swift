@@ -156,10 +156,13 @@ enum MascotSpots {
     static let overlap: CGFloat = 5
     /// Busier than this, and something readable would be covered.
     static let free = 0.015
+    /// A block this low is a button or a row to tap: the hero may stand on it, never in front of it.
+    static let row: CGFloat = 64
 
-    /// The part of the picture that is drawn: sitting is about two thirds of the height.
+    /// What must be empty: the drawn part (about half of the width) with air on both sides, so the hero is not squeezed
+    /// between an icon and its text. Sitting is about two thirds of the height.
     static func body(at origin: CGPoint, size: CGSize, tall: Bool) -> CGRect {
-        let width = size.width * 0.62
+        let width = size.width * 0.9
         let height = size.height * (tall ? 0.98 : 0.64)
         return CGRect(x: origin.x + (size.width - width) / 2, y: origin.y + size.height - height,
                       width: width, height: height - overlap - 2)
@@ -172,10 +175,11 @@ enum MascotSpots {
     /// Every place on these edges, with how much it covers.
     static func find(ledges: [(id: UUID?, frame: CGRect)], size: CGSize, bounds: CGRect, avoid: [CGRect],
                      busy: (CGRect) -> Double) -> [MascotSpot] {
-        ledges.flatMap { ledge -> [MascotSpot] in
+        let taken = avoid + ledges.map(\.frame).filter { $0.height <= row }
+        return ledges.flatMap { ledge -> [MascotSpot] in
             let left = max(ledge.frame.minX + 4, bounds.minX), right = min(ledge.frame.maxX - 4, bounds.maxX) - size.width
             guard left <= right else { return [] }
-            func fits(_ body: CGRect) -> Bool { bounds.contains(body) && !avoid.contains { $0.intersects(body) } }
+            func fits(_ body: CGRect) -> Bool { bounds.contains(body) && !taken.contains { $0.intersects(body) } }
             return stride(from: left, through: right, by: 8).compactMap { x in
                 let corner = origin(on: ledge.frame, x: x - ledge.frame.minX, size: size)
                 let sitting = body(at: corner, size: size, tall: false)

@@ -15,7 +15,7 @@ struct ProfileMascotScreen: View {
             VStack(alignment: .leading, spacing: 20) {
                 ProfileHeader(kicker: "Профиль", title: "Маскот", backLabel: "Назад") { dismiss() }
                 ProfileGroup(nil) {
-                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по экрану, отзывается на ваши дела и объясняет экран по нажатию. Частота и тон: Настройки, «Общие»", isOn: $petVisible)
+                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по краям блоков, радуется вашим делам и объясняет экран по нажатию", isOn: $petVisible)
                         .accessibilityIdentifier("pet-toggle")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Размер героя")
@@ -26,7 +26,8 @@ struct ProfileMascotScreen: View {
                             .accessibilityLabel("Размер героя")
                             .accessibilityIdentifier("pet-size")
                     }
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     SectionHeader("Образы")
