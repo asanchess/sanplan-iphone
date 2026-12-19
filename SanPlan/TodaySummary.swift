@@ -228,7 +228,7 @@ public struct SummaryFactRow: Equatable, Identifiable {
 }
 
 public enum SummaryFacts {
-    /// День. `dayLimit` — доля лимитов на день в целых тенге (Деньги), `habitsOpen` — неотмеченные привычки дня.
+    /// День. `dayLimit` — свободные деньги на этот день в целых тенге (Деньги), `habitsOpen` — неотмеченные привычки дня.
     public static func day(_ digest: PeriodDigest, day: String, workouts: [WorkoutRecord], dayLimit: Int64?, habitsOpen: [String]) -> [SummaryFactRow] {
         var rows: [SummaryFactRow] = []
         let p = digest.plans
@@ -256,7 +256,7 @@ public enum SummaryFacts {
         let m = digest.money
         let moneyNote: String
         if let dayLimit, dayLimit > 0 {
-            moneyNote = "Лимит дня \(ReviewFormat.tenge(dayLimit * 100))"
+            moneyNote = "На день выходило \(ReviewFormat.tenge(dayLimit * 100))"
         } else if let top = m.byCategory.first {
             moneyNote = "Больше всего — \(top.name)"
         } else {

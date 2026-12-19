@@ -130,7 +130,7 @@ public struct FinanceScreen: View {
                             if !isEmpty {
                                 MoneyTabTiles(selection: $tab)
                                     .tourTarget("money.sections")
-                                if tab != .overview {
+                                if tab != .overview, snapshot?.freeMinor != nil {
                                     MoneyFreeStrip(snapshot: snapshot, showsPerDay: tab != .saved) { tab = .overview }
                                 }
                             }

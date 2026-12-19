@@ -62,11 +62,13 @@ struct MoneySummaryTab: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(free.map(FinanceText.money) ?? "—")
-                        .font(DS.Fonts.text(48, .heavy, relativeTo: .largeTitle))
-                        .foregroundColor((free ?? 0) < 0 ? DS.Colors.destructive : accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                    if let free {
+                        Text(FinanceText.money(free))
+                            .font(DS.Fonts.text(48, .heavy, relativeTo: .largeTitle))
+                            .foregroundColor(free < 0 ? DS.Colors.destructive : accent)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                    }
                     if let note = warning {
                         Text(note)
                             .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
@@ -241,7 +243,7 @@ struct AccountTile: View {
         let look = MoneyIcon.account(account)
         let free = balance.map { $0 - heldMinor }
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 8) {
                     IconTile(icon: look.icon, color: look.color, size: 38)
                     VStack(alignment: .leading, spacing: 3) {
@@ -266,7 +268,7 @@ struct AccountTile: View {
                     }
                     .lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
                 Text(free.map(FinanceText.money) ?? "Указать остаток")
                     .font(DS.Fonts.text(free == nil ? 14 : 18, .bold))
                     .foregroundColor(free == nil ? DS.Colors.warning : (free ?? 0) < 0 ? DS.Colors.destructive : DS.Colors.textPrimary)

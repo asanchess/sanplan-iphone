@@ -471,6 +471,8 @@ public struct ProfileAvatarButton: View {
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(Color.litEdge, lineWidth: 1.5))
                 .frame(width: 44, height: 44)
+                // The full-body picture is only drawn clipped: without this it takes taps below the circle.
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Профиль и настройки")

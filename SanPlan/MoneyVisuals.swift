@@ -357,7 +357,7 @@ struct MoneyFreeStrip: View {
                 Text("Свободно")
                     .font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
-                Text(snapshot?.freeMinor.map(FinanceText.money) ?? "—")
+                Text(FinanceText.money(snapshot?.freeMinor ?? 0))
                     .font(DS.Fonts.text(17, .bold))
                     .foregroundColor((snapshot?.freeMinor ?? 0) < 0 ? DS.Colors.destructive : DS.Colors.textPrimary)
                 Spacer(minLength: 4)

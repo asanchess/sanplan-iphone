@@ -112,6 +112,8 @@ struct MoneySavedTab: View {
                 }) { id in
                     if let account = savings.first(where: { $0.id == id }) { sheet = .account(account) }
                 }
+                // The pills look 28 pt high and take 44 pt of touch.
+                .padding(.vertical, -8)
             }
         }
     }
@@ -222,9 +224,8 @@ struct EnvelopeCard: View {
                         Text(goal.title)
                             .font(DS.Fonts.text(17, .bold))
                             .foregroundColor(DS.Colors.textPrimary)
-                        Text("\(FinanceText.plain(saved)) из \(FinanceText.money(target))")
+                        (Text("\(FinanceText.plain(saved)) из \(FinanceText.money(target))").foregroundColor(DS.Colors.textPrimary) + due)
                             .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
-                            .foregroundColor(DS.Colors.textPrimary)
                             .minimumScaleFactor(0.8)
                         HStack(spacing: 10) {
                             MoneyBar(fraction: share, height: 10, color: accent.vivid, endColor: DS.Colors.today.vivid)
@@ -253,18 +254,19 @@ struct EnvelopeCard: View {
         .accessibilityHint("Открыть конверт: история, отложить, забрать")
     }
 
+    /// « · к 1 июн», amber with «отстаёт» when the pace is behind.
+    private var due: Text {
+        guard let due = goal.dueDate else { return Text("") }
+        let late = (MoneyVisuals.paceGap(goal: goal, today: today) ?? 0) < 0
+        return Text(" · к \(FinanceText.shortDay(due))" + (late ? ", отстаёт" : "")).foregroundColor(late ? DS.Colors.warning : DS.Colors.textSecondary)
+    }
+
     private var pills: [MoneyPlacePills.Pill] {
-        var list = places.enumerated().map { index, part in
+        places.sorted { $0.minor > $1.minor }.enumerated().map { index, part in
             let look = state.placeLook(part.place)
             return MoneyPlacePills.Pill(id: "\(index)", icon: look.icon, text: look.title + " " + FinanceText.plain(part.minor),
                                         warns: part.place == .unplaced && !state.accountList.isEmpty)
         }
-        if let due = goal.dueDate {
-            let gap = MoneyVisuals.paceGap(goal: goal, today: today) ?? 0
-            list.append(.init(id: "due", icon: "calendar",
-                              text: "к \(FinanceText.shortDay(due))" + (gap < 0 ? ", отстаёт на \(FinanceText.plain(-gap))" : ""), warns: gap < 0))
-        }
-        return list
     }
 }
 
