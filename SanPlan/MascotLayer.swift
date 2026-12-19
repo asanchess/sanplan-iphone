@@ -95,6 +95,9 @@ struct PetLayer: View {
     let tab: MainTab
     /// A sheet of the shell is over the tabs: the hero is not seen, so it does not move.
     let covered: Bool
+    let inputs: InputDrafts
+    let dictation: SpeechDictation
+    let askData: () -> AskData
 
     @AppStorage("pet.visible") private var visible = true
     @AppStorage("pet.hiddenEdge") private var hiddenRaw = ""
@@ -123,10 +126,10 @@ struct PetLayer: View {
     @State private var move: PetMove?
     @State private var pose: MascotPoseKey = .rest
     @State private var facingLeft = false
-    /// «Объяснить этот экран?» is open.
+    /// The sheet of a tap is open.
     @State private var asking = false
-    @State private var askToken = 0
-    @State private var bubbleSize: CGSize = .zero
+    /// «Да»: the tour starts when the sheet is gone.
+    @State private var wantsTour = false
     @State private var grab: CGSize?
     /// The screen as it was when the finger took the hero: under the finger it would hide its own landing place.
     @State private var grabGround: MascotGround?
@@ -145,10 +148,13 @@ struct PetLayer: View {
     /// Something the person did while the hero could not be seen (the «+» sheet, the keyboard): answered when it is back.
     @State private var owed: MascotEvent?
 
-    init(area: CGSize, tab: MainTab, covered: Bool) {
+    init(area: CGSize, tab: MainTab, covered: Bool, inputs: InputDrafts, dictation: SpeechDictation, askData: @escaping () -> AskData) {
         self.area = area
         self.tab = tab
         self.covered = covered
+        self.inputs = inputs
+        self.dictation = dictation
+        self.askData = askData
         _center = ObservedObject(wrappedValue: MascotCenter.shared)
         _wardrobe = ObservedObject(wrappedValue: MascotWardrobe.shared)
         _tour = ObservedObject(wrappedValue: TourCenter.shared)
@@ -193,8 +199,8 @@ struct PetLayer: View {
 
     private var night: Bool { MascotClock.isNight(hour: Calendar.current.component(.hour, from: Date())) }
 
-    /// The tour has its own mascot in the card, so the walking one steps aside while it runs.
-    private var heroShown: Bool { visible && !Self.offForTests && !keyboardUp && !tour.isActive && area.height > 200 }
+    /// The tour and the sheet of a tap have their own mascot, so the walking one steps aside meanwhile.
+    private var heroShown: Bool { visible && !Self.offForTests && !keyboardUp && !tour.isActive && !asking && area.height > 200 }
     private var free: Bool { heroShown && !covered && hiddenEdge == nil && grab == nil }
 
     // MARK: Body
@@ -212,9 +218,7 @@ struct PetLayer: View {
                         ZStack(alignment: .topLeading) {
                             hero(date: context.date)
                                 .offset(x: p.x, y: p.y)
-                            if asking {
-                                question(hero: p)
-                            } else if isNight && hiddenEdge == nil {
+                            if isNight && hiddenEdge == nil {
                                 Text("z")
                                     .font(DS.Fonts.text(16, .bold, relativeTo: .subheadline))
                                     .foregroundColor(DS.Colors.textPrimary)
@@ -233,6 +237,14 @@ struct PetLayer: View {
         .coordinateSpace(NamedCoordinateSpace.named(Self.space))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { layerFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
+        .sheet(isPresented: $asking, onDismiss: {
+            settling += 1
+            guard wantsTour else { return }
+            wantsTour = false
+            TourCenter.shared.start(.section(TourSection(tab: tab)))
+        }) {
+            MascotAskSheet(tab: tab, inputs: inputs, dictation: dictation, data: askData) { wantsTour = true }
+        }
         .onChange(of: tick) { _, _ in wander() }
         .onChange(of: ledges.tick) { _, _ in ledgeMoved() }
         .onChange(of: tab) { _, _ in
@@ -278,7 +290,7 @@ struct PetLayer: View {
         .task {
             play(.wave)
             if ScreenshotRoute.mascotSkin != nil {
-                // Cloud pictures: the question of a tap, then nothing else moves the hero.
+                // Cloud pictures: the sheet of a tap, then nothing else moves the hero.
                 try? await Task.sleep(for: .seconds(2.5))
                 tapped()
                 return
@@ -316,7 +328,7 @@ struct PetLayer: View {
             .onTapGesture { tapped() }
             .accessibilityElement()
             .accessibilityLabel("Маскот")
-            .accessibilityHint("Нажмите — объяснит этот экран. Перетащите к краю, чтобы спрятать")
+            .accessibilityHint("Нажмите — объяснит экран или ответит на вопрос. Перетащите к краю, чтобы спрятать")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tapped() }
             .accessibilityIdentifier("pet")
@@ -375,76 +387,16 @@ struct PetLayer: View {
         }
     }
 
-    // MARK: Tap → «Объяснить этот экран?»
+    // MARK: Tap → the sheet
 
-    /// The question with its two buttons, kept inside the visible area, above the hero when there is room.
-    private func question(hero p: CGPoint) -> some View {
-        let wide = min(220, max(width - 16, 120))
-        let h = max(bubbleSize.height, 44)
-        let x = min(max(p.x + size.width / 2 - wide / 2, 8), max(width - wide - 8, 8))
-        let top = p.y + size.height * (pose == .rest ? 0.36 : 0) - 8 - h
-        let y = top >= topY + 8 ? top : min(p.y + size.height + 8, floorY - 8 - h)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Объяснить этот экран?")
-                .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                answerButton("Да", text: DS.Colors.ink, fill: tab.accent.vivid) { answer(true) }
-                answerButton("Нет", text: DS.Colors.textPrimary, fill: DS.Colors.surfaceRaised) { answer(false) }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(width: wide, alignment: .leading)
-        // The finish of `block()`, which would make the bubble one more edge to stand on.
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Metrics.cardRadius, style: .continuous).strokeBorder(Color.litEdge, lineWidth: 1))
-        .shadow(color: .black.opacity(0.4), radius: 10, y: 8)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { bubbleSize = $0 }
-        .offset(x: x, y: y)
-        .opacity(bubbleSize.height > 0 ? 1 : 0)
-        .transition(.opacity)
-    }
-
-    private func answerButton(_ title: String, text: Color, fill: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                .foregroundColor(text)
-                .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
-                .pill(fill: fill)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityIdentifier(title == "Да" ? "pet-help-yes" : "pet-help-no")
-    }
-
+    /// Opens «Объяснить этот экран?» with the field for a question (MascotAskSheet); the hero moves onto its edge.
     private func tapped() {
         if hiddenEdge != nil { recall(); return }
         guard grab == nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        // The second tap closes the question.
-        if asking { answer(false); return }
-        // It stops to listen: «Да» must not walk away from the finger.
+        // It waits where it was tapped.
         if let move, move.walking { stop(at: move) }
-        askToken += 1
-        let token = askToken
-        if tall { pose = .shrug }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { asking = true }
-        UIAccessibility.post(notification: .announcement, argument: "Объяснить этот экран?")
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(12))
-            if token == askToken, asking { answer(false) }
-        }
-    }
-
-    /// «Да» starts the tour of the section on screen; «Нет» closes the question.
-    private func answer(_ yes: Bool) {
-        askToken += 1
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { asking = false }
-        pose = .rest
-        if yes { TourCenter.shared.start(.section(TourSection(tab: tab))) }
+        asking = true
     }
 
     /// Ends a walk where the hero is now, still on its edge.
@@ -525,7 +477,6 @@ struct PetLayer: View {
                     let now = position(at: Date())
                     generation += 1
                     move = nil
-                    asking = false
                     hiddenRaw = "" // grabbing mid-hide takes it back out
                     grabGround = MascotGround.look(dark: colorScheme == .dark)
                     if tall { pose = .think }
@@ -634,7 +585,6 @@ struct PetLayer: View {
         }
         let p = point(.ledge(id, x: x))
         guard p.y + size.height * 0.36 < topY || p.y + size.height > floorY + 8 else { return }
-        asking = false
         tall = false
         let onBar = min(max(p.x - bar.minX, 0), bar.width - size.width)
         go(to: .ledge(nil, x: onBar), duration: 0.4, walking: false, arc: 14) { rest() }
@@ -648,13 +598,13 @@ struct PetLayer: View {
             owed = event
             return
         }
-        guard move == nil, !asking else { return }
+        guard move == nil else { return }
         pose = event == .bigExpense ? .shrug : .cheer
         play(event == .bigExpense ? .hop : event.important ? .jump : .wave)
         let gen = generation
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2.6))
-            if gen == generation, !asking { rest() }
+            if gen == generation { rest() }
         }
     }
 
@@ -662,7 +612,7 @@ struct PetLayer: View {
 
     /// Sits, stretches, walks along its edge, hops to another one. At night and with Reduce Motion it only sits.
     private func wander() {
-        guard free, scenePhase == .active, move == nil, !asking, !night, !reduceMotion, ledges.quiet,
+        guard free, scenePhase == .active, move == nil, !night, !reduceMotion, ledges.quiet,
               case .ledge(let ledge, let x) = place else { return }
         step += 1
         guard step % 2 == 0 else {
@@ -684,14 +634,13 @@ struct PetLayer: View {
         if let spot = others.prefix(3).randomElement()?.randomElement() { hop(to: spot) }
     }
 
-    /// The hero goes away (switched off, the keyboard, the tour): no question, no walk.
+    /// The hero goes away (switched off, the keyboard, the tour): no walk.
     private func reset() {
         generation += 1
         if let to = move?.to { place = to }
         move = nil
         grab = nil
         grabGround = nil
-        asking = false
         if hiddenEdge == nil, case .point = place { place = .ledge(nil, x: 0) }
         pose = .rest
     }

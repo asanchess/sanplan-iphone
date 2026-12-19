@@ -46,6 +46,8 @@ public enum AskQuery: Equatable {
     case trainings(AskPeriod)
     case agenda(AskPeriod)
     case canSpendToday
+    /// «Сколько у меня свободных денег», «сколько отложено».
+    case balance
 }
 
 public enum AskParser {
@@ -101,6 +103,8 @@ public enum AskParser {
         let words = normalize(text)
         guard !words.isEmpty else { return nil }
         if words.contains("послезавтра") { return nil }
+        // «Как удалить трату», «что такое Сегодня» ask about the app, not about the person's data.
+        if ["как ", "где ", "куда ", "почему ", "зачем ", "можно ли ", "что такое ", "что за ", "что значит ", "что показывает "].contains(where: { words.hasPrefix($0) }) { return nil }
         let asked = period(in: words)
 
         // «Сколько можно потратить сегодня», «сколько могу потратить».
@@ -112,10 +116,13 @@ public enum AskParser {
             return .trainings(asked ?? .thisWeek)
         }
         // «Сколько я потратил на еду в этом месяце».
-        if words.contains("потратил") || words.contains("потрачено") || words.contains("трат") || words.contains("расход") {
+        let spending = words.contains("трат") || words.contains("расход")
+        if words.contains("потратил") || words.contains("потрачено") || (spending && (asked != nil || words.contains("сколько"))) {
             let subject = categoryGroups.first { group in group.words.contains { words.contains($0) } }?.category
             return .spent(asked ?? .thisMonth, subject)
         }
+        // «Сколько у меня денег», «сколько свободно», «сколько отложено».
+        if words.contains("сколько"), ["денег", "свободн", "отложен", "на счетах"].contains(where: { words.contains($0) }) { return .balance }
         // «Что у меня завтра», «планы на сегодня».
         if words.hasPrefix("что") || words.contains("планы") || words.contains("план на") || words.contains("дела") {
             if let asked, asked == .today || asked == .tomorrow || asked == .yesterday { return .agenda(asked) }
@@ -188,6 +195,12 @@ public enum AskEngine {
                 return AskAnswer(text: "Не хватает данных: в «Деньги» нужны остатки на счетах.", lines: [], isUnderstood: true)
             }
             return AskAnswer(text: "Сегодня можно потратить \(ReviewFormat.tenge(max(0, spend.amount) * 100)).", lines: [spend.basis], isUnderstood: true)
+        case .balance:
+            guard let snap = try? FinanceBudgeting.snapshot(data.finance, today: data.today), let free = snap.freeMinor, let perDay = snap.perDayMinor else {
+                return AskAnswer(text: "Не хватает данных: в «Деньги» нужны остатки на счетах.", lines: [], isUnderstood: true)
+            }
+            return AskAnswer(text: "Свободно \(ReviewFormat.tenge(free)), это \(ReviewFormat.tenge(perDay)) в день до конца месяца.",
+                             lines: ["Отложено: \(ReviewFormat.tenge(snap.setAside.totalMinor))"], isUnderstood: true)
         }
     }
 }

@@ -15,7 +15,7 @@ struct ProfileMascotScreen: View {
             VStack(alignment: .leading, spacing: 20) {
                 ProfileHeader(kicker: "Профиль", title: "Маскот", backLabel: "Назад") { dismiss() }
                 ProfileGroup(nil) {
-                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по краям блоков, радуется вашим делам и объясняет экран по нажатию", isOn: $petVisible)
+                    ProfileToggleRow(name: "Показывать героя", note: "Ходит по краям блоков, радуется вашим делам. Нажмите на него, чтобы спросить о приложении", isOn: $petVisible)
                         .accessibilityIdentifier("pet-toggle")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Размер героя")

@@ -109,6 +109,15 @@ jobs:
               xcrun simctl io "$simulator" screenshot "artifacts/mascot/$skin-$shot.png"
             done
           done
+          # The sheet of a tap: in the section's colour, with an answer from the help, with one counted on the phone, and light.
+          ask() { xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-mascot base "${@:2}"; sleep 6; xcrun simctl io "$simulator" screenshot "artifacts/mascot/$1.png"; }
+          ask ask-money --screenshot-tab 1 --screenshot-screen money-overview
+          ask ask-answer --screenshot-tab 1 --screenshot-screen money-overview --screenshot-ask "Как назвать счёт?"
+          ask ask-phone --screenshot-tab 1 --screenshot-screen money-overview --screenshot-ask "Сколько у меня денег?"
+          ask ask-workout --screenshot-tab 3 --screenshot-screen workout-plan
+          xcrun simctl ui "$simulator" appearance light
+          ask ask-light --screenshot-tab 1 --screenshot-screen money-overview
+          xcrun simctl ui "$simulator" appearance dark
           xcrun simctl terminate "$simulator" com.sanplan.companion || true
           xcrun simctl io "$simulator" recordVideo --codec=h264 --force artifacts/mascot/life.mp4 &
           recorder=$!

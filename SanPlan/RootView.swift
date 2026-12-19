@@ -249,6 +249,11 @@ public struct RootView: View {
         bobikShot = BobikShot(jpeg: jpeg, screen: selectedTab.title)
     }
 
+    /// The person's own numbers for the questions the phone answers itself.
+    private func askData() -> AskData {
+        AskData.current(plans: model.plans, finance: model.finance, workouts: model.workouts)
+    }
+
     private var mainTabsView: some View {
         ZStack {
             DS.Colors.canvas.ignoresSafeArea()
@@ -268,7 +273,8 @@ public struct RootView: View {
         .background(MascotEventWatcher(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes))
         .overlay {
             GeometryReader { proxy in
-                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture)
+                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture,
+                         inputs: model.inputs, dictation: model.dictation, askData: askData)
             }
         }
         .overlay(alignment: .bottom) {
@@ -391,7 +397,7 @@ public struct RootView: View {
                 onMakeExpense: makeExpense,
                 notesOn: sections.isOn(.notes),
                 onSaved: {},
-                askData: { [model] in AskData.current(plans: model.plans, finance: model.finance, workouts: model.workouts) }
+                askData: askData
             )
         }
     }

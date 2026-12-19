@@ -34,7 +34,7 @@ public enum TourPlan {
 
     static let notes: [TourStep] = [
         TourStep("notes.intro", .notes, target: "header.title",
-                 "«Заметки» зашифрованы — читаете их только вы."),
+                 "«Заметки» — мысли, списки и фото. Хранятся зашифрованными."),
         TourStep("notes.grid", .notes, target: "notes.grid",
                  "Нажмите заметку — откроется. Долгое нажатие — закрепить или удалить."),
         TourStep("notes.capture", .notes, target: "shell.capture", key: true,
@@ -65,7 +65,7 @@ public enum TourPlan {
         TourStep("general.capture", .general, target: "shell.capture", key: true,
                  "«+» — быстрая запись из любого раздела."),
         TourStep("general.help", .general, target: nil,
-                 "Нажмите на меня — объясню экран, где вы сейчас."),
+                 "Нажмите на меня — объясню экран или отвечу на вопрос."),
         TourStep("general.profile", .general, target: "header.profile",
                  "Профиль: разделы, звуки, маскот и этот тур заново.")
     ]

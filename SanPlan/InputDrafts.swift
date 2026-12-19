@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 public final class InputDrafts: ObservableObject {
     public enum Target: String, CaseIterable {
-        case plans, money, notes, review
+        case plans, money, notes, review, ask
     }
 
     @Published public private(set) var plans: String = ""
@@ -13,6 +13,8 @@ public final class InputDrafts: ObservableObject {
     @Published public private(set) var notes: String = ""
     /// The line of the day review (Итоги дня).
     @Published public private(set) var review: String = ""
+    /// The question to the mascot.
+    @Published public private(set) var ask: String = ""
 
     /// The text that was in the field when dictation started; live speech is appended after it.
     private var dictationBase: [Target: String] = [:]
@@ -27,6 +29,7 @@ public final class InputDrafts: ObservableObject {
         case .money: return money
         case .notes: return notes
         case .review: return review
+        case .ask: return ask
         }
     }
 
@@ -114,6 +117,7 @@ public final class InputDrafts: ObservableObject {
         case .money: if money != text { money = text }
         case .notes: if notes != text { notes = text }
         case .review: if review != text { review = text }
+        case .ask: if ask != text { ask = text }
         }
     }
 }

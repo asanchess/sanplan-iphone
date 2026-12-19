@@ -425,6 +425,30 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { self.value(of: view).hasPrefix("Крупные") }, "The button did not bring two columns back")
     }
 
+    /// The sheet of a tap on the mascot: a ready question gets an answer, «сколько…» is counted on the phone, «Да» starts the tour.
+    @MainActor
+    func test13_MascotAnswersAndExplainsTheScreen() {
+        launch(tab: 1, extra: ["--screenshot-demo-data", "--screenshot-screen", "money-overview", "--screenshot-mascot", "base"])
+        XCTAssertTrue(app.buttons["pet-help-yes"].waitForExistence(timeout: 15), "The sheet did not open")
+        app.buttons["Как назвать счёт?"].tap()
+        let answer = app.staticTexts["pet-answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), "No answer")
+        XCTAssertTrue(answer.label.contains("Сводке"), answer.label)
+
+        let field = app.textFields["pet-question"]
+        field.tap()
+        field.typeText("Сколько у меня денег")
+        XCTAssertTrue(app.buttons["pet-send"].isHittable, "The keyboard covers the send button")
+        app.buttons["pet-send"].tap()
+        XCTAssertTrue(waitUntil(10) { answer.exists && answer.label.hasPrefix("Свободно") }, answer.exists ? answer.label : "No answer")
+
+        app.terminate()
+        launch(tab: 1, extra: ["--screenshot-demo-data", "--screenshot-screen", "money-overview", "--screenshot-mascot", "base"])
+        XCTAssertTrue(app.buttons["pet-help-yes"].waitForExistence(timeout: 15), "The sheet did not open again")
+        app.buttons["pet-help-yes"].tap()
+        XCTAssertTrue(app.buttons["tour-next"].waitForExistence(timeout: 10), "«Да» did not start the tour")
+    }
+
     // MARK: - Launch
 
     @MainActor

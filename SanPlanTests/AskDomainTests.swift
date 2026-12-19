@@ -55,7 +55,10 @@ final class AskDomainTests: XCTestCase {
             ("Что было вчера?", .agenda(.yesterday)),
             ("Планы на завтра", .agenda(.tomorrow)),
             ("Сколько можно потратить сегодня?", .canSpendToday),
-            ("сколько я могу потратить", .canSpendToday)
+            ("сколько я могу потратить", .canSpendToday),
+            ("траты за неделю", .spent(.thisWeek, nil)),
+            ("Сколько у меня свободных денег?", .balance),
+            ("сколько отложено", .balance)
         ]
         for (text, expected) in cases {
             XCTAssertEqual(AskParser.parse(text), expected, text)
@@ -64,6 +67,25 @@ final class AskDomainTests: XCTestCase {
 
     func testWhatDidISpendIsNotTakenForAgenda() {
         XCTAssertEqual(AskParser.parse("Что я потратил сегодня?"), .spent(.today, nil))
+    }
+
+    func testQuestionsAboutTheAppAreNotAnsweredWithData() {
+        for text in ["Как удалить трату?", "Что такое «Сегодня»?", "Где посмотреть расходы за месяц?", "Почему так мало можно потратить сегодня?",
+                     "лимит влияет на сумму трат?", "Как отложить деньги?"] {
+            XCTAssertNil(AskParser.parse(text), text)
+        }
+    }
+
+    func testBalanceComesFromTheSameCalculationAsMoney() {
+        var known = data()
+        known.finance = FinanceState(records: [
+            FinanceRecord(id: "b1", kind: "balance", title: "Остаток", amountMinor: 320_000_00, date: "2026-11-01"),
+            FinanceRecord(id: "cushion", kind: "goal", title: "Подушка", amountMinor: 500_000_00, savedMinor: 50_000_00)
+        ])
+        let answer = AskEngine.answer("Сколько у меня денег?", data: known)
+        XCTAssertEqual(answer.text, "Свободно \(ReviewFormat.tenge(270_000_00)), это \(ReviewFormat.tenge(270_000_00 / 19)) в день до конца месяца.")
+        XCTAssertEqual(answer.lines, ["Отложено: \(ReviewFormat.tenge(50_000_00))"])
+        XCTAssertEqual(AskEngine.answer("Сколько у меня денег?", data: data()).text, "Не хватает данных: в «Деньги» нужны остатки на счетах.")
     }
 
     func testUnsupportedQuestionsAreNotGuessed() {
