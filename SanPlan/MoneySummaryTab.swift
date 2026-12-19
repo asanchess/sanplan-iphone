@@ -237,7 +237,7 @@ struct AccountTile: View {
     let onTap: () -> Void
     @Environment(\.sectionAccent) private var accent
 
-    private var under: String? { heldMinor > 0 ? "+\(FinanceText.plain(heldMinor)) в конвертах" : account.maskText }
+    private var under: String? { heldMinor > 0 ? "ещё \(FinanceText.plain(heldMinor)) в конвертах" : account.maskText }
 
     var body: some View {
         let look = MoneyIcon.account(account)
@@ -392,7 +392,7 @@ struct AccountSheet: View {
                     .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                     .foregroundColor(DS.Colors.destructive)
             }
-            MoneyPrimaryButton("Сохранить", isEnabled: account != nil || !amount.isEmpty) { save() }
+            MoneyPrimaryButton("Сохранить") { save() }
                 .accessibilityIdentifier("money-account-save")
             if let account { others(account) }
         }
@@ -473,7 +473,7 @@ struct AccountSheet: View {
         var minor: Int64?
         if account == nil || amount != shownAmount {
             guard let typed = Self.minor(amount) else {
-                error = "Введите сумму числом. Пустой счёт — 0."
+                error = "Впишите, сколько сейчас на счёте. Если пусто, поставьте 0."
                 return
             }
             minor = typed

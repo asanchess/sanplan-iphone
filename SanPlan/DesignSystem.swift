@@ -311,6 +311,8 @@ struct Chip: View {
     let text: String
     var icon: String? = nil
     var iconColor: Color = DS.Colors.textSecondary
+    /// A chevron says the chip can be opened.
+    var opens = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -321,6 +323,9 @@ struct Chip: View {
                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(1)
+            if opens {
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundColor(DS.Colors.textSecondary).accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 27)

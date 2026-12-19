@@ -298,7 +298,8 @@ struct MoneyPlacePills: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(pills) { pill in
-                    let chip = Chip(text: pill.text, icon: pill.icon, iconColor: pill.warns ? DS.Colors.warning : DS.Colors.textPrimary)
+                    let chip = Chip(text: pill.text, icon: pill.icon, iconColor: pill.warns ? DS.Colors.warning : DS.Colors.textPrimary,
+                                    opens: onTap != nil)
                     if let onTap {
                         Button { onTap(pill.id) } label: {
                             chip.frame(minHeight: DS.Metrics.minHitTarget).contentShape(Rectangle())
