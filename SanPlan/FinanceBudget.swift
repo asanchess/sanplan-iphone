@@ -802,7 +802,8 @@ public enum FinanceBudgeting {
         let minor = held(next, i, from)
         if from == .unplaced {
             let known = Set((next.ledger?.accounts ?? []).map(\.id))
-            next.budget?.envelopeParts?[goalId] = next.budget?.envelopeParts?[goalId]?.filter { known.contains($0.key) }
+            let parts = next.budget?.envelopeParts?[goalId]?.filter { known.contains($0.key) }
+            next.budget?.envelopeParts?[goalId] = parts
         }
         shift(&next, i, from, by: -minor)
         shift(&next, i, to, by: minor)
