@@ -269,8 +269,9 @@ struct PlansNowLine: View {
     }
 }
 
-/// «Готово · 2»: what is done folds into one line and opens on a tap.
+/// «Готово · 2», «Октябрь · 5»: what is not needed now folds into one line and opens on a tap.
 struct PlansDoneFold: View {
+    var title = "Готово"
     let count: Int
     let isOpen: Bool
     let action: () -> Void
@@ -278,7 +279,7 @@ struct PlansDoneFold: View {
     var body: some View {
         Button(action: action) {
             HStack {
-                Text("Готово · \(count)")
+                Text("\(title) · \(count)")
                     .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -291,7 +292,7 @@ struct PlansDoneFold: View {
             .block(radius: 16)
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityHint(isOpen ? "Свернуть" : "Показать сделанное")
+        .accessibilityHint(isOpen ? "Свернуть" : "Показать")
     }
 }
 

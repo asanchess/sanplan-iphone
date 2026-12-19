@@ -70,9 +70,6 @@ struct ProfileSettingsScreen: View {
     @AppStorage(SectionPrefs.Key.planReminders) private var planReminders = ""
     @AppStorage(SectionPrefs.Key.noteStartsAsList) private var noteStartsAsList = false
     @AppStorage(SectionPrefs.Key.deletedKeepDays) private var keepDays = 30
-    @AppStorage(SectionPrefs.Key.mascotLines) private var mascotLines = true
-    @AppStorage(MascotVoice.neutralKey) private var mascotNeutral = false
-    @AppStorage(MascotAgentRules.limitKey) private var agentLimit = MascotAgentRules.dailyLimit
 
     @State private var section: ProfileSettingsSection
     /// Closes the whole profile sheet (the tour and the deep links need the tabs).
@@ -167,20 +164,6 @@ struct ProfileSettingsScreen: View {
             }
             .buttonStyle(ProfileRowButtonStyle())
             .accessibilityIdentifier("profile-day-review")
-            ProfileToggleRow(name: "Реплики маскота", note: "Реакции на ваши дела. По нажатию маскот объясняет экран в любом случае", isOn: $mascotLines)
-                .accessibilityIdentifier("profile-mascot-lines")
-            if mascotLines {
-                ProfileToggleRow(name: "Нейтральный тон", note: "Без характера образа", isOn: $mascotNeutral)
-                    .accessibilityIdentifier("profile-mascot-neutral")
-                ProfileRow("Сам заговаривает в день", note: "Реакции на ваши дела не считаются. ИИ получает только раздел, час, число дел и недель серии") {
-                    Picker("Сам заговаривает в день", selection: $agentLimit) {
-                        ForEach(MascotAgentRules.limitChoices, id: \.self) { Text($0 == 0 ? "Нет" : "\($0)").tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 150)
-                    .accessibilityIdentifier("profile-mascot-agent")
-                }
-            }
             ProfileRow("Версия A-san") { ProfileValue(appVersion) }
         }
         }

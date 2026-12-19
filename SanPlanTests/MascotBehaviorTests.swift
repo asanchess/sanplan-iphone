@@ -1,8 +1,7 @@
 import XCTest
 @testable import SanPlan
 
-/// The walking mascot's rules: feet follow the distance, perching covers no buttons, one morning greeting,
-/// voices per skin, the owner's agent limit and the new weekly-streak reaction.
+/// The walking mascot's rules: feet follow the distance, it stands on edges only where nothing is written or pressed.
 @MainActor
 final class MascotBehaviorTests: XCTestCase {
     private let size = CGSize(width: 64, height: 84)
@@ -17,76 +16,70 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertEqual(MascotStride.frame(distance: -3), 1)
     }
 
-    func testStandsOnTheTopEdgeOfAnElement() {
+    func testStandsOnTheEdgeFromEndToEnd() throws {
         let card = CGRect(x: 16, y: 300, width: 358, height: 120)
-        let spot = MascotPerch.spot(target: card, size: size, bounds: bounds, avoid: [])
-        XCTAssertEqual(spot, CGPoint(x: card.maxX - 64 - 8, y: 300 - 84 + 8))
+        let id = UUID()
+        let spots = MascotSpots.find(ledges: [(id: id, frame: card)], size: size, bounds: bounds, avoid: []) { _ in 0 }
+        let first = try XCTUnwrap(spots.first)
+        XCTAssertEqual(first, MascotSpot(ledge: id, x: 4, busy: 0, tall: true))
+        XCTAssertEqual(MascotSpots.origin(on: card, x: first.x, size: size), CGPoint(x: 20, y: 300 + 5 - 84))
+        XCTAssertTrue(spots.allSatisfy { card.minX + $0.x + size.width <= card.maxX })
     }
 
-    func testNeverStandsOverAButton() {
+    func testNeverOverAButton() {
         let card = CGRect(x: 16, y: 300, width: 358, height: 120)
-        let button = CGRect(x: 290, y: 240, width: 80, height: 44)
-        let spot = MascotPerch.spot(target: card, size: size, bounds: bounds, avoid: [button])
-        XCTAssertEqual(spot, CGPoint(x: card.minX + 8, y: 224), "takes the other end of the card")
-        let row = CGRect(x: 0, y: 200, width: 390, height: 100)
-        XCTAssertEqual(MascotPerch.spot(target: card, size: size, bounds: bounds, avoid: [row])?.y, card.maxY - 8,
-                       "goes under the card when the whole row above is taken")
-    }
-
-    /// «Сегодня» as it really is: the next-plans block under the card with its «Вернуться» button on the right.
-    func testStandsBesideTheCardButtonNotOnIt() {
-        let next = CGRect(x: 20, y: 300, width: 350, height: 200)
-        let button = CGRect(x: 250, y: 226, width: 100, height: 44)
-        let spot = MascotPerch.spot(target: next, size: size, bounds: bounds, avoid: [button])
-        XCTAssertNotNil(spot)
-        XCTAssertFalse(CGRect(origin: spot!, size: size).insetBy(dx: 4, dy: 9).intersects(button))
-    }
-
-    func testNoPlaceMeansNoVisit() {
-        XCTAssertNil(MascotPerch.spot(target: bounds, size: size, bounds: bounds, avoid: []))
-        XCTAssertNil(MascotPerch.spot(target: CGRect(x: 16, y: 900, width: 300, height: 80), size: size, bounds: bounds, avoid: []),
-                     "scrolled off screen")
-    }
-
-    func testOneGreetingInTheMorning() {
-        XCTAssertTrue(MascotMorning.due(hour: 7, today: "2026-12-03", last: nil))
-        XCTAssertTrue(MascotMorning.due(hour: 10, today: "2026-12-03", last: "2026-12-02"))
-        XCTAssertFalse(MascotMorning.due(hour: 8, today: "2026-12-03", last: "2026-12-03"))
-        XCTAssertFalse(MascotMorning.due(hour: 6, today: "2026-12-03", last: nil))
-        XCTAssertFalse(MascotMorning.due(hour: 11, today: "2026-12-03", last: nil))
-    }
-
-    func testEveryVoiceHasShortLinesForEveryEvent() {
-        for voice in [MascotVoice.neutral, "base", "naruto", "luffy", "ichigo", "tanjiro"] {
-            for event in MascotEvent.allCases {
-                let pool = MascotVoice.pool(event, voice: voice)
-                XCTAssertGreaterThanOrEqual(pool.count, 2, "\(voice) \(event)")
-                XCTAssertTrue(pool.allSatisfy { !$0.isEmpty && $0.count <= 40 }, "\(voice) \(event)")
-            }
-            XCTAssertLessThanOrEqual(MascotVoice.greeting(voice: voice).count, 40)
+        let button = CGRect(x: 200, y: 240, width: 190, height: 44)
+        let spots = MascotSpots.find(ledges: [(id: nil, frame: card)], size: size, bounds: bounds, avoid: [button]) { _ in 0 }
+        XCTAssertFalse(spots.isEmpty, "the left end is free")
+        for spot in spots {
+            let corner = MascotSpots.origin(on: card, x: spot.x, size: size)
+            XCTAssertFalse(MascotSpots.body(at: corner, size: size, tall: spot.tall).intersects(button))
         }
-        for skin in ["naruto", "luffy", "ichigo", "tanjiro"] {
-            for event in MascotEvent.allCases {
-                XCTAssertNotEqual(MascotVoice.pool(event, voice: skin), event.lines, "\(skin) talks in its own voice: \(event)")
-            }
+    }
+
+    func testSitsWhereThereIsNoRoomToStand() {
+        let card = CGRect(x: 16, y: 300, width: 358, height: 120)
+        // A line of text 60 points above the edge: over the head of the sitting hero, across the standing one.
+        let text = CGRect(x: 0, y: 225, width: 390, height: 12)
+        let spots = MascotSpots.find(ledges: [(id: nil, frame: card)], size: size, bounds: bounds, avoid: []) { $0.intersects(text) ? 1 : 0 }
+        XCTAssertFalse(spots.isEmpty)
+        XCTAssertTrue(spots.allSatisfy { $0.busy == 0 && !$0.tall })
+    }
+
+    func testNoPlaceOffTheScreenOrOnANarrowBlock() {
+        func count(_ frame: CGRect) -> Int {
+            MascotSpots.find(ledges: [(id: nil, frame: frame)], size: size, bounds: bounds, avoid: []) { _ in 0 }.count
         }
-        XCTAssertNotEqual(MascotVoice.pool(.planDone, voice: "luffy"), MascotVoice.pool(.planDone, voice: "ichigo"))
+        XCTAssertEqual(count(CGRect(x: 16, y: 60, width: 300, height: 80)), 0, "its head would be under the status bar")
+        XCTAssertEqual(count(CGRect(x: 16, y: 900, width: 300, height: 80)), 0, "scrolled off screen")
+        XCTAssertEqual(count(CGRect(x: 16, y: 300, width: 60, height: 80)), 0, "narrower than the hero")
     }
 
-    func testNeutralToneWinsOverTheSkin() {
-        let suite = "mascot-voice-tests"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        XCTAssertEqual(MascotVoice.current(skin: "luffy", defaults: defaults), "luffy")
-        defaults.set(true, forKey: MascotVoice.neutralKey)
-        XCTAssertEqual(MascotVoice.current(skin: "luffy", defaults: defaults), MascotVoice.neutral)
+    func testEmptyPlacesAreToldFromText() {
+        // 100 × 100 points at half scale: a plain block with one bright 20 × 20 letter at (20, 20).
+        var gray = [UInt8](repeating: 50, count: 50 * 50)
+        for y in 10..<20 { for x in 10..<20 { gray[y * 50 + x] = 230 } }
+        let ground = MascotGround(gray: gray, width: 50, height: 50, dark: true)
+        XCTAssertEqual(ground.busy(CGRect(x: 60, y: 60, width: 30, height: 30)), 0)
+        XCTAssertEqual(ground.busy(CGRect(x: 20, y: 20, width: 20, height: 20)), 1)
+        XCTAssertEqual(ground.busy(CGRect(x: 20, y: 20, width: 40, height: 40)), 0.25, accuracy: 0.001)
+        XCTAssertEqual(ground.busy(CGRect(x: 90, y: 0, width: 30, height: 30)), 1, "past the screen")
+        let light = MascotGround(gray: [224, 255, 60, 255], width: 2, height: 2, dark: false)
+        XCTAssertEqual(light.busy(CGRect(x: 0, y: 0, width: 4, height: 4)), 0.25, "only the dark pixel is text")
     }
 
-    func testOwnerMayLowerOrSwitchOffTheAgent() {
-        XCTAssertTrue(MascotAgentRules.allowed(enabled: true, shownToday: 1, hour: 12, limit: 2))
-        XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 2, hour: 12, limit: 2))
-        XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 0, hour: 12, limit: 0))
-        XCTAssertFalse(MascotAgentRules.allowed(enabled: true, shownToday: 5, hour: 12, limit: 50), "never above five")
+    func testRidesOnlyWithItsOwnBlock() {
+        let ledges = MascotLedges()
+        let mine = UUID(), other = UUID()
+        ledges.set(mine, CGRect(x: 0, y: 100, width: 300, height: 80))
+        ledges.watch(mine)
+        ledges.set(other, CGRect(x: 0, y: 300, width: 300, height: 80))
+        XCTAssertEqual(ledges.tick, 0, "another block moving redraws nothing")
+        ledges.set(mine, CGRect(x: 0, y: 60, width: 300, height: 80))
+        XCTAssertEqual(ledges.tick, 1)
+        ledges.set(mine, nil)
+        XCTAssertEqual(ledges.tick, 2)
+        XCTAssertEqual(ledges.lastFrame.minY, 60, "the last place is kept, so the hero does not fall at once")
     }
 
     func testOnlyOneNewWeekIsCelebrated() {
@@ -100,35 +93,6 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertEqual(MascotCenter.shared.reaction?.id, before, "the first count and a jump are data arriving")
         wardrobe.update(countedWeeks: 10)
         XCTAssertEqual(MascotCenter.shared.reaction?.event, .streakWeek)
-    }
-
-    func testWalksOnlyToWhatTheLineIsAbout() {
-        XCTAssertEqual(MascotTargets.of(line: "Дальше «Посылка» в 17:30, можно потратить 5 591 ₸.", tab: .today), ["today.next"])
-        XCTAssertEqual(MascotTargets.of(line: "Лимит на сегодня почти кончился", tab: .today), [], "money is not on Today")
-        XCTAssertEqual(MascotTargets.of(line: "Сегодня можно потратить 4 500 ₸.", tab: .money), ["money.canSpend"])
-        XCTAssertEqual(MascotTargets.of(line: "Серия «Зарядка» под угрозой", tab: .today), ["today.habits"])
-        XCTAssertEqual(MascotTargets.of(line: "Сегодня ещё без тренировки.", tab: .workout).first, "workout.hero")
-        XCTAssertEqual(MascotTargets.of(line: "Через 15 мин: Созвон", tab: .money), [], "the plan is not on this screen")
-        XCTAssertEqual(MascotTargets.of(line: "Дальше «Тренировка» в 18:00.", tab: .today), ["today.next"])
-        XCTAssertEqual(MascotTargets.of(line: "На сегодня осталось 1 план. Ближайший: «Тренировка ног».", tab: .plans).first, "plans.composer")
-        XCTAssertEqual(MascotTargets.of(line: "Заметка закреплена: «План лимитов».", tab: .notes).first, "notes.pinned")
-        XCTAssertEqual(MascotTargets.of(line: "Привет.", tab: .today), [])
-    }
-
-    func testRemindersSoundLikeTheSkinAndKeepTheFacts() {
-        let line = "Все планы на сегодня выполнены."
-        let spoken = ["naruto", "luffy", "ichigo", "tanjiro"].map { MascotVoice.framed(line, voice: $0) }
-        XCTAssertEqual(Set(spoken).count, 4)
-        XCTAssertTrue(spoken.allSatisfy { $0.hasSuffix(line) })
-        XCTAssertEqual(MascotVoice.framed(line, voice: MascotVoice.neutral), line)
-        XCTAssertEqual(MascotVoice.framed(line, voice: "base"), line)
-    }
-
-    func testAmountsDoNotWrap() {
-        XCTAssertEqual(MascotText.unbroken("можно 5 591 ₸ из 12 000 ₸."), "можно 5\u{00a0}591\u{00a0}₸ из 12\u{00a0}000\u{00a0}₸.")
-    }
-
-    func testStreakIsImportant() {
         XCTAssertTrue(MascotEvent.streakWeek.important)
     }
 }

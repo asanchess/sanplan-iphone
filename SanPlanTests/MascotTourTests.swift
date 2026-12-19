@@ -176,60 +176,6 @@ final class MascotTourTests: XCTestCase {
         XCTAssertEqual(TourLaunch.decide(arguments: ["app", "--mascot-tour"], environment: [:], defaults: defaults)?.kind, .full)
     }
 
-    // MARK: Reminders
-
-    private func input(total: Int = 0, done: Int = 0, next: String? = nil) -> MascotReminderInput {
-        var input = MascotReminderInput()
-        input.plansTotal = total
-        input.plansDone = done
-        input.nextPlanTitle = next
-        return input
-    }
-
-    func testPlanLinesFromData() {
-        XCTAssertEqual(MascotReminders.lines(input(), focus: .plans).first, "На сегодня планов нет.")
-        XCTAssertEqual(MascotReminders.lines(input(total: 3, done: 3), focus: .plans).first, "Все планы на сегодня выполнены.")
-        XCTAssertEqual(MascotReminders.lines(input(total: 3, done: 1, next: "Стоматолог"), focus: .plans).first,
-                       "На сегодня осталось 2 плана. Ближайший: «Стоматолог».")
-        XCTAssertEqual(MascotReminders.lines(input(total: 5, done: 0), focus: .plans).first, "На сегодня осталось 5 планов.")
-    }
-
-    func testCurrentSectionLineComesFirstAndEmptyOnesAreLeftOut() {
-        var data = input(total: 2, done: 1)
-        data.canSpend = "4 500 ₸"
-        data.pinnedNote = "Код от подъезда"
-        data.workoutPlanned = true
-
-        let money = MascotReminders.lines(data, focus: .money)
-        XCTAssertEqual(money.first, "Сегодня можно потратить 4 500 ₸.")
-        XCTAssertEqual(money.count, 4)
-
-        let notes = MascotReminders.lines(data, focus: .notes)
-        XCTAssertEqual(notes.first, "Заметка закреплена: «Код от подъезда».")
-
-        let workout = MascotReminders.lines(data, focus: .workout)
-        XCTAssertEqual(workout.first, "Сегодня тренировка по программе, ещё не начата.")
-
-        let bare = MascotReminders.lines(input(), focus: .money)
-        XCTAssertEqual(bare, ["На сегодня планов нет.", "Сегодня ещё без тренировки."])
-    }
-
-    func testWorkoutLinePrefersTheRunningWorkout() {
-        var data = input()
-        data.workoutDone = true
-        XCTAssertEqual(MascotReminders.lines(data, focus: .workout).first, "Тренировка сегодня уже есть.")
-        data.workoutActive = true
-        XCTAssertEqual(MascotReminders.lines(data, focus: .workout).first, "Идёт тренировка: таймер на вкладке «Тренировка».")
-    }
-
-    func testLongTitlesAreCut() {
-        let long = String(repeating: "а", count: 60)
-        let cut = MascotReminders.short(long)
-        XCTAssertEqual(cut.count, 32)
-        XCTAssertTrue(cut.hasSuffix("…"))
-        XCTAssertEqual(MascotReminders.short("  Хлеб "), "Хлеб")
-    }
-
     // MARK: Reactions
 
     func testPlanReactionOnlyForOneMoreDone() {
@@ -254,40 +200,5 @@ final class MascotTourTests: XCTestCase {
         XCTAssertNil(MascotReactions.sets(old: nil, new: 3), "a restored session is not an event")
         XCTAssertNil(MascotReactions.sets(old: 3, new: 2), "an undone set is not cheered")
         XCTAssertNil(MascotReactions.sets(old: 3, new: nil))
-    }
-
-    func testEveryEventHasShortLines() {
-        for event in MascotEvent.allCases {
-            XCTAssertGreaterThanOrEqual(event.lines.count, 5)
-            XCTAssertEqual(Set(event.lines).count, event.lines.count)
-            XCTAssertTrue(event.lines.allSatisfy { !$0.isEmpty && $0.count <= 40 })
-        }
-    }
-
-    func testLineNeverRepeatsTheLastOne() {
-        for event in MascotEvent.allCases {
-            var last: String?
-            for _ in 0..<50 {
-                let line = MascotReactions.line(for: event, after: last, enabled: true)
-                XCTAssertNotNil(line)
-                XCTAssertNotEqual(line, last)
-                XCTAssertTrue(event.lines.contains(line ?? ""))
-                last = line
-            }
-        }
-    }
-
-    func testSwitchedOffLinesSayNothing() {
-        for event in MascotEvent.allCases {
-            XCTAssertNil(MascotReactions.line(for: event, after: nil, enabled: false))
-        }
-    }
-
-    func testMascotLinesDefaultOn() {
-        let defaults = UserDefaults(suiteName: "mascot-lines-test")!
-        defaults.removePersistentDomain(forName: "mascot-lines-test")
-        XCTAssertTrue(SectionPrefs.mascotLines(in: defaults))
-        defaults.set(false, forKey: SectionPrefs.Key.mascotLines)
-        XCTAssertFalse(SectionPrefs.mascotLines(in: defaults))
     }
 }

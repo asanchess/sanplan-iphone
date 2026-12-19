@@ -117,10 +117,12 @@ enum MascotPoseKey: String, CaseIterable {
 
 /// Asset lookups with a cache: `UIImage(named:)` is not free and the walking hero asks every frame.
 @MainActor
-/// Hero size as a multiple of the old 64×84 pt: the default, and the range the profile slider allows.
+/// Hero size as a multiple of 64×84 pt: the default, and the range the profile slider allows.
 enum MascotSize {
-    static let standard = 1.5
-    static let range = 1.0...2.0
+    /// A new key with the smaller hero (19.12): the old, larger size is not carried over.
+    static let key = "pet.scale.v2"
+    static let standard = 1.0
+    static let range = 0.7...1.5
     static func clamp(_ value: Double) -> CGFloat { CGFloat(min(max(value, range.lowerBound), range.upperBound)) }
 }
 
@@ -199,9 +201,7 @@ final class MascotWardrobe: ObservableObject {
         // The first count only records what was already earned; later growth is a new week.
         // A jump of several weeks is data arriving, not a week just earned.
         let grew = defaults.object(forKey: Self.weeksKey) != nil && weeks == countedWeeks + 1
-        if grew, let line = MascotReactions.line(for: .streakWeek, after: nil, voice: MascotVoice.current(skin: skinID)) {
-            MascotCenter.shared.react(line, event: .streakWeek)
-        }
+        if grew { MascotCenter.shared.react(.streakWeek) }
         isCounted = true
         guard weeks > countedWeeks else {
             if defaults.object(forKey: Self.weeksKey) == nil { defaults.set(countedWeeks, forKey: Self.weeksKey) }

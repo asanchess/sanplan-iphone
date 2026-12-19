@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 // MARK: - «Недавно удалённые»
 
@@ -52,6 +52,17 @@ enum NotesDemo {
     static let editorNoteID = "demo-shopping"
     private static var applied = false
 
+    private static var demoPhoto: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in
+            let colors = [UIColor(red: 0.95, green: 0.72, blue: 0.35, alpha: 1).cgColor, UIColor(red: 0.62, green: 0.28, blue: 0.2, alpha: 1).cgColor]
+            if let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: nil) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 600, y: 400), options: [])
+            }
+            UIImage(systemName: "fork.knife")?.withTintColor(.white, renderingMode: .alwaysOriginal)
+                .draw(in: CGRect(x: 250, y: 140, width: 100, height: 120))
+        }
+    }
+
     static func apply(to store: NotesStore, now: Date = Date()) {
         guard !applied else { return }
         applied = true
@@ -64,6 +75,9 @@ enum NotesDemo {
         func note(_ id: String, _ text: String, _ updated: Int64, pinned: Bool = false) -> Note {
             Note(id: id, text: text, pinned: pinned, createdAt: updated - 3_600_000, updatedAt: updated)
         }
+        // A drawn picture stands in for a photo: the demo has no vault to open one from.
+        let photo = "00000000-0000-0000-0000-00000000d0d0"
+        NoteCover.cache.setObject(demoPhoto, forKey: photo as NSString)
         store.showDemo([
             note("demo-week", "Идеи на неделю\nПересобрать план тренировок, созвон в среду, подарок маме до пятницы.",
                  stamp(daysAgo: 0, 9, 12), pinned: true),
@@ -76,6 +90,10 @@ enum NotesDemo {
             note("demo-year", "План на 2027\nЯзык, права, поездка к морю.", stamp(daysAgo: 10, 13, 15), pinned: true),
             note("demo-trip", "Отпуск в марте\nСравнить билеты в Тбилиси и Казань, отпуск согласовать до 1 декабря.", stamp(daysAgo: 11, 19, 0)),
             note("demo-balcony", "Ремонт балкона\nЗамерить окна, спросить про утепление, бюджет до 150 тыс.", stamp(daysAgo: 16, 11, 45)),
+            note("demo-recipe", "Рецепт плова\n\(NotePhotos.token(photo))\nРис промыть семь раз.", stamp(daysAgo: 18, 12, 0)),
+            note("demo-talk", "Вопросы к врачу\nСпросить про анализы.", stamp(daysAgo: 45, 12, 0)),
+            note("demo-films", "Фильмы\n«Дюна», «Солярис».", stamp(daysAgo: 47, 12, 0)),
+            note("demo-bike", "Велосипед\nПоменять цепь до весны.", stamp(daysAgo: 78, 12, 0)),
         ])
     }
 }

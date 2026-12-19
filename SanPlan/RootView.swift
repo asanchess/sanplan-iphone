@@ -268,20 +268,7 @@ public struct RootView: View {
         .background(MascotEventWatcher(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes))
         .overlay {
             GeometryReader { proxy in
-                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture, selfTalk: {
-                    MascotSelfTalk.line(MascotSelfTalk.input(plans: model.plans, finance: model.finance, habits: HabitStore.shared))
-                }, agentLine: { tab in
-                    guard !isScreenshotSignedInMode else { return nil }
-                    let hour = Calendar.current.component(.hour, from: Date())
-                    guard MascotAgent.shared.canSpeak(hour: hour) else { return nil }
-                    let day = model.plans.daySummary(for: model.today)
-                    let voice = MascotVoice.current(skin: MascotWardrobe.shared.skinID)
-                    let request = MascotSayRequest(
-                        skin: voice == MascotVoice.neutral ? MascotArcs.baseSkin : voice,
-                        screen: MascotAgentRules.screen(tab), event: hour < 11 ? "morning" : "idle", hour: hour,
-                        open: min(day.open.count, 99), streak: min(MascotWardrobe.shared.countedWeeks, 999))
-                    return await MascotAgent.shared.line(client: model.auth.client, request: request)
-                })
+                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture)
             }
         }
         .overlay(alignment: .bottom) {

@@ -263,6 +263,8 @@ extension View {
         }
         .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
         .contentShape(shape)
+        // The mascot may sit on any block's top edge.
+        .modifier(MascotLedge())
     }
 
     /// The same finish for a pill: a time, a count, a search field.

@@ -13,7 +13,7 @@ public enum ScreenshotRoute {
         ("money-overview", 1), ("money-plan", 1), ("money-ops", 1),
         ("plans-plans", 2), ("plans-habits", 2), ("plans-goals", 2), ("plans-alarms", 2),
         ("workout-plan", 3), ("workout-history", 3),
-        ("notes-list", 4), ("notes-editor", 4),
+        ("notes-list", 4), ("notes-far", 4), ("notes-editor", 4),
     ]
 
     /// The screen asked for by `--screenshot-screen`, or nil.
@@ -28,7 +28,7 @@ public enum ScreenshotRoute {
         #endif
     }
 
-    /// `--screenshot-mascot <skin>`: the mascot wears that skin and shows a hint on its own, for the cloud pictures.
+    /// `--screenshot-mascot <skin>`: the mascot wears that skin and asks its question on its own, for the cloud pictures.
     public static var mascotSkin: String? {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments

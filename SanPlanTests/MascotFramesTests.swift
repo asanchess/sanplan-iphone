@@ -47,10 +47,9 @@ final class MascotFramesTests: XCTestCase {
     }
 
     func testHeroSizeStaysInsideTheSliderRange() {
-        XCTAssertEqual(MascotSize.clamp(0.2), 1.0)
-        XCTAssertEqual(MascotSize.clamp(9), 2.0)
+        XCTAssertEqual(MascotSize.clamp(0.2), 0.7)
+        XCTAssertEqual(MascotSize.clamp(9), 1.5)
         XCTAssertEqual(MascotSize.clamp(MascotSize.standard), CGFloat(MascotSize.standard))
-        XCTAssertGreaterThan(MascotSize.standard, 1.0)
     }
 
     func testEverySkinPeeksFromAllFourEdges() {

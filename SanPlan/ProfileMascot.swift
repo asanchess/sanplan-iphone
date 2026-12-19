@@ -6,7 +6,7 @@ struct ProfileMascotScreen: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var wardrobe = MascotWardrobe.shared
     @AppStorage("pet.visible") private var petVisible = true
-    @AppStorage("pet.scale") private var petScale = MascotSize.standard
+    @AppStorage(MascotSize.key) private var petScale = MascotSize.standard
 
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 

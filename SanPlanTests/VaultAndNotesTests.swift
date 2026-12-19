@@ -387,6 +387,29 @@ final class NotesStoreTests: XCTestCase {
         XCTAssertNil(store.note(old))
     }
 
+    func testOldNotesFoldByMonth() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        func note(_ id: String, _ year: Int, _ month: Int, _ day: Int) -> Note {
+            let date = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+            return Note(id: id, text: id, createdAt: Int64(date.timeIntervalSince1970 * 1000))
+        }
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 10))!
+        let shelf = NoteShelf([note("today", 2026, 12, 19), note("edge", 2026, 11, 19), note("old", 2026, 11, 18),
+                               note("older", 2026, 11, 2), note("autumn", 2026, 10, 30), note("last", 2025, 10, 5)],
+                              now: now, calendar: calendar)
+        XCTAssertEqual(shelf.fresh.map(\.id), ["today", "edge"], "thirty days stay in the grid")
+        XCTAssertEqual(shelf.months.map(\.title), ["Ноябрь", "Октябрь", "Октябрь 2025"])
+        XCTAssertEqual(shelf.months.map { $0.notes.map(\.id) }, [["old", "older"], ["autumn"], ["last"]])
+    }
+
+    func testCoverIsTheFirstPhoto() {
+        let text = "Плов\n" + NotePhotos.token("aa-11") + "\n" + NotePhotos.token("bb-22")
+        XCTAssertEqual(NotePhotos.first(in: Note(text: text, createdAt: 0)), "aa-11")
+        XCTAssertNil(NotePhotos.first(in: Note(text: "Плов", createdAt: 0)))
+        XCTAssertEqual(NoteCardText.icon(Note(text: "Вид\n" + NotePhotos.token("aa-11"), createdAt: 0)), "photo")
+    }
+
     func testHints() {
         XCTAssertTrue(NoteText.hints("Завтра в 15:00 стоматолог").looksLikePlan)
         XCTAssertTrue(NoteText.hints("Потратил 3500 на такси").looksLikeExpense)

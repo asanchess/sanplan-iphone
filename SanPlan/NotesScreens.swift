@@ -46,12 +46,15 @@ struct NotesScreen: View {
         }
     }
 
-    /// Debug screenshots: `notes-list` is the default; `notes-editor` opens one demo note.
+    /// Debug screenshots: `notes-list` is the default, `notes-far` has three columns, `notes-editor` opens one demo note.
     private func applyScreenshotRoute() {
         #if DEBUG
         guard !routed else { return }
         routed = true
-        if ScreenshotRoute.demoData { NotesDemo.apply(to: store) }
+        if ScreenshotRoute.demoData {
+            NotesDemo.apply(to: store)
+            UserDefaults.standard.set(ScreenshotRoute.is("notes-far") ? 3 : 2, forKey: "notes.columns")
+        }
         if ScreenshotRoute.is("notes-editor") {
             let id = store.note(NotesDemo.editorNoteID) != nil ? NotesDemo.editorNoteID : store.notes.first?.id
             if let id { path = [id] }
@@ -60,12 +63,22 @@ struct NotesScreen: View {
     }
 }
 
-/// The list: header, search, pinned stickers, the filter, then a two-column grid.
+/// The list: header, search with the view button, pinned stickers, the filter, the grid (a pinch changes its columns),
+/// and the older notes folded by month.
 struct NotesListView: View {
     @ObservedObject var store: NotesStore
     @Binding var query: String
     @State private var filter = NoteFilter.all
+    @State private var openMonths: Set<String> = []
+    @AppStorage("notes.columns") private var chosenColumns = 2
+    /// Two fingers are on the cards: lifting them must not open a note.
+    @GestureState private var pinching = false
     @Environment(\.sectionAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Three columns have no room for the largest text.
+    private var columns: Int { chosenColumns == 3 && !typeSize.isAccessibilitySize ? 3 : 2 }
 
     var body: some View {
         let all = store.notes
@@ -76,14 +89,19 @@ struct NotesListView: View {
         // The last list of its kind may be gone: then everything is shown again.
         let shown = filters.contains(filter) ? filter : .all
         let rest = unpinned.filter(shown.shows)
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let shelf = NoteShelf(rest)
         ZStack(alignment: .top) {
             SectionBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ScreenHeader("Заметки", kicker: ReviewFormat.plural(all.count, "заметка", "заметки", "заметок")) {
                     }
-                    NotesSearchField(query: $query)
-                        .tourTarget("notes.search")
+                    HStack(spacing: 10) {
+                        NotesSearchField(query: $query)
+                            .tourTarget("notes.search")
+                        if !typeSize.isAccessibilitySize { viewButton }
+                    }
                     syncLine
                     if visible.isEmpty {
                         emptyState(searching: !all.isEmpty)
@@ -96,10 +114,22 @@ struct NotesListView: View {
                         FilterChips(title: "Какие заметки показать", selection: $filter, options: filters.map { ($0, $0.rawValue) })
                     }
                     if !rest.isEmpty {
-                        NotesMasonry(notes: rest) { note in
-                            NoteGridCard(note: note) { store.togglePin(note.id) }
-                                .contextMenu { menu(for: note) }
+                        VStack(spacing: 12) {
+                            // A search looks everywhere, so nothing it finds is folded away.
+                            if searching || !shelf.fresh.isEmpty { grid(searching ? rest : shelf.fresh) }
+                            if !searching {
+                                ForEach(shelf.months) { month in
+                                    let isOpen = openMonths.contains(month.id)
+                                    PlansDoneFold(title: month.title, count: month.notes.count, isOpen: isOpen) {
+                                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                                            if isOpen { openMonths.remove(month.id) } else { openMonths.insert(month.id) }
+                                        }
+                                    }
+                                    if isOpen { grid(month.notes) }
+                                }
+                            }
                         }
+                        .disabled(pinching)
                         .tourTarget("notes.grid")
                     }
                 }
@@ -111,9 +141,47 @@ struct NotesListView: View {
             }
             .tourScrollHost()
             .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(MagnifyGesture()
+                .updating($pinching) { _, state, _ in state = true }
+                .onEnded { pinch in
+                    if pinch.magnification < 0.85 { setColumns(3) } else if pinch.magnification > 1.15 { setColumns(2) }
+                })
             .refreshable { await store.sync() }
         }
         .shellRoot()
+    }
+
+    private func setColumns(_ count: Int) {
+        guard count != chosenColumns else { return }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { chosenColumns = count }
+    }
+
+    /// The same as the pinch, for one finger.
+    private var viewButton: some View {
+        Button { setColumns(columns == 3 ? 2 : 3) } label: {
+            Image(systemName: columns == 3 ? "square.grid.3x3" : "square.grid.2x2")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundColor(DS.Colors.textPrimary)
+                .frame(width: 46, height: 46)
+                .block(radius: 16)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Размер карточек")
+        .accessibilityValue(columns == 3 ? "Мелкие, три в ряд" : "Крупные, две в ряд")
+        .accessibilityIdentifier("notes-view")
+    }
+
+    private func grid(_ notes: [Note]) -> some View {
+        NotesMasonry(notes: notes, columns: columns) { note in
+            Group {
+                if columns == 3 {
+                    NoteSmallCard(note: note, photo: store.photo)
+                } else {
+                    NoteGridCard(note: note, photo: store.photo) { store.togglePin(note.id) }
+                }
+            }
+            .contextMenu { menu(for: note) }
+        }
     }
 
     @ViewBuilder

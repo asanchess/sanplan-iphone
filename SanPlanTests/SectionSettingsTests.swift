@@ -83,14 +83,4 @@ final class SectionSettingsTests: XCTestCase {
         XCTAssertEqual(SectionSettings.decode("money,notes,bogus,today"), [.money, .notes])
         XCTAssertEqual(SectionSettings.decode(nil), [])
     }
-
-    func testMascotSaysNothingAboutAHiddenSection() {
-        var input = MascotReminderInput()
-        input.canSpend = "5 000 ₸"
-        input.pinnedNote = "Список покупок"
-        let all = MascotReminders.lines(input, focus: .today)
-        XCTAssertTrue(all.contains { $0.contains("потратить") })
-        let lines = MascotReminders.lines(input, focus: .today, hidden: [.money, .workout, .plans])
-        XCTAssertEqual(lines, ["Заметка закреплена: «Список покупок»."])
-    }
 }

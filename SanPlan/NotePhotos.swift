@@ -15,6 +15,11 @@ public enum NotePhotos {
         return id
     }
 
+    /// The note's first photo.
+    static func first(in note: Note) -> String? {
+        note.text.split(separator: "\n").lazy.compactMap { id(in: String($0)) }.first
+    }
+
     /// Downscaled to at most 1600 px on the long side, JPEG quality 0.7.
     static func jpeg(from data: Data) -> Data? {
         guard let image = UIImage(data: data) else { return nil }

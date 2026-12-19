@@ -45,6 +45,13 @@ struct NotesSearchField: View {
 
 /// What a card shows under the title, and its small bottom line.
 enum NoteCardText {
+    /// The picture by the words of the title, else by what the note holds: a list, a photo, plain text.
+    static func icon(_ note: Note) -> String {
+        if let byTitle = TitleIcon.symbol(note.title) { return byTitle }
+        if note.checklistProgress != nil { return "checklist" }
+        return NotePhotos.first(in: note) != nil ? "photo" : "doc.text"
+    }
+
     /// The lines after the title; checklist items run on one line, separated by commas. A photo is not text.
     static func body(_ note: Note) -> String {
         let lines = note.text.split(separator: "\n", omittingEmptySubsequences: true)
@@ -59,6 +66,77 @@ enum NoteCardText {
             previousWasItem = isItem
         }
         return out
+    }
+}
+
+/// The grid's fresh notes, and the older ones folded by month.
+struct NoteShelf: Equatable {
+    struct Month: Equatable, Identifiable {
+        let id: String
+        let title: String
+        var notes: [Note]
+    }
+    var fresh: [Note] = []
+    var months: [Month] = []
+
+    /// Notes untouched for longer than this are folded.
+    static let freshDays = 30
+
+    init(_ notes: [Note], now: Date = Date(), calendar: Calendar = .current) {
+        let edge = calendar.date(byAdding: .day, value: -Self.freshDays, to: calendar.startOfDay(for: now)) ?? now
+        for note in notes {
+            let date = Date(timeIntervalSince1970: TimeInterval(note.updatedAt) / 1000)
+            guard date < edge else { fresh.append(note); continue }
+            let parts = calendar.dateComponents([.year, .month], from: date)
+            let id = "\(parts.year ?? 0)-\(parts.month ?? 0)"
+            if let index = months.firstIndex(where: { $0.id == id }) {
+                months[index].notes.append(note)
+            } else {
+                let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+                let name = FormatterCache.date(sameYear ? "LLLL" : "LLLL yyyy", locale: "ru_RU", timeZone: calendar.timeZone).string(from: date)
+                months.append(Month(id: id, title: name.prefix(1).uppercased() + name.dropFirst(), notes: [note]))
+            }
+        }
+    }
+}
+
+/// The low picture of a photo note. Decrypted once per photo and kept small in memory only.
+struct NoteCover: View {
+    let photoID: String
+    let height: CGFloat
+    let load: (String) -> Data?
+    @State private var image: UIImage?
+
+    static let cache = NSCache<NSString, UIImage>()
+
+    var body: some View {
+        // Without the picture (it lives on the phone that took it) the card simply has no cover.
+        Group {
+            if let image {
+                Color.clear
+                    .frame(height: height)
+                    .overlay { Image(uiImage: image).resizable().scaledToFill() }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.litEdge, lineWidth: 1))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } else {
+                Color.clear.frame(height: 0)
+            }
+        }
+        .task(id: photoID) {
+            if let known = Self.cache.object(forKey: photoID as NSString) { image = known; return }
+            guard let data = load(photoID) else { image = nil; return }
+            let small = await Task.detached(priority: .utility) {
+                UIImage(data: data).flatMap { full -> UIImage? in
+                    let scale = min(1, 600 / max(full.size.width, 1))
+                    return full.preparingThumbnail(of: CGSize(width: full.size.width * scale, height: full.size.height * scale))
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            if let small { Self.cache.setObject(small, forKey: photoID as NSString) }
+            image = small
+        }
     }
 }
 
@@ -174,7 +252,7 @@ enum NoteFilter: String, CaseIterable {
         switch self {
         case .all: return true
         case .lists: return note.checklistProgress != nil
-        case .photos: return note.text.split(separator: "\n").contains { NotePhotos.id(in: String($0)) != nil }
+        case .photos: return NotePhotos.first(in: note) != nil
         }
     }
 }
@@ -182,11 +260,13 @@ enum NoteFilter: String, CaseIterable {
 /// A note in the grid: a picture by its words, the title, the text or the first boxes of a list, the date in a frame.
 struct NoteGridCard: View {
     let note: Note
+    let photo: (String) -> Data?
     let onPin: () -> Void
 
     var body: some View {
         let text = NoteCardText.body(note)
-        let icon = TitleIcon.symbol(note.title) ?? (note.checklistProgress == nil ? "doc.text" : "checklist")
+        let cover = NotePhotos.first(in: note)
+        let icon = NoteCardText.icon(note)
         ZStack(alignment: .bottomTrailing) {
             NavigationLink(value: note.id) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -198,6 +278,7 @@ struct NoteGridCard: View {
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let cover { NoteCover(photoID: cover, height: 74, load: photo) }
                     if let progress = note.checklistProgress {
                         boxes
                         NoteChecklistProgress(done: progress.done, total: progress.total)
@@ -206,7 +287,7 @@ struct NoteGridCard: View {
                             .font(DS.Fonts.text(14, .regular, relativeTo: .subheadline))
                             .foregroundColor(DS.Colors.textSecondary)
                             .lineSpacing(1)
-                            .lineLimit(4)
+                            .lineLimit(cover == nil ? 4 : 2)
                     }
                     HStack(spacing: 6) {
                         Chip(text: NoteDates.card(note.updatedAt), icon: "calendar")
@@ -253,19 +334,57 @@ struct NoteGridCard: View {
     }
 }
 
-/// Two columns: notes alternate left and right in list order.
+/// A note seen from afar, three in a row: the picture, the name and two lines. Pinning is in the long-press menu.
+struct NoteSmallCard: View {
+    let note: Note
+    let photo: (String) -> Data?
+
+    var body: some View {
+        let icon = NoteCardText.icon(note)
+        let text = NoteCardText.body(note)
+        NavigationLink(value: note.id) {
+            VStack(alignment: .leading, spacing: 7) {
+                IconTile(icon: icon, color: TitleIcon.color(icon), size: 28)
+                Text(note.title)
+                    .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let cover = NotePhotos.first(in: note) { NoteCover(photoID: cover, height: 48, load: photo) }
+                if let progress = note.checklistProgress {
+                    NoteChecklistProgress(done: progress.done, total: progress.total)
+                } else if !text.isEmpty {
+                    Text(text)
+                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .block(radius: 16)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier("note-card-\(note.id)")
+    }
+}
+
+/// Two or three columns: notes go left to right in list order.
 struct NotesMasonry<Card: View>: View {
     let notes: [Note]
+    let columns: Int
     @ViewBuilder let card: (Note) -> Card
 
     var body: some View {
-        let left = notes.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
-        let right = notes.enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
-        HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 10) { ForEach(left) { card($0) } }
+        let gap: CGFloat = columns > 2 ? 8 : 10
+        HStack(alignment: .top, spacing: gap) {
+            ForEach(0..<columns, id: \.self) { column in
+                VStack(spacing: gap) {
+                    ForEach(notes.enumerated().filter { $0.offset % columns == column }.map(\.element)) { card($0) }
+                }
                 .frame(maxWidth: .infinity, alignment: .top)
-            VStack(spacing: 10) { ForEach(right) { card($0) } }
-                .frame(maxWidth: .infinity, alignment: .top)
+            }
         }
     }
 }

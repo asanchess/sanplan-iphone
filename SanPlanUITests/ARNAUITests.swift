@@ -408,17 +408,32 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { self.value(of: plans).contains("созвон \(token)") }, "Text did not reach the Plans field; value: \(value(of: plans))")
     }
 
+    /// A pinch on the cards makes them small and back, and never opens a note under the fingers.
+    @MainActor
+    func test12_NotesPinchChangesColumns() {
+        launch(tab: 4, extra: ["--screenshot-demo-data", "--screenshot-screen", "notes-list"])
+        let view = app.buttons["notes-view"]
+        XCTAssertTrue(view.waitForExistence(timeout: 10), "View button missing")
+        XCTAssertTrue(waitUntil(5) { self.value(of: view).hasPrefix("Крупные") }, "value: \(value(of: view))")
+        let list = app.scrollViews.firstMatch
+        list.pinch(withScale: 0.4, velocity: -1)
+        XCTAssertTrue(waitUntil(5) { self.value(of: view).hasPrefix("Мелкие") }, "Pinch did not make three columns: \(value(of: view))")
+        XCTAssertTrue(view.isHittable, "The pinch opened a note")
+        view.tap()
+        XCTAssertTrue(waitUntil(5) { self.value(of: view).hasPrefix("Крупные") }, "The button did not bring two columns back")
+    }
+
     // MARK: - Launch
 
     @MainActor
-    private func launch(signedIn: Bool = true, tab: Int? = nil, activeWorkout: String? = nil) {
+    private func launch(signedIn: Bool = true, tab: Int? = nil, activeWorkout: String? = nil, extra: [String] = []) {
         let app = XCUIApplication()
         var arguments: [String] = []
         if signedIn { arguments.append("--screenshot-signed-in") }
         arguments.append("--no-pet")
         if let tab { arguments += ["--screenshot-tab", String(tab)] }
         if let activeWorkout { arguments += ["--screenshot-active-workout", activeWorkout] }
-        app.launchArguments += arguments
+        app.launchArguments += arguments + extra
 
         addUIInterruptionMonitor(withDescription: "System permission alert") { alert in
             let deny = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Don", "Не ")).firstMatch
