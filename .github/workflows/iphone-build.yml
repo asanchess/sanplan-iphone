@@ -138,7 +138,7 @@ jobs:
           xcrun simctl io "$simulator" recordVideo --codec=h264 --force artifacts/mascot/hide.mp4 &
           recorder=$!
           sleep 2
-          xcrun simctl launch "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot base --screenshot-hide
+          xcrun simctl launch --stderr="$PWD/artifacts/mascot/hide-log.txt" "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot base --screenshot-hide
           sleep 10
           kill -INT "$recorder"
           wait "$recorder" || true

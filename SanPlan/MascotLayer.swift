@@ -45,6 +45,36 @@ enum MascotEdge: String {
     }
 }
 
+/// The cloud film of hiding writes what happened and how often the hero was drawn, next to the film.
+/// Off on the phone: only the debug build with `--screenshot-hide` writes it.
+enum PetTrace {
+    #if DEBUG
+    static let on = ProcessInfo.processInfo.arguments.contains("--screenshot-hide")
+    #else
+    static let on = false
+    #endif
+    private static let start = Date()
+    private static var bucket = -1
+    private static var ticks = 0
+
+    static func note(_ text: @autoclosure () -> String) {
+        guard on else { return }
+        fputs(String(format: "%.2f ", Date().timeIntervalSince(start)) + text() + "\n", stderr)
+    }
+
+    /// Counts the drawings of the hero per half second.
+    static func tick() {
+        guard on else { return }
+        let now = Int(Date().timeIntervalSince(start) * 2)
+        if now != bucket {
+            if bucket >= 0 { fputs(String(format: "%.1f drawn %d\n", Double(bucket) / 2, ticks), stderr) }
+            bucket = now
+            ticks = 0
+        }
+        ticks += 1
+    }
+}
+
 /// Night hours: the hero sleeps.
 enum MascotClock {
     static func isNight(hour: Int) -> Bool { hour >= 23 || hour < 7 }
@@ -223,6 +253,7 @@ struct PetLayer: View {
                     TimelineView(.animation(minimumInterval: move == nil && effect == nil ? 1.0 / 12 : 1.0 / 60,
                                             paused: scenePhase != .active || covered || (reduceMotion && move == nil && effect == nil))) { context in
                         let p = position(at: context.date)
+                        let _ = PetTrace.tick()
                         ZStack(alignment: .topLeading) {
                             hero(date: context.date)
                                 .rotationEffect(.degrees(reduceMotion ? 0 : MascotEdge.lean(p.x, size: size.width, width: width)), anchor: .bottom)
@@ -264,7 +295,11 @@ struct PetLayer: View {
             asking = false
             settling += 1
         }
-        .onChange(of: covered) { _, now in if !now { settling += 1 } }
+        .onChange(of: covered) { _, now in
+            PetTrace.note("covered \(now)")
+            if !now { settling += 1 }
+        }
+        .onChange(of: heroShown) { _, now in PetTrace.note("shown \(now) tour \(tour.isActive) asking \(asking) keyboard \(keyboardUp)") }
         .onChange(of: keyboardUp) { _, up in
             if up { reset() } else { settling += 1 }
         }
@@ -280,6 +315,7 @@ struct PetLayer: View {
             if let new { react(new.event) }
         }
         .onChange(of: scenePhase) { _, phase in
+            PetTrace.note("scene \(phase)")
             // A call or the app switcher cancels a drag without ending it.
             if phase != .active, grab != nil {
                 reset()
@@ -452,6 +488,7 @@ struct PetLayer: View {
     /// One picture for both sides: on the right it is mirrored, like the walk.
     private func peekView(_ edge: MascotEdge) -> some View {
         let origin = peekOrigin(edge)
+        PetTrace.note("peek at \(Int(origin.x)),\(Int(origin.y)) peeks \(peeks) width \(Int(width))")
         return Button { recall() } label: {
             Image(MascotAssets.peek(skin: wardrobe.skinID))
                 .resizable()
@@ -520,13 +557,16 @@ struct PetLayer: View {
         peeks = reduceMotion
         hiddenRaw = edge.rawValue
         let away = offscreen(edge)
+        PetTrace.note("hide \(edge) from \(Int(here.x)),\(Int(here.y)) to \(Int(away.x)),\(Int(away.y)) in \(0.16 + Double(abs(away.x - here.x)) / 1200)")
         go(to: .point(away), duration: 0.16 + Double(abs(away.x - here.x)) / 1200, walking: false) {
+            PetTrace.note("behind the side, looks out")
             withAnimation(.spring(duration: 0.5, bounce: 0.3)) { peeks = true }
         }
     }
 
     /// The same way back: it draws its head in, then jumps out from behind the side.
     private func recall() {
+        PetTrace.note("recall edge \(hiddenRaw) peeks \(peeks)")
         guard let edge = hiddenEdge, peeks else { return }
         withAnimation(.easeIn(duration: reduceMotion ? 0 : 0.14)) { peeks = false } completion: {
             guard hiddenEdge == edge else { return }
@@ -657,6 +697,7 @@ struct PetLayer: View {
 
     /// The hero goes away (switched off, the keyboard, the tour): no walk.
     private func reset() {
+        PetTrace.note("reset")
         generation += 1
         if let to = move?.to { place = to }
         move = nil
@@ -690,6 +731,7 @@ struct PetLayer: View {
         move = PetMove(from: from, to: target, start: Date(), duration: duration, walking: walking, arc: arc)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(duration))
+            PetTrace.note("move ended, \(gen == generation ? "done" : "replaced")")
             guard gen == generation else { return }
             move = nil
             place = target

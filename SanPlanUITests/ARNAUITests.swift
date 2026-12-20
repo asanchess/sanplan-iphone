@@ -513,6 +513,13 @@ final class ARNAUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         pet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)))
+        // The way behind the side, as the finger lets go.
+        for step in 1...6 {
+            let frame = XCTAttachment(screenshot: app.screenshot())
+            frame.name = "pet-exit-\(step)"
+            frame.lifetime = .keepAlways
+            add(frame)
+        }
         let call = app.buttons["pet-call"]
         XCTAssertTrue(call.waitForExistence(timeout: 5), "It did not hide")
         XCTAssertTrue(waitUntil(5) { call.frame.minX < self.app.frame.maxX - 20 }, "It does not look out: \(call.frame)")
