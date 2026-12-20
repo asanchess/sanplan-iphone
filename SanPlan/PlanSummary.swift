@@ -52,11 +52,13 @@ public enum PlanSummary {
     }
 
     static func localDay(isoString: String, timeZone: String) -> String? {
+        date(isoString: isoString).map { PlanDomain.today(now: $0, timeZone: timeZone) }
+    }
+
+    static func date(isoString: String) -> Date? {
         let withFraction = ISO8601DateFormatter()
         withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let plain = ISO8601DateFormatter()
-        guard let date = withFraction.date(from: isoString) ?? plain.date(from: isoString) else { return nil }
-        return PlanDomain.today(now: date, timeZone: timeZone)
+        return withFraction.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString)
     }
 }
 

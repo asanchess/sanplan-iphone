@@ -129,6 +129,7 @@ public struct RootView: View {
             RecentlyDeleted.shared.register(HabitStore.shared)
             RecentlyDeleted.shared.register(GoalStore.shared)
             RecentlyDeleted.shared.register(model.notes)
+            RecentlyDeleted.shared.register(model.plans)
             seedScreenshotWorkout()
             openPendingAlarmText()
             if !isScreenshotSignedInMode {

@@ -28,6 +28,11 @@ public final class PlanStore: ObservableObject {
     /// Drafts the server refused because they overlap something; saving them needs an explicit choice.
     @Published public var conflictedDraftIds: Set<String> = []
 
+    /// Deleted plans that can still come back («Недавно удалённые»); the server keeps them for every device.
+    public var deletedPlans: [DeletedPlan] = [] {
+        didSet { RecentlyDeleted.shared.register(self) }
+    }
+
     /// The server takes 4 MB of JSON, and base64 inflates audio by a third.
     public static let maxAudioBytes = 2_900_000
 
@@ -144,6 +149,7 @@ public final class PlanStore: ObservableObject {
         generation += 1
         reloadInFlight = false
         plans = []
+        deletedPlans = []
         remoteEvents = []
         upcomingEvents = []
         loadedRange = nil
@@ -439,6 +445,70 @@ public final class PlanStore: ObservableObject {
         }
     }
 
+    /// The row waits for the server; then the plan leaves every list together with its alarms, reminders and Google event.
+    public func deletePlan(_ item: PlanItem) async {
+        guard let message = await changeTrash(.delete, id: item.id) else { return }
+        // An open edit of it would save it back, and the calendar read earlier still holds its event.
+        removeDraft(id: item.id)
+        if let event = item.googleEventId {
+            remoteEvents.removeAll { $0.googleEventId == event }
+            upcomingEvents.removeAll { $0.googleEventId == event }
+        }
+        UndoCenter.shared.show(message) { [weak self] in
+            Task { await self?.restorePlan(id: item.id) }
+        }
+        await loadDeletedPlans()
+    }
+
+    @discardableResult
+    public func restorePlan(id: String) async -> Bool {
+        guard await changeTrash(.restore, id: id) != nil else { return false }
+        deletedPlans.removeAll { $0.plan.id == id }
+        // Reading the plans again also puts its event back into Google Calendar.
+        await reload()
+        return true
+    }
+
+    @discardableResult
+    public func purgePlan(id: String) async -> Bool {
+        guard await changeTrash(.purge, id: id) != nil else { return false }
+        deletedPlans.removeAll { $0.plan.id == id }
+        return true
+    }
+
+    /// Without a connection the list simply stays as it was.
+    public func loadDeletedPlans() async {
+        let started = generation
+        guard let items = try? await PlanAPI.getDeletedPlans(client: client, days: RecentlyDeleted.keepDays),
+              started == generation else { return }
+        deletedPlans = items
+    }
+
+    /// The server's message, or nil when it refused (the reason is in `errorMessage`).
+    private func changeTrash(_ action: PlanTrashRequest.Action, id: String) async -> String? {
+        guard !pendingTaskIds.contains(id) else { return nil }
+        let started = generation
+        pendingTaskIds.insert(id)
+        errorMessage = nil
+        defer { pendingTaskIds.remove(id) }
+        do {
+            let response = try await PlanAPI.trashPlan(client: client, action: action, id: id)
+            guard started == generation else { return nil }
+            if action != .purge {
+                plans = response.plans
+                onPlansChanged(response.plans)
+            }
+            return response.message
+        } catch let err as APIError {
+            guard started == generation else { return nil }
+            handleAPIError(err)
+        } catch {
+            guard started == generation else { return nil }
+            errorMessage = error.localizedDescription
+        }
+        return nil
+    }
+
     /// Creates, changes or removes an alarm schedule. Returns a message when the server refuses.
     public func mutateAlarm(_ request: AlarmMutationRequest) async -> String? {
         let started = generation
@@ -547,5 +617,33 @@ public final class PlanStore: ObservableObject {
               let loaded = try? JSONDecoder().decode([PlanItem].self, from: data) else { return }
         draftPlans = loaded
         editingPlanId = loaded.first?.id
+    }
+}
+
+// MARK: - «Недавно удалённые»
+
+extension PlanStore: RecentlyDeletedSource {
+    private static let itemPrefix = "plan:"
+
+    var deletedItems: [DeletedItem] {
+        deletedPlans.compactMap { entry in
+            guard let date = PlanSummary.date(isoString: entry.deletedAt) else { return nil }
+            return DeletedItem(id: Self.itemPrefix + entry.plan.id, title: "План «\(entry.plan.title)»", section: .plans, deletedAt: date)
+        }
+    }
+
+    func restoreDeleted(id: String) { change(id, restorePlan) }
+
+    func purgeDeleted(id: String) { change(id, purgePlan) }
+
+    func refreshDeleted() async { await loadDeletedPlans() }
+
+    /// A refusal is shown on «Недавно удалённые», where the tap was made, not on the plans screen.
+    private func change(_ itemID: String, _ action: @escaping (String) async -> Bool) {
+        Task {
+            guard await !action(String(itemID.dropFirst(Self.itemPrefix.count))), let reason = errorMessage else { return }
+            RecentlyDeleted.shared.errorMessage = reason
+            errorMessage = nil
+        }
     }
 }

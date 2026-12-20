@@ -446,6 +446,20 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tour-next"].waitForExistence(timeout: 10), "«Да» did not start the tour")
     }
 
+    /// A long press on a saved plan offers «Удалить».
+    @MainActor
+    func test14_LongPressOffersToDeleteAPlan() {
+        launch(tab: 2, extra: ["--screenshot-demo-data", "--screenshot-screen", "plans-plans"])
+        let plan = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Созвон по проекту")).firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 15), "No demo plan")
+        plan.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Удалить"].waitForExistence(timeout: 5), "The menu has no «Удалить»")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "plan-menu"
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     // MARK: - Launch
 
     @MainActor

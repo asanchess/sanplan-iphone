@@ -555,6 +555,10 @@ public struct PlanScreen: View {
         it.item.savedAt != nil && it.item.source != "google" && !isDemo
     }
 
+    private func isDeletable(_ it: AgendaItem) -> Bool {
+        it.item.savedAt != nil && it.item.source != "google"
+    }
+
     private func canSendToGoogle(_ it: AgendaItem) -> Bool {
         it.item.googleEventId == nil && it.badge == "ARNA" && it.item.date != nil && it.item.time != nil && !isDemo
     }
@@ -587,6 +591,9 @@ public struct PlanScreen: View {
         .accessibilityAction(named: "В Google Календарь") {
             if canSendToGoogle(it) { Task { await store.exportPlanToGoogle(it.item) } }
         }
+        .accessibilityAction(named: "Удалить") {
+            if isDeletable(it) { Task { await store.deletePlan(it.item) } }
+        }
     }
 
     @ViewBuilder
@@ -603,6 +610,11 @@ public struct PlanScreen: View {
             Button(it.item.completed == true ? "Вернуть" : "Выполнено",
                    systemImage: it.item.completed == true ? "arrow.uturn.backward" : "checkmark") {
                 toggle(it.item)
+            }
+        }
+        if isDeletable(it) {
+            Button("Удалить", systemImage: "trash", role: .destructive) {
+                Task { await store.deletePlan(it.item) }
             }
         }
     }

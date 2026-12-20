@@ -78,6 +78,7 @@ public struct SettingsView: View {
         }
         .environment(\.sectionAccent, DS.Colors.lilac)
         .tint(DS.Colors.lilac)
+        .task { await deleted.refresh() }
         .onAppear {
             countArcWeeks()
             openScreenshotRoute()
@@ -234,6 +235,10 @@ public struct SettingsView: View {
         guard path.isEmpty else { return }
         if ScreenshotRoute.is("profile-mascot") { path = [.mascot] }
         if ScreenshotRoute.is("profile-settings") { path = [.settings(.general)] }
+        if ScreenshotRoute.is("profile-deleted") {
+            plans?.deletedPlans = PlansDemo.deleted
+            path = [.recentlyDeleted]
+        }
     }
 }
 

@@ -38,6 +38,13 @@ enum PlansDemo {
         ]
     }
 
+    static var deleted: [DeletedPlan] {
+        [("call", "Позвонить в сервис", 2.0), ("cinema", "Кино с друзьями", 26)].map { id, title, hours in
+            DeletedPlan(plan: PlanItem(id: "demo-\(id)", kind: "event", title: title, reminderOffsets: []),
+                        deletedAt: Date().addingTimeInterval(-hours * 3600).ISO8601Format())
+        }
+    }
+
     static let habits: [PlansHabitTileModel] = [
         PlansHabitTileModel(id: "demo-water", title: "Вода", count: 5, goal: 8, note: "Ещё 3 стакана", streak: HabitStreak(count: 9, unit: .days), isAuto: false),
         PlansHabitTileModel(id: "demo-read", title: "Чтение", count: 20, goal: 20, note: "страниц", streak: HabitStreak(count: 14, unit: .days), isAuto: false),

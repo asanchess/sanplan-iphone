@@ -558,6 +558,57 @@ final class PlanStoreBehaviourTests: XCTestCase {
         XCTAssertTrue(probe.changes.isEmpty, "Alarms are not resynced for a change that did not happen")
     }
 
+    func testDeletedPlanLeavesEveryListAndComesBack() async throws {
+        let probe = Probe()
+        let store = makeStore(probe)
+        var plan = event("p1")
+        plan.savedAt = "2026-12-01T00:00:00.000Z"
+        plan.googleEventId = "g1"
+        store.plans = [plan, event("p2")]
+        store.beginEdit(plan)
+        var copy = event("google:g1")
+        copy.googleEventId = "g1"
+        store.remoteEvents = [copy]
+        store.upcomingEvents = [copy]
+        PlanStubURLProtocol.stub("POST", "/api/plans/trash", .json(200, #"{"message":"План удалён.","plans":[{"id":"p2","kind":"event","title":"Встреча"}]}"#))
+        PlanStubURLProtocol.stub("GET", "/api/plans/deleted", .json(200, #"{"items":[{"plan":{"id":"p1","kind":"event","title":"Встреча"},"deletedAt":"\#(Date().ISO8601Format())"}]}"#))
+
+        await store.deletePlan(plan)
+
+        XCTAssertEqual(store.plans.map(\.id), ["p2"])
+        XCTAssertEqual(probe.changes.last?.map(\.id), ["p2"], "The alarms follow the shorter list")
+        XCTAssertTrue(store.draftPlans.isEmpty, "An open edit must not save it back")
+        XCTAssertTrue(store.remoteEvents.isEmpty && store.upcomingEvents.isEmpty, "Its Google event goes with it")
+        XCTAssertEqual(store.deletedItems.map(\.title), ["План «Встреча»"])
+        XCTAssertEqual(UndoCenter.shared.offer?.message, "План удалён.")
+        XCTAssertEqual(PlanStubURLProtocol.calls(to: "/api/plans/deleted").first?.query["days"], String(RecentlyDeleted.keepDays))
+
+        PlanStubURLProtocol.stub("POST", "/api/plans/trash", .json(200, #"{"message":"План возвращён.","plans":[\#(planJSON)]}"#))
+        PlanStubURLProtocol.stub("GET", "/api/plans", .json(200, #"{"plans":[\#(planJSON)]}"#))
+        PlanStubURLProtocol.stub("GET", "/api/calendar", .json(200, "{}"))
+        let restored = await store.restorePlan(id: "p1")
+        XCTAssertTrue(restored)
+        XCTAssertEqual(store.plans.map(\.id), ["p1"])
+        XCTAssertTrue(store.deletedItems.isEmpty)
+        let bodies = PlanStubURLProtocol.calls(to: "/api/plans/trash").map(\.json)
+        XCTAssertEqual(bodies.map { $0["action"] as? String }, ["delete", "restore"])
+        UndoCenter.shared.dismiss()
+    }
+
+    func testRefusedDeletionKeepsThePlanAndSaysWhy() async {
+        let probe = Probe()
+        let store = makeStore(probe)
+        let plan = event("p1")
+        store.plans = [plan]
+        PlanStubURLProtocol.stub("POST", "/api/plans/trash", .json(502, #"{"message":"Google Календарь не отвечает, поэтому план не удалён. Повтори чуть позже."}"#))
+
+        await store.deletePlan(plan)
+
+        XCTAssertEqual(store.plans.map(\.id), ["p1"])
+        XCTAssertEqual(store.errorMessage, "Google Календарь не отвечает, поэтому план не удалён. Повтори чуть позже.")
+        XCTAssertTrue(probe.changes.isEmpty && store.pendingTaskIds.isEmpty)
+    }
+
     func testMutateAlarmReturnsRefusalAndHandlesSignOut() async {
         let probe = Probe()
         let store = makeStore(probe)

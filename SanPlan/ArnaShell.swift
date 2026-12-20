@@ -351,11 +351,19 @@ protocol RecentlyDeletedSource: AnyObject {
     var deletedItems: [DeletedItem] { get }
     func restoreDeleted(id: String)
     func purgeDeleted(id: String)
+    /// For a store whose deleted things live on the server.
+    func refreshDeleted() async
+}
+
+extension RecentlyDeletedSource {
+    func refreshDeleted() async {}
 }
 
 @MainActor
 final class RecentlyDeleted: ObservableObject {
     static let shared = RecentlyDeleted()
+    /// Why the server refused to bring back or erase something.
+    @Published var errorMessage: String?
     /// «Настройки → Заметки → Хранить удалённое»: 7, 30 or 90 days; 30 when not set.
     nonisolated static var keepDays: Int { SectionPrefs.keepDays() }
     private var sources: [ObjectIdentifier: RecentlyDeletedSource] = [:]
@@ -363,6 +371,10 @@ final class RecentlyDeleted: ObservableObject {
     func register(_ source: RecentlyDeletedSource) {
         sources[ObjectIdentifier(source)] = source
         objectWillChange.send()
+    }
+
+    func refresh() async {
+        for source in sources.values { await source.refreshDeleted() }
     }
 
     var items: [DeletedItem] {
@@ -378,7 +390,7 @@ final class RecentlyDeleted: ObservableObject {
     }
 
     /// «Удалить навсегда»: the owning store erases the item the same way the 30-day expiry does
-    /// (goal and habit trash on this phone; a note keeps only its empty tombstone, so other devices drop it too).
+    /// (goal and habit trash on this phone; a plan on the server; a note keeps only its empty tombstone, so other devices drop it too).
     func purge(_ item: DeletedItem) {
         objectWillChange.send()
         sources.values.first { source in source.deletedItems.contains { $0.id == item.id } }?.purgeDeleted(id: item.id)
@@ -417,6 +429,9 @@ struct RecentlyDeletedScreen: View {
                 Text("Здесь лежит удалённое за последние \(RecentlyDeleted.keepDays) дней. Потом оно стирается само.")
                     .font(DS.Fonts.text(15, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textSecondary)
+                if let error = store.errorMessage {
+                    ErrorBanner(message: error) { store.errorMessage = nil }
+                }
                 if !store.items.isEmpty {
                     HStack {
                         Text("Удержите запись, чтобы удалить её навсегда.")

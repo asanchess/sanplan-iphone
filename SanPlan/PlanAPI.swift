@@ -171,6 +171,27 @@ public struct GoogleSyncResponse: Decodable {
     public let error: String?
 }
 
+/// A deleted plan the server keeps until it is brought back, erased by hand or too old.
+public struct DeletedPlan: Decodable {
+    public let plan: PlanItem
+    public let deletedAt: String
+}
+
+public struct DeletedPlansResponse: Decodable {
+    public let items: [DeletedPlan]
+}
+
+public struct PlanTrashRequest: Encodable {
+    public enum Action: String, Encodable { case delete, restore, purge }
+    public let action: Action
+    public let id: String
+}
+
+public struct PlanTrashResponse: Decodable {
+    public let message: String
+    public let plans: [PlanItem]
+}
+
 public enum PlanAPI {
     public static func getPlans(client: APIClient) async throws -> [PlanItem] {
         let resp: PlanListResponse = try await client.get(path: "/api/plans")
@@ -224,6 +245,15 @@ public enum PlanAPI {
         let body = CompletePlanRequest(id: id, completed: completed)
         let resp: CompletePlanResponse = try await client.post(path: "/api/plans/complete", body: body)
         return resp.plan
+    }
+
+    public static func getDeletedPlans(client: APIClient, days: Int) async throws -> [DeletedPlan] {
+        let resp: DeletedPlansResponse = try await client.get(path: "/api/plans/deleted", query: ["days": String(days)])
+        return resp.items
+    }
+
+    public static func trashPlan(client: APIClient, action: PlanTrashRequest.Action, id: String) async throws -> PlanTrashResponse {
+        try await client.post(path: "/api/plans/trash", body: PlanTrashRequest(action: action, id: id))
     }
 
     public static func exportToGoogle(client: APIClient, plan: PlanItem, keepConflicts: Bool = false) async throws -> PlanItem? {
