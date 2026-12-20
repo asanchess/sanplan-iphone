@@ -119,10 +119,10 @@ enum MascotPoseKey: String, CaseIterable {
 @MainActor
 /// Hero size as a multiple of 64×84 pt: the default, and the range the profile slider allows.
 enum MascotSize {
-    /// A new key with the smaller hero (19.12): the old, larger size is not carried over.
-    static let key = "pet.scale.v2"
-    static let standard = 1.0
-    static let range = 0.7...1.5
+    /// A new key with the larger hero (20.12): the old middle is the new minimum, so the old choice is not carried over.
+    static let key = "pet.scale.v3"
+    static let standard = 1.5
+    static let range = 1.1...2.0
     static func clamp(_ value: Double) -> CGFloat { CGFloat(min(max(value, range.lowerBound), range.upperBound)) }
 }
 

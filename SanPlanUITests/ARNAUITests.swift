@@ -237,21 +237,22 @@ final class ARNAUITests: XCTestCase {
             return restLabel.exists
         }
         XCTAssertTrue(restStarted, "Rest phase did not start")
-        // The late alert must be gone before the timer is read: over a «+30 s» tap it sends the tap elsewhere.
+        // The late alert must be gone before the timer is read: over a «+60 s» tap it sends the tap elsewhere.
         dismissSystemAlertIfPresent(timeout: 8)
         XCTAssertTrue(button("Пропустить отдых").exists, "Skip rest control missing")
         XCTAssertTrue(exactButton("Пауза").exists, "Pause control missing")
-        XCTAssertTrue(exactButton("Добавить 60 секунд").exists, "+60 s control missing")
-        let plus30 = exactButton("Добавить 30 секунд")
-        XCTAssertTrue(plus30.exists, "+30 s control missing")
+        XCTAssertTrue(exactButton("Добавить 15 секунд").exists, "+15 s control missing")
+        XCTAssertTrue(exactButton("Убрать 15 секунд").exists, "−15 s control missing")
+        let plus60 = exactButton("Добавить 60 секунд")
+        XCTAssertTrue(plus60.exists, "+60 s control missing")
 
-        scrollTo(plus30)
+        scrollTo(plus60)
         let before = restSeconds()
         XCTAssertNotNil(before, "Rest timer (mm:ss) not found")
-        plus30.tap()
+        plus60.tap()
         if let before {
-            XCTAssertTrue(waitUntil(5) { (self.restSeconds() ?? 0) >= before + 20 },
-                          "Rest timer did not grow after +30 s (was \(before), now \(restSeconds() ?? -1))")
+            XCTAssertTrue(waitUntil(5) { (self.restSeconds() ?? 0) >= before + 45 },
+                          "Rest timer did not grow after +60 s (was \(before), now \(restSeconds() ?? -1))")
         }
 
         exactButton("Пауза").tap()
@@ -285,7 +286,7 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Жим лёжа")).firstMatch.waitForExistence(timeout: 5),
                       "Seeded exercise name missing")
         XCTAssertTrue(text("Подход 1 из 4").exists, "Set counter missing")
-        XCTAssertTrue(text("Время подхода").exists, "Set stopwatch caption missing")
+        XCTAssertTrue(app.staticTexts["workout.clock"].exists, "Set stopwatch missing")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "В прошлый раз")).firstMatch.exists,
                       "«В прошлый раз» missing")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Добавить подход")).firstMatch.exists, "Add-set control missing")
@@ -482,6 +483,20 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(text("Выбрана вами").waitForExistence(timeout: 5), "The choice was not kept")
         exactButton("Сбросить").tap()
         XCTAssertTrue(text("Подобрана по названию").waitForExistence(timeout: 5))
+    }
+
+    /// The pin of a sticker takes it down, «Отменить» puts it back, and neither opens the note.
+    @MainActor
+    func test16_PinUnpinsANote() {
+        launch(tab: 4, extra: ["--screenshot-demo-data", "--screenshot-screen", "notes-list"])
+        let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'note-unpin-'"))
+        XCTAssertTrue(pins.firstMatch.waitForExistence(timeout: 15), "No pin on a sticker")
+        let count = pins.count
+        pins.firstMatch.tap()
+        XCTAssertTrue(waitUntil(5) { pins.count == count - 1 }, "The pin did not take the note down")
+        XCTAssertTrue(app.buttons["notes-view"].isHittable, "The pin opened the note")
+        app.buttons["undo-button"].tap()
+        XCTAssertTrue(waitUntil(5) { pins.count == count }, "«Отменить» did not put it back")
     }
 
     // MARK: - Launch

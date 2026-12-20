@@ -37,7 +37,7 @@ final class MascotLedges: ObservableObject {
     /// The block under the mascot, and where it was last seen: a block that goes away does not drop the mascot at once.
     private(set) var watched: UUID?
     private(set) var lastFrame: CGRect = .zero
-    private var movedAt = Date.distantPast
+    private(set) var movedAt = Date.distantPast
 
     /// Nothing has moved for a moment: the scroll is over.
     var quiet: Bool { Date().timeIntervalSince(movedAt) > 0.3 }
@@ -82,7 +82,7 @@ struct MascotLedge: ViewModifier {
 // MARK: - What is behind
 
 /// A small grey picture of the screen that tells an empty place from text, pictures and buttons.
-/// It is looked at once and thrown away: nothing is kept or sent.
+/// It stays in memory until the screen moves: nothing is stored or sent.
 struct MascotGround {
     static let scale: CGFloat = 0.5
     private let width: Int

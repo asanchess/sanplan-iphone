@@ -3,11 +3,6 @@ import SwiftUI
 /// Round 6 «Тренировка» canvas (docs/design/canvas-r5/Training.html): the shades around the section colour
 /// and the small building blocks the section's screens share.
 enum TrainingPalette {
-    /// Hard shadow under accent buttons: a dark shade of the workout colour.
-    /// Shades follow the coral of the section, #F7937C.
-    static let inkShade = DS.Colors.hex(0x6F3930)
-    /// Start of the hero card gradient.
-    static let heroStart = DS.Colors.hex(0xC2604B)
     /// Text on the workout colour.
     static let onAccent = DS.Colors.ink
     /// Number badge behind the exercise index.
@@ -64,7 +59,7 @@ struct TrainingMainButton: View {
     }
 }
 
-/// The outlined companion buttons («+30 сек», «Пауза»): 52 high, 1.5 hairline border, radius 18.
+/// The quiet companion buttons («+15 с», «Пауза») inside a card.
 struct TrainingOutlineButton: View {
     let title: String
     var icon: String? = nil
@@ -85,8 +80,9 @@ struct TrainingOutlineButton: View {
                     .minimumScaleFactor(0.8)
             }
             .foregroundColor(DS.Colors.textPrimary)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .block(radius: 18)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .pill()
+            .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(accessibilityTitle ?? title)

@@ -106,7 +106,7 @@ struct NotesListView: View {
                         emptyState(searching: !all.isEmpty)
                     }
                     if !pinned.isEmpty {
-                        NoteStickers(notes: pinned, onUnpin: { store.togglePin($0.id) }, menu: { menu(for: $0) })
+                        NoteStickers(notes: pinned, onUnpin: { togglePin($0) }, menu: { menu(for: $0) })
                             .tourTarget("notes.pinned")
                     }
                     if filters.count > 1 {
@@ -155,6 +155,15 @@ struct NotesListView: View {
         withAnimation(DS.Motion.quick) { chosenColumns = count }
     }
 
+    /// A pin is easy to hit by accident, so taking one out can be undone.
+    private func togglePin(_ note: Note) {
+        withAnimation(DS.Motion.page) { store.togglePin(note.id) }
+        guard note.pinned else { return }
+        UndoCenter.shared.show("Откреплено: \(note.title)") { [weak store] in
+            if store?.note(note.id)?.pinned == false { store?.togglePin(note.id) }
+        }
+    }
+
     /// The same as the pinch, for one finger.
     private var viewButton: some View {
         Button { setColumns(columns == 3 ? 2 : 3) } label: {
@@ -176,7 +185,7 @@ struct NotesListView: View {
                 if columns == 3 {
                     NoteSmallCard(note: note, photo: store.photo)
                 } else {
-                    NoteGridCard(note: note, photo: store.photo) { store.togglePin(note.id) }
+                    NoteGridCard(note: note, photo: store.photo) { togglePin(note) }
                 }
             }
             .contextMenu { menu(for: note) }
@@ -185,7 +194,7 @@ struct NotesListView: View {
 
     @ViewBuilder
     private func menu(for note: Note) -> some View {
-        Button { store.togglePin(note.id) } label: {
+        Button { togglePin(note) } label: {
             Label(note.pinned ? "Открепить" : "Закрепить", systemImage: note.pinned ? "pin.slash" : "pin")
         }
         ShareLink(item: note.text) { Label("Поделиться", systemImage: "square.and.arrow.up") }

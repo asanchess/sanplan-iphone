@@ -518,8 +518,12 @@ struct ExerciseLibrarySheet: View {
                 ForEach(ExerciseLibrary.search(query)) { group in
                     Section(group.title) {
                         ForEach(group.exercises, id: \.self) { name in
-                            Button(name) { pick(name) }
-                                .foregroundColor(DS.Colors.textPrimary)
+                            Button { pick(name) } label: {
+                                HStack(spacing: 12) {
+                                    ExerciseTile(name: name)
+                                    Text(name).foregroundColor(DS.Colors.textPrimary)
+                                }
+                            }
                         }
                     }
                 }

@@ -22,6 +22,16 @@ final class IconTests: XCTestCase {
         }
     }
 
+    func testEveryExerciseHasItsPicture() {
+        for name in ExerciseLibrary.allExercises {
+            XCTAssertNotNil(UIImage(systemName: ExerciseLook.symbol(name)), name)
+        }
+        XCTAssertEqual(ExerciseLook.symbol("Скакалка"), "figure.jumprope")
+        XCTAssertEqual(ExerciseLook.symbol("Жим лёжа"), "figure.strengthtraining.traditional")
+        // One's own name finds its group by a word in it.
+        XCTAssertEqual(ExerciseLook.color("Мой присед"), DS.Colors.lilac)
+    }
+
     /// A picture outside the catalogue could not keep a new colour: the stored choice would not be read back.
     func testAutomaticPicturesAreInTheCatalogue() {
         let titles = ["отпуск", "подушка", "техника", "машина", "подарок", "учёба", "ремонт", "разное"]

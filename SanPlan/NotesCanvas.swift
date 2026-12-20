@@ -158,6 +158,30 @@ struct NotePinButton: View {
     }
 }
 
+/// The pin a sticker hangs on. A tap takes it out; the hit area is larger than the drawing, and the drawing sits
+/// on the edge of the paper, above the text.
+private struct NoteUnpinButton: View {
+    let note: Note
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "pin.fill")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(.white)
+                .rotationEffect(.degrees(18))
+                .frame(width: 26, height: 26)
+                .plate(DS.Colors.hex(0xE5484D), in: Circle())
+                .shadow(color: .black.opacity(0.4), radius: 2.5, y: 2)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Открепить: " + note.title)
+        .accessibilityIdentifier("note-unpin-\(note.id)")
+    }
+}
+
 /// Pinned notes as yellow stickers: up to four in a row, narrower the more there are. The pin says «закреплено».
 /// One or two still show the text; from three on only the name is left.
 struct NoteStickers<Menu: View>: View {
@@ -169,18 +193,18 @@ struct NoteStickers<Menu: View>: View {
 
     var body: some View {
         let inRow = min(notes.count, typeSize.isAccessibilitySize ? 2 : 4)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: max(inRow, 1)), spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: max(inRow, 1)), spacing: 20) {
             ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
                 NavigationLink(value: note.id) { sticker(note, inRow: inRow) }
                     .buttonStyle(PressScaleStyle())
-                    .rotationEffect(.degrees(inRow == 1 ? -0.6 : index % 2 == 0 ? -2 : 1.5))
                     .contextMenu { menu(note) }
                     .accessibilityLabel("Закреплено: " + note.title)
-                    .accessibilityAction(named: "Открепить") { onUnpin(note) }
                     .accessibilityIdentifier("note-card-\(note.id)")
+                    .overlay(alignment: .top) { NoteUnpinButton(note: note) { onUnpin(note) }.offset(y: -25) }
+                    .rotationEffect(.degrees(inRow == 1 ? -0.6 : index % 2 == 0 ? -2 : 1.5))
             }
         }
-        .padding(.top, 6)
+        .padding(.top, 12)
     }
 
     private func sticker(_ note: Note, inRow: Int) -> some View {
@@ -211,14 +235,6 @@ struct NoteStickers<Menu: View>: View {
             Path { $0.addLines([CGPoint(x: 0, y: fold), .zero, CGPoint(x: fold, y: 0)]); $0.closeSubpath() }
                 .fill(DS.Colors.hex(0xDB9F33))
                 .frame(width: fold, height: fold)
-        }
-        .overlay(alignment: .top) {
-            Image(systemName: "pin.fill")
-                .font(.system(size: 15))
-                .foregroundStyle(DS.Colors.hex(0xE5484D).gradient)
-                .rotationEffect(.degrees(18))
-                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1.5)
-                .offset(y: -8)
         }
         .contentShape(Rectangle())
     }

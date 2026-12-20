@@ -88,6 +88,16 @@ private enum PetEffect {
     }
 }
 
+/// The drawn part of the picture. The empty sides of a large hero must not take the taps meant for the buttons beside it.
+private struct PetBody: Shape {
+    let sitting: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let top = rect.height * (sitting ? 0.42 : 0.18)
+        return Path(CGRect(x: rect.minX + rect.width * 0.2, y: rect.minY + top, width: rect.width * 0.6, height: rect.height - top))
+    }
+}
+
 /// The hero over the tabs: lives on the edges of what is on screen, follows the finger exactly when dragged,
 /// hides behind the edge it is thrown to, and on a tap offers to explain the screen.
 struct PetLayer: View {
@@ -115,7 +125,7 @@ struct PetLayer: View {
     @AppStorage(MascotSize.key) private var scale = MascotSize.standard
     private var factor: CGFloat { MascotSize.clamp(scale) }
     private var size: CGSize { CGSize(width: 64 * factor, height: 84 * factor) }
-    private var peek: CGFloat { 56 }
+    private var peek: CGFloat { 52 * factor }
     private static let space = "mascot-layer"
     /// UI tests tap buttons near the bottom: the walking hero would be in the way there.
     private static let offForTests = ProcessInfo.processInfo.arguments.contains("--no-pet")
@@ -133,6 +143,9 @@ struct PetLayer: View {
     @State private var grab: CGSize?
     /// The screen as it was when the finger took the hero: under the finger it would hide its own landing place.
     @State private var grabGround: MascotGround?
+    /// The last look: drawing the whole screen takes the main thread for a few frames, so it is not repeated
+    /// while nothing has moved.
+    @State private var seen: (ground: MascotGround, at: Date, dark: Bool)?
     @State private var generation = 0
     @State private var effect: PetEffect?
     @State private var effectStart = Date()
@@ -319,14 +332,15 @@ struct PetLayer: View {
             .resizable()
             .scaledToFit()
             .frame(width: size.width, height: size.height, alignment: .bottom)
-            .rotationEffect(.degrees(phase * 4 + (drawn.isFrame && effect != .wave ? 0 : fx.angle)), anchor: .bottom)
-            .offset(y: -abs(phase) * 3 - fx.lift)
-            .scaleEffect(x: flip ? -1 : 1, y: breathe, anchor: .bottom)
+            // Drawn once for each picture; the ticks below only move it.
             .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
             .padding(10)
             .drawingGroup()
             .padding(-10)
-            .contentShape(Rectangle())
+            .rotationEffect(.degrees(phase * 4 + (drawn.isFrame && effect != .wave ? 0 : fx.angle)), anchor: .bottom)
+            .offset(y: -abs(phase) * 3 - fx.lift)
+            .scaleEffect(x: flip ? -1 : 1, y: breathe, anchor: .bottom)
+            .contentShape(PetBody(sitting: pose == .rest && move == nil))
             .gesture(drag)
             .onTapGesture { tapped() }
             .accessibilityElement()
@@ -488,7 +502,7 @@ struct PetLayer: View {
                     generation += 1
                     move = nil
                     hiddenRaw = "" // grabbing mid-hide takes it back out
-                    grabGround = MascotGround.look(dark: colorScheme == .dark)
+                    grabGround = ground()
                     if tall { pose = .think }
                     offset = CGSize(width: value.startLocation.x - now.x, height: value.startLocation.y - now.y)
                     grab = offset
@@ -538,9 +552,18 @@ struct PetLayer: View {
 
     // MARK: Places
 
+    private func ground() -> MascotGround? {
+        let dark = colorScheme == .dark
+        // A minute at most: a text can change in its place.
+        if let seen, seen.dark == dark, seen.at > ledges.movedAt, Date().timeIntervalSince(seen.at) < 60 { return seen.ground }
+        guard let new = MascotGround.look(dark: dark) else { return nil }
+        seen = (new, Date(), dark)
+        return new
+    }
+
     /// Every place on the edges now on screen, with how much it would cover there.
     private func look(_ ground: MascotGround? = nil) -> [MascotSpot] {
-        guard layerFrame.width > 0, let ground = ground ?? MascotGround.look(dark: colorScheme == .dark) else { return [] }
+        guard layerFrame.width > 0, let ground = ground ?? self.ground() else { return [] }
         let bounds = CGRect(x: 0, y: topY, width: width, height: max(floorY - topY, 0))
         var edges: [(id: UUID?, frame: CGRect)] = [(id: nil, frame: bar)]
         for (id, frame) in ledges.frames {

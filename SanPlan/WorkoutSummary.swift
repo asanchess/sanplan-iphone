@@ -93,10 +93,37 @@ public enum WorkoutSummary {
         return best
     }
 
+    /// A finished workout against the one before it of the same plan day, and the weights never lifted before.
+    public static func comparison(_ record: WorkoutRecord, in records: [WorkoutRecord]) -> WorkoutComparison {
+        let earlier = counted(records).filter { $0.id != record.id && $0.startedAt < record.startedAt }
+        let last = earlier
+            .filter { record.title != nil ? $0.title == record.title : record.weekday != nil && $0.weekday == record.weekday }
+            .max { $0.startedAt < $1.startedAt }
+        var bests: [WorkoutComparison.Best] = []
+        for exercise in record.exercises {
+            guard let top = bestWeight([record], exercise: exercise.name),
+                  let previous = bestWeight(earlier, exercise: exercise.name), top > previous,
+                  !bests.contains(where: { $0.name == exercise.name }) else { continue }
+            bests.append(WorkoutComparison.Best(name: exercise.name, weightKg: top, previousKg: previous))
+        }
+        return WorkoutComparison(lastTonnageKg: last?.tonnageKg, bests: bests)
+    }
+
     public static func activityDays(_ records: [WorkoutRecord], from: String, to: String, timeZone: TimeZone = zone) -> [String] {
         let days = Set(counted(records).map { dayKey($0.startedAt, timeZone: timeZone) })
         return days.filter { $0 >= from && $0 <= to }.sorted()
     }
+}
+
+public struct WorkoutComparison: Equatable {
+    public struct Best: Equatable {
+        public let name: String
+        public let weightKg: Double
+        public let previousKg: Double
+    }
+    /// Nil: no such workout before.
+    public let lastTonnageKg: Double?
+    public let bests: [Best]
 }
 
 extension WorkoutStore {

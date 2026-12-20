@@ -96,7 +96,7 @@ jobs:
             sleep 7
             xcrun simctl io "$simulator" screenshot "artifacts/screens/$id.png"
           done
-          for phase in preparing working alerting; do
+          for phase in working resting alerting complete; do
             xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 3 --screenshot-active-workout "$phase"
             sleep 4
             xcrun simctl io "$simulator" screenshot "artifacts/screens/workout-$phase.png"

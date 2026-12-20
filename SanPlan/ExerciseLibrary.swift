@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Common gym and home exercises, grouped by the main muscle, for picking instead of typing.
 public enum ExerciseLibrary {
@@ -59,4 +59,56 @@ public enum ExerciseLibrary {
             .lowercased()
             .replacingOccurrences(of: "ё", with: "е")
     }
+}
+
+/// The picture of an exercise: the movement gives the drawing, the muscle group gives the colour.
+enum ExerciseLook {
+    /// The first row whose word is in the name; the names are one's own, so the words are stems.
+    private static let drawings: [(words: [String], symbol: String)] = [
+        (["скакалк"], "figure.jumprope"),
+        (["планк", "скручив", "пресс", "жук", "велосипед", "ролик", "подъем ног"], "figure.core.training"),
+        (["бег", "дорожк"], "figure.run"),
+        (["гребл", "гребн"], "figure.rower"),
+        (["растяж", "разминк", "заминк", "йог"], "figure.flexibility"),
+        (["берпи", "прыжк", "трастер", "альпинист"], "figure.highintensity.intervaltraining"),
+        (["присед", "выпад", "зашаг", "мост", "носк", " ног"], "figure.strengthtraining.functional"),
+        (["гантел", "молотк", "махи", "гир", "разведен"], "dumbbell"),
+    ]
+    private static let colours: [(words: [String], group: String)] = [
+        (["планк", "скручив", "пресс"], "core"),
+        (["присед", "выпад", "румынск", " ног", "ягод", "икр"], "legs"),
+        (["бицепс", "трицепс", "французск", "молотк"], "arms"),
+        (["стоя", "плеч", "махи", "шраг"], "shoulders"),
+        (["тяга", "подтяг", "спин"], "back"),
+        (["жим", "отжим", "груд"], "chest"),
+    ]
+
+    static func symbol(_ name: String) -> String {
+        let key = plain(name)
+        return drawings.first { $0.words.contains { key.contains($0) } }?.symbol ?? "figure.strengthtraining.traditional"
+    }
+
+    static func color(_ name: String) -> Color {
+        let key = plain(name)
+        let group = ExerciseLibrary.groups.first { $0.exercises.contains { plain($0) == key } }?.id
+            ?? colours.first { $0.words.contains { key.contains($0) } }?.group
+        switch group {
+        case "back": return DS.Colors.plans
+        case "legs": return DS.Colors.lilac
+        case "shoulders": return DS.Colors.notes
+        case "arms": return DS.Colors.rose
+        case "core": return DS.Colors.money
+        default: return DS.Colors.workout
+        }
+    }
+
+    /// The space in front lets « ног» match a whole word only.
+    private static func plain(_ name: String) -> String { " " + name.lowercased().replacingOccurrences(of: "ё", with: "е") }
+}
+
+struct ExerciseTile: View {
+    let name: String
+    var size: CGFloat = 34
+
+    var body: some View { IconTile(icon: ExerciseLook.symbol(name), color: ExerciseLook.color(name), size: size) }
 }

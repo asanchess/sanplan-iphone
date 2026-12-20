@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What a tap on the mascot opens (docs/design/ui-2026-12/07-mascot.webp): the mascot sits on the edge of a panel that offers
-/// to explain the screen or takes a question. Each question stands alone, so only the last one is shown.
+/// What a tap on the mascot opens: a talk over the darkened screen. The mascot speaks in bubbles, the person answers with
+/// ready bubbles, by typing or by voice. Each question stands alone, so only the last one is shown.
 /// A clear full-screen cover, not a sheet: iOS puts its own glass card under a sheet and cuts the mascot off at its edge.
 struct MascotAskSheet: View {
     let tab: MainTab
@@ -16,8 +16,11 @@ struct MascotAskSheet: View {
     @State private var question: String?
     /// nil while the answer is on its way.
     @State private var answer: HelpAnswer?
-    @State private var height: CGFloat = 520
+    @State private var height: CGFloat = 420
     @State private var shown = false
+    /// The bubbles come out once the mascot is there to say them.
+    @State private var talks = false
+    @State private var blinks = false
     @State private var pulled: CGFloat = 0
     /// Everything fits, so a drag pulls the window down instead of scrolling it.
     @State private var fits = true
@@ -28,26 +31,31 @@ struct MascotAskSheet: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(shown ? 0.55 : 0)
+            Color.black.opacity(shown ? 0.68 : 0)
                 .ignoresSafeArea()
                 .onTapGesture { close() }
                 .accessibilityHidden(true)
-            // Scrolls only when large text or the keyboard leaves no room.
-            ScrollView {
-                VStack(spacing: 0) {
-                    hero
-                    panel
+            VStack(spacing: 10) {
+                // Scrolls only when a long answer, large text or the keyboard leaves no room.
+                ScrollView {
+                    talk
+                        .background(Color.clear.contentShape(Rectangle()).onTapGesture { close() }.accessibilityHidden(true))
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 12)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .frame(maxHeight: height)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fits = $0 > height - 1 }
+                field
+                if let error = dictation.errorMessage, !listening {
+                    Text(error).font(DS.Fonts.text(13, .medium, relativeTo: .footnote)).foregroundColor(.white)
+                }
+                footer
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .frame(maxHeight: height)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fits = $0 > height - 1 }
-            .offset(y: shown || reduceMotion ? pulled : height + 80)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+            .offset(y: shown || reduceMotion ? pulled : height + 160)
             .opacity(shown || !reduceMotion ? 1 : 0)
             .highPriorityGesture(DragGesture(minimumDistance: 14)
                 .onChanged { pulled = max($0.translation.height, 0) }
@@ -59,9 +67,20 @@ struct MascotAskSheet: View {
         .presentationBackground(.clear)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: focused)
         .accessibilityAction(.escape) { close() }
-        .onAppear { withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.38, bounce: 0.12)) { shown = true } }
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.38, bounce: 0.12)) { shown = true }
+            withAnimation(reduceMotion ? nil : Animation.spring(duration: 0.34, bounce: 0.28).delay(0.2)) { talks = true }
+        }
         .onDisappear { if listening { dictation.stop() } }
         .task { if let asked = ScreenshotRoute.question { send(asked) } }
+        .task {
+            while !reduceMotion, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(MascotFrames.blinkEvery))
+                blinks = true
+                try? await Task.sleep(for: .seconds(MascotFrames.blinkLasts))
+                blinks = false
+            }
+        }
     }
 
     private func close(explain: Bool = false) {
@@ -70,168 +89,159 @@ struct MascotAskSheet: View {
         withAnimation(.easeIn(duration: reduceMotion ? 0.15 : 0.22)) { shown = false } completion: { onClose(explain) }
     }
 
-    /// The walking mascot's seated picture, in the worn look; its empty upper half stays above the frame.
+    // MARK: The talk
+
+    /// The words above the mascot's head, the mascot on the field, and beside it what one can answer.
+    private var talk: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let question { asked(question) }
+            said
+                .scaleEffect(talks ? 1 : 0.6, anchor: UnitPoint(x: 0.15, y: 1))
+                .opacity(talks ? 1 : 0)
+            HStack(alignment: .bottom, spacing: 6) {
+                hero
+                replies
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.bottom, 8)
+                    .scaleEffect(talks ? 1 : 0.8, anchor: .trailing)
+                    .opacity(talks ? 1 : 0)
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    /// Full height: the face is what one talks to. It waits, thinks over the question and points at the answer.
     private var hero: some View {
-        Image(MascotWardrobe.shared.frame(MascotPoseKey.rest.rawValue) ?? MascotWardrobe.shared.heroImage(.rest))
+        let pose: MascotPoseKey = answer == nil ? .think : .point
+        let frame = question == nil ? (blinks ? "blink" : "idle") : pose.rawValue
+        let tall: CGFloat = focused ? 150 : 260
+        return Image(MascotWardrobe.shared.frame(frame) ?? MascotWardrobe.shared.heroImage(pose))
             .resizable()
             .scaledToFit()
-            .frame(height: 200)
-            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 100, alignment: .bottomLeading)
+            .frame(height: tall)
+            // The picture has empty sides and an empty top.
+            .frame(width: tall * 0.46, height: tall * 0.8, alignment: .bottom)
+            .padding(.bottom, -tall * 0.045)
+            .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
             .contentShape(Rectangle())
             .onTapGesture { close() }
-            .padding(.bottom, -18)
-            .zIndex(1)
             .accessibilityHidden(true)
     }
 
-    private var panel: some View {
-        let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
-        return VStack(spacing: 14) {
-            if let question {
-                exchange(question)
-            } else if !focused {
-                explain
-                divider
-                chips
-            }
-            field
-            if let error = dictation.errorMessage, !listening {
-                Text(error).font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.destructive)
-            }
-            footer
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 28)
-        .padding(.bottom, 16)
-        // The finish of `block()`, which would make the panel one more edge for the walking mascot.
-        .background {
-            shape.fill(DS.Colors.surface)
-                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)))
-        }
-        .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
+    /// The person's own bubble.
+    private func asked(_ question: String) -> some View {
+        Text(question)
+            .font(DS.Fonts.text(16, .medium))
+            .foregroundColor(DS.Colors.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .plate(tab.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.leading, 70)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: «Объяснить этот экран?»
-
-    private var explain: some View {
-        VStack(spacing: 14) {
-            Text("Объяснить этот экран?")
-                .font(DS.Fonts.display(26, relativeTo: .title))
-                .foregroundColor(DS.Colors.textPrimary)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 10) {
-                Button { close(explain: true) } label: {
-                    Text("Да")
-                        .font(DS.Fonts.text(17, .bold))
-                        .foregroundColor(DS.Colors.ink)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .plate(tab.accent, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .accessibilityIdentifier("pet-help-yes")
-                Button { close() } label: {
-                    Text("Нет")
-                        .font(DS.Fonts.text(17, .bold))
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .pill()
-                        .contentShape(Capsule())
-                }
-                .accessibilityIdentifier("pet-help-no")
-            }
-            .buttonStyle(PressScaleStyle())
-        }
-    }
-
-    private var divider: some View {
-        HStack(spacing: 12) {
-            Rectangle().fill(DS.Colors.hairline).frame(height: 1)
-            Text("Или спросите сами")
-                .font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textSecondary)
-                .fixedSize()
-            Rectangle().fill(DS.Colors.hairline).frame(height: 1)
-        }
-    }
-
-    private var chips: some View {
-        let ready = AppHelp.suggestions(tab)
-        return VStack(spacing: 8) {
-            HStack(spacing: 8) { ForEach(ready.prefix(2), id: \.self) { chip($0).frame(maxWidth: .infinity) } }
-                .fixedSize(horizontal: false, vertical: true)
-            ForEach(ready.dropFirst(2), id: \.self) { chip($0).fixedSize(horizontal: false, vertical: true).containerRelativeFrame(.horizontal) { width, _ in width * 0.6 } }
-        }
-    }
-
-    private func chip(_ text: String) -> some View {
-        Button { send(text) } label: {
-            Text(text)
-                .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textPrimary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
-                .background(DS.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.litEdge, lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-
-    // MARK: The question and its answer
-
-    private func exchange(_ question: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(question)
-                .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .plate(tab.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.leading, 70)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+    /// What the mascot says now.
+    private var said: some View {
+        VStack(alignment: .leading, spacing: 6) {
             if let answer {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(answer.text)
-                        .font(DS.Fonts.text(17))
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .accessibilityIdentifier("pet-answer")
-                    ForEach(answer.lines, id: \.self) { line in
-                        Text(line).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
-                    }
-                    if answer.onPhone {
-                        Label("Посчитано на телефоне", systemImage: "iphone")
-                            .font(DS.Fonts.text(13, .medium, relativeTo: .footnote))
-                            .foregroundColor(tab.accent)
-                    }
+                Text(answer.text)
+                    .font(DS.Fonts.text(17, .medium))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .accessibilityIdentifier("pet-answer")
+                ForEach(answer.lines, id: \.self) { line in
+                    Text(line).font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                HStack(spacing: 8) {
-                    followUp("Объяснить экран") { close(explain: true) }.accessibilityIdentifier("pet-help-yes")
-                    followUp("Закрыть") { close() }.accessibilityIdentifier("pet-help-no")
+                if answer.onPhone {
+                    Label("Посчитано на телефоне", systemImage: "iphone")
+                        .font(DS.Fonts.text(13, .medium, relativeTo: .footnote))
+                        .foregroundColor(tab.accent)
                 }
+            } else if question != nil {
+                PhaseAnimator(reduceMotion ? [0] : [0, 1, 2]) { lit in
+                    HStack(spacing: 7) {
+                        ForEach(0..<3, id: \.self) { dot in
+                            Circle().fill(tab.accent).frame(width: 9, height: 9)
+                                .opacity(dot == lit ? 1 : 0.4)
+                                .scaleEffect(dot == lit ? 1.2 : 1)
+                        }
+                    }
+                } animation: { _ in .easeInOut(duration: 0.25) }
+                    .frame(height: 24)
+                    .accessibilityElement()
+                    .accessibilityLabel("Ищу ответ")
             } else {
-                HStack(spacing: 10) {
-                    ProgressView().tint(tab.accent)
-                    Text("Ищу в справке…").font(DS.Fonts.text(17)).foregroundColor(DS.Colors.textSecondary)
-                }
-                .accessibilityElement(children: .combine)
+                Text("Объяснить этот экран?")
+                    .font(DS.Fonts.display(22, relativeTo: .title2))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Или спросите сами, текстом или голосом.")
+                    .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
+                    .foregroundColor(DS.Colors.textSecondary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .padding(.bottom, SpeechBubble.tail)
+        .background {
+            SpeechBubble().fill(DS.Colors.surface)
+                .overlay(SpeechBubble().fill(LinearGradient(colors: [.white.opacity(0.1), .clear], startPoint: .top, endPoint: .center)))
+                .overlay(SpeechBubble().stroke(Color.litEdge, lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+        }
+        .animation(reduceMotion ? nil : DS.Motion.quick, value: answer != nil)
     }
 
-    private func followUp(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .pill()
-                .contentShape(Capsule())
+    /// Ready answers: before a question the explanation and examples, after it the same without the one just asked.
+    @ViewBuilder
+    private var replies: some View {
+        let ready = AppHelp.suggestions(tab).filter { $0 != question }
+        VStack(alignment: .trailing, spacing: 8) {
+            if question == nil {
+                if !focused {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { explain("Да"); leave("Нет") }
+                        VStack(alignment: .trailing, spacing: 8) { explain("Да"); leave("Нет") }
+                    }
+                    ForEach(ready, id: \.self) { text in reply(text) { send(text) } }
+                }
+            } else if answer != nil {
+                explain("Объяснить экран")
+                if !focused { ForEach(ready.prefix(2), id: \.self) { text in reply(text) { send(text) } } }
+                leave("Закрыть")
+            }
+        }
+    }
+
+    private func explain(_ title: String) -> some View {
+        reply(title, main: question == nil) { close(explain: true) }.accessibilityIdentifier("pet-help-yes")
+    }
+
+    private func leave(_ title: String) -> some View {
+        reply(title) { close() }.accessibilityIdentifier("pet-help-no")
+    }
+
+    private func reply(_ text: String, main: Bool = false, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Button(action: action) {
+            Text(text)
+                .font(DS.Fonts.text(15, main ? .bold : .medium, relativeTo: .subheadline))
+                .foregroundColor(main ? DS.Colors.ink : DS.Colors.textPrimary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, main ? 24 : 16)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .background {
+                    if main {
+                        Plate(color: tab.accent, shape: shape, glow: 5)
+                    } else {
+                        shape.fill(DS.Colors.surfaceRaised).overlay(shape.strokeBorder(tab.accent.opacity(0.7), lineWidth: 1))
+                    }
+                }
+                .contentShape(shape)
         }
         .buttonStyle(PressScaleStyle())
     }
@@ -299,8 +309,29 @@ struct MascotAskSheet: View {
     private var footer: some View {
         Label("Суммы и заметки остаются в телефоне. На вопросы о приложении отвечает Gemini (Google).", systemImage: "lock")
             .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-            .foregroundColor(DS.Colors.textSecondary)
+            .foregroundColor(.white.opacity(0.85))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
+    }
+}
+
+/// A rounded bubble with a tail at the lower left, towards the head of the one who speaks.
+private struct SpeechBubble: Shape {
+    static let tail: CGFloat = 12
+
+    func path(in rect: CGRect) -> Path {
+        let floor = rect.maxY - Self.tail, x = rect.minX + 60
+        let r = min(24, (floor - rect.minY) / 2)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + r, y: rect.minY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: floor), radius: r)
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: floor), tangent2End: CGPoint(x: rect.minX, y: floor), radius: r)
+        path.addLine(to: CGPoint(x: x + 16, y: floor))
+        path.addQuadCurve(to: CGPoint(x: x - 6, y: rect.maxY), control: CGPoint(x: x + 8, y: floor + 8))
+        path.addQuadCurve(to: CGPoint(x: x - 6, y: floor), control: CGPoint(x: x - 2, y: floor + 6))
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: floor), tangent2End: CGPoint(x: rect.minX, y: rect.minY), radius: r)
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY), radius: r)
+        path.closeSubpath()
+        return path
     }
 }

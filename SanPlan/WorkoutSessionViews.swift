@@ -45,14 +45,7 @@ struct ActiveWorkoutView: View {
 
                 WorkoutTimerCard(store: store, session: session)
 
-                // During a rest its controls (+30 s, pause, skip) come right under the timer, above the set's numbers.
-                if session.phase == .resting || session.phase == .paused || session.phase == .alerting {
-                    WorkoutActionButtons(store: store, session: session)
-                    CurrentSetCard(store: store, session: session)
-                } else {
-                    CurrentSetCard(store: store, session: session)
-                    WorkoutActionButtons(store: store, session: session)
-                }
+                CurrentSetCard(store: store, session: session)
 
                 ExerciseSetsCard(
                     store: store,
@@ -235,10 +228,13 @@ struct CurrentSetCard: View {
         let exercise = session.exercises[index]
         let after = session.phase == .resting || session.phase == .paused || session.phase == .alerting
         VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
-            Text(exercise.name)
-                .font(DS.Fonts.text(22, .heavy, relativeTo: .title2))
-                .foregroundColor(DS.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                ExerciseTile(name: exercise.baseName, size: 42)
+                Text(exercise.name)
+                    .font(DS.Fonts.text(22, .heavy, relativeTo: .title2))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let last = lastTimeText(exercise) {
                 Text("В прошлый раз: \(last)")
                     .font(DS.Fonts.text(16, .medium, relativeTo: .subheadline))
@@ -331,40 +327,45 @@ struct SetValueSteppers: View {
     }
 }
 
-/// The main button for the phase and the rest controls under it.
+/// The rest's own controls, inside the timer card.
 struct WorkoutActionButtons: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
     var body: some View {
-        VStack(spacing: DS.Metrics.spacing12) {
-            HStack(spacing: DS.Metrics.spacing12) {
-                if session.phase == .resting {
-                    TrainingOutlineButton(title: "Пауза", icon: "pause.fill") {
-                        store.dispatch(command: .pause())
-                    }
-                    TrainingOutlineButton(title: "+30 сек", accessibilityTitle: "Добавить 30 секунд") {
-                        store.dispatch(command: .adjust(seconds: 30))
-                    }
-                    TrainingOutlineButton(title: "+60 сек", accessibilityTitle: "Добавить 60 секунд") {
-                        store.dispatch(command: .adjust(seconds: 60))
-                    }
-                } else if session.phase == .paused {
-                    TrainingOutlineButton(title: "+30 сек", accessibilityTitle: "Добавить 30 секунд") {
-                        store.dispatch(command: .adjust(seconds: 30))
-                    }
-                    TrainingOutlineButton(title: "Пропустить", icon: "forward.end.fill", accessibilityTitle: "Пропустить отдых") {
-                        store.dispatch(command: .skipRest())
-                    }
-                } else if session.phase == .alerting {
-                    TrainingOutlineButton(title: "Ещё отдых", icon: "arrow.counterclockwise", accessibilityTitle: "Повторить отдых") {
-                        store.dispatch(command: .repeatRest())
-                    }
+        HStack(spacing: DS.Metrics.spacing8) {
+            if session.phase == .resting {
+                less
+                TrainingOutlineButton(title: "Пауза") {
+                    store.dispatch(command: .pause())
+                }
+                more(15)
+                more(60)
+            } else if session.phase == .paused {
+                less
+                more(15)
+                TrainingOutlineButton(title: "Пропустить", icon: "forward.end.fill", accessibilityTitle: "Пропустить отдых") {
+                    store.dispatch(command: .skipRest())
+                }
+            } else if session.phase == .alerting {
+                TrainingOutlineButton(title: "Ещё отдых", icon: "arrow.counterclockwise", accessibilityTitle: "Повторить отдых") {
+                    store.dispatch(command: .repeatRest())
                 }
             }
         }
     }
 
+    private var less: some View {
+        TrainingOutlineButton(title: "−15 с", accessibilityTitle: "Убрать 15 секунд") {
+            store.dispatch(command: .adjust(seconds: -15))
+        }
+    }
+
+    private func more(_ seconds: Int) -> some View {
+        TrainingOutlineButton(title: "+\(seconds) с", accessibilityTitle: "Добавить \(seconds) секунд") {
+            store.dispatch(command: .adjust(seconds: seconds))
+        }
+    }
 }
 
 /// The phase's main button, pinned above the bottom bar so it is never scrolled away or covered by the «+» (which sits below it).
@@ -544,12 +545,17 @@ struct ExerciseSetsCard: View {
         let isCurrent = isRunning && index == session.exerciseIndex
         VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
             HStack(alignment: .center, spacing: DS.Metrics.spacing12) {
-                Text("\(index + 1)")
-                    .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                    .foregroundColor(accent)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(TrainingPalette.badge))
-                    .accessibilityHidden(true)
+                // The exercise at hand has its picture in the card above; here its number in the workout is enough.
+                if showsName {
+                    ExerciseTile(name: exercise.baseName)
+                } else {
+                    Text("\(index + 1)")
+                        .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
+                        .foregroundColor(accent)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(TrainingPalette.badge))
+                        .accessibilityHidden(true)
+                }
                 Button {
                     withAnimation(DS.Motion.quick) { expandedOverride = !isExpanded }
                 } label: {
@@ -877,6 +883,8 @@ struct ExerciseTargetSheet: View {
 /// What was done, how long it took, the sets for last corrections, and «Сохранить изменения в план» when it differed.
 struct WorkoutSummaryView: View {
     @State private var confirmingPlanReplace = false
+    /// The plates slide onto the bar when the summary opens.
+    @State private var loaded = false
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
@@ -889,16 +897,33 @@ struct WorkoutSummaryView: View {
         let planned = session.exercises.reduce(0) { $0 + $1.rests.count }
         let seconds = WorkoutDomain.totalElapsedSeconds(state: session, now: session.endedAt ?? session.lastNow) ?? 0
         let record = WorkoutHistory.record(from: session, now: session.endedAt ?? session.lastNow)
+        let tonnage = record?.tonnageKg ?? 0
+        let against = record.map { WorkoutSummary.comparison($0, in: store.records) }
 
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
                 if let error = store.errorMessage {
                     ErrorBanner(message: error) { store.errorMessage = nil }
                 }
-                VStack(spacing: DS.Metrics.spacing8) {
-                    Image(systemName: done == planned ? "checkmark.circle.fill" : "flag.checkered")
-                        .font(.system(size: 48))
-                        .foregroundColor(done == 0 ? DS.Colors.textSecondary : DS.Colors.workout)
+                VStack(spacing: DS.Metrics.spacing12) {
+                    TrainingBarbell(load: loaded ? Double(done) / Double(max(planned, 1)) : 0, pace: 0.7)
+                        .frame(height: 70)
+                        .frame(maxWidth: 340)
+                        .padding(.top, 4)
+                        .onAppear { loaded = true }
+                    if tonnage > 0 {
+                        VStack(spacing: 0) {
+                            Text(WorkoutFormat.tonnage(tonnage))
+                                .font(DS.Fonts.display(54, relativeTo: .largeTitle))
+                                .foregroundColor(DS.Colors.workout)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Text("поднято за тренировку")
+                                .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
+                                .foregroundColor(DS.Colors.textSecondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                     Text("Тренировка завершена")
                         .font(DS.Fonts.display(26, relativeTo: .title))
                         .foregroundColor(DS.Colors.textPrimary)
@@ -908,12 +933,35 @@ struct WorkoutSummaryView: View {
                         .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
+                .padding(18)
                 .frame(maxWidth: .infinity)
+                .block(radius: 24)
 
                 HStack(spacing: DS.Metrics.spacing8) {
                     WorkoutStatTile(title: "Время", value: WorkoutFormat.duration(seconds))
                     WorkoutStatTile(title: "Подходы", value: "\(done)/\(planned)")
-                    WorkoutStatTile(title: "Тоннаж", value: WorkoutFormat.tonnage(record?.tonnageKg ?? 0))
+                    if let last = against?.lastTonnageKg, last > 0, tonnage > 0 {
+                        WorkoutStatTile(title: "К прошлой", value: (tonnage < last ? "−" : "+") + WorkoutFormat.tonnage(abs(tonnage - last)))
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                ForEach(against?.bests ?? [], id: \.name) { best in
+                    HStack(spacing: 12) {
+                        IconTile(icon: "trophy", color: DS.Colors.notes, size: 42)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Новый рекорд: \(WorkoutFormat.kilograms(best.weightKg))")
+                                .font(DS.Fonts.text(17, .bold))
+                                .foregroundColor(DS.Colors.textPrimary)
+                            Text("\(best.name) · было \(WorkoutFormat.kilograms(best.previousKg))")
+                                .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
+                                .foregroundColor(DS.Colors.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                    .block(radius: 18)
+                    .accessibilityElement(children: .combine)
                 }
 
                 if done == 0 {

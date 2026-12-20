@@ -47,8 +47,8 @@ final class MascotFramesTests: XCTestCase {
     }
 
     func testHeroSizeStaysInsideTheSliderRange() {
-        XCTAssertEqual(MascotSize.clamp(0.2), 0.7)
-        XCTAssertEqual(MascotSize.clamp(9), 1.5)
+        XCTAssertEqual(MascotSize.clamp(0.2), 1.1)
+        XCTAssertEqual(MascotSize.clamp(9), 2)
         XCTAssertEqual(MascotSize.clamp(MascotSize.standard), CGFloat(MascotSize.standard))
     }
 

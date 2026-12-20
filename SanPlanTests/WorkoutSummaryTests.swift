@@ -21,6 +21,17 @@ final class WorkoutSummaryTests: XCTestCase {
         )
     }
 
+    func testAFinishedWorkoutIsComparedWithTheLastOfItsDay() {
+        let today = record("now", start: ms(2026, 11, 17, 18), title: "Вторник", [("Жим лёжа", [(true, 72.5, 8)]), ("Присед", [(true, 90, 5)])])
+        let records = fixture() + [today, record("later", start: ms(2026, 11, 24, 18), title: "Вторник", [("Жим лёжа", [(true, 100, 8)])])]
+        let against = WorkoutSummary.comparison(today, in: records)
+        // The same title before it: 60 × 8 + 70 × 5; the undone 80 kg and the later workout do not count.
+        XCTAssertEqual(against.lastTonnageKg, 830)
+        // A first time is not a record: «Присед» has nothing before it.
+        XCTAssertEqual(against.bests, [.init(name: "Жим лёжа", weightKg: 72.5, previousKg: 70)])
+        XCTAssertEqual(WorkoutSummary.comparison(today, in: [today]), WorkoutComparison(lastTonnageKg: nil, bests: []))
+    }
+
     private func fixture() -> [WorkoutRecord] {
         [
             record("a", start: ms(2026, 11, 10, 18), title: "Вторник", [("Жим лёжа", [(true, 60, 8), (true, 70, 5), (false, 80, 3)]), ("Пресс", [(true, nil, 20)])]),

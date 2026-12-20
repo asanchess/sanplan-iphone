@@ -230,69 +230,75 @@ public struct WorkoutScreen: View {
         .tourScrollHost()
     }
 
-    /// The canvas hero: the day in the workout colour, its folded plan and «Начать тренировку».
+    /// The day's card: the loaded bar, what the day holds, its exercises as pictures (a tap opens the plan) and the start.
     private func heroCard(_ day: WorkoutDayPlan, label: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let sets = day.exercises.reduce(0) { $0 + max($1.sets, 1) }
         return VStack(alignment: .leading, spacing: 14) {
-            Text(label.uppercased())
-                .font(DS.Fonts.text(13, .heavy, relativeTo: .caption))
-                .tracking(0.8)
-            Text(dayTitle(day))
-                .font(DS.Fonts.display(26, relativeTo: .title))
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                TrainingKicker(text: label, color: accent)
+                Text(dayTitle(day))
+                    .font(DS.Fonts.display(28, relativeTo: .title))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            TrainingBarbell(load: 1)
+                .frame(height: 64)
+                .frame(maxWidth: 360)
+                .frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                dayFact("\(day.exercises.count)", TrainingWords.plural(day.exercises.count, "упражнение", "упражнения", "упражнений"))
+                dayFact("\(sets)", TrainingWords.plural(sets, "подход", "подхода", "подходов"))
+                dayFact("~\(TrainingWords.estimatedMinutes(day))", "минут")
+            }
             Button {
                 withAnimation(DS.Motion.quick) { isPlanExpanded.toggle() }
             } label: {
                 HStack(spacing: 6) {
-                    Text(TrainingWords.daySummary(day))
-                        .font(DS.Fonts.text(16, .semibold, relativeTo: .subheadline))
+                    ForEach(Array(day.exercises.prefix(6).enumerated()), id: \.offset) { item in
+                        ExerciseTile(name: item.element.name)
+                    }
+                    if day.exercises.count > 6 {
+                        Text("+\(day.exercises.count - 6)")
+                            .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                            .foregroundColor(DS.Colors.textSecondary)
+                    }
+                    Spacer(minLength: 0)
                     Image(systemName: isPlanExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 13, weight: .bold))
-                        .accessibilityHidden(true)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(DS.Colors.textSecondary)
                 }
-                .frame(minHeight: DS.Metrics.minHitTarget, alignment: .leading)
+                .frame(minHeight: DS.Metrics.minHitTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(isPlanExpanded ? "Свернуть упражнения" : "Показать упражнения")
-            Button {
+            .accessibilityLabel(isPlanExpanded ? "Свернуть упражнения" : "Показать упражнения")
+            TrainingMainButton(title: "Начать тренировку", icon: "play.fill") {
                 store.startWorkout(day: day)
-            } label: {
-                Text("Начать тренировку")
-                    .font(DS.Fonts.text(18, .heavy, relativeTo: .headline))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.canvas))
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Начать тренировку")
         }
-        .foregroundColor(TrainingPalette.onAccent)
-        .padding(20)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack(alignment: .trailing) {
-                LinearGradient(colors: [TrainingPalette.heroStart, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Rectangle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(width: 54, height: 420)
-                    .rotationEffect(.degrees(24))
-                    .offset(x: -34)
-                Rectangle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(width: 18, height: 420)
-                    .rotationEffect(.degrees(24))
-                    .offset(x: 6)
-            }
-            // Clipping hides the long stripes but does not stop them taking taps meant for views above the card.
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        .block(radius: 24)
+    }
+
+    private func dayFact(_ value: String, _ title: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(spacing: 0) {
+            Text(value)
+                .font(DS.Fonts.display(22, relativeTo: .title3))
+                .foregroundColor(DS.Colors.textPrimary)
+            Text(title)
+                .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                .foregroundColor(DS.Colors.textSecondary)
         }
-        .clipShape(shape)
-        .contentShape(shape)
-        .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 1).allowsHitTesting(false))
-        .padding(.trailing, 6)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .background(DS.Colors.surfaceRaised, in: shape)
+        .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     /// «ПЛАН» with «Изменить» and «История»; the exercises of the day once the plan is opened.
@@ -316,19 +322,15 @@ public struct WorkoutScreen: View {
             }
             if let day, isPlanExpanded {
                 ForEach(Array(day.exercises.enumerated()), id: \.offset) { item in
-                    exerciseRow(number: item.offset + 1, exercise: item.element)
+                    exerciseRow(item.element)
                 }
             }
         }
     }
 
-    private func exerciseRow(number: Int, exercise: WorkoutExercisePlan) -> some View {
+    private func exerciseRow(_ exercise: WorkoutExercisePlan) -> some View {
         HStack(spacing: 14) {
-            Text("\(number)")
-                .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                .foregroundColor(accent)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(TrainingPalette.badge))
+            ExerciseTile(name: exercise.name, size: 36)
             Text(exercise.name)
                 .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
                 .foregroundColor(DS.Colors.textPrimary)

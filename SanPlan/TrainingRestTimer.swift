@@ -1,48 +1,82 @@
 import SwiftUI
 
-/// The letter «А» of the ARNA mark as a solid glyph: two legs, a crossbar and a triangular counter.
-/// Fill it with `FillStyle(eoFill: true)` so the counter stays open.
-struct TrainingLetterA: Shape {
-    func path(in rect: CGRect) -> Path {
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
-        }
-        var path = Path()
-        path.addLines([p(0, 1), p(0.36, 0), p(0.64, 0), p(1, 1), p(0.72, 1), p(0.635, 0.76), p(0.365, 0.76), p(0.28, 1)])
-        path.closeSubpath()
-        path.addLines([p(0.435, 0.56), p(0.5, 0.38), p(0.565, 0.56)])
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// The rest timer sign: the «А» filling smoothly from the bottom in the workout colour, with an ink outline and a hard ink shadow.
-struct TrainingLetterTimer: View {
-    let progress: Double
+/// A barbell from the front. `load` 0…1: pair after pair the plates slide on from the ends; a full bar is ready to lift.
+struct TrainingBarbell: View {
+    let load: Double
+    /// The set is going on: the bar is up.
+    var lifted = false
+    /// Seconds a plate takes to reach its new place.
+    var pace = 1.0
     @Environment(\.sectionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Heights from the middle outwards.
+    private static let plates: [CGFloat] = [1, 1, 0.8]
+    private static let steel = LinearGradient(colors: [0xF2ECFF, 0xB4A6D6, 0x75659C, 0x4A3C6E].map { DS.Colors.hex($0) },
+                                              startPoint: .top, endPoint: .bottom)
+
     var body: some View {
-        let clamped = min(1, max(0, progress))
-        let evenOdd = FillStyle(eoFill: true)
-        ZStack {
-            TrainingLetterA()
-                .fill(DS.Colors.drop, style: evenOdd)
-                .offset(y: 2)
-            TrainingLetterA()
-                .fill(TrainingPalette.track, style: evenOdd)
-            GeometryReader { geometry in
-                Rectangle()
-                    .fill(accent)
-                    .frame(height: geometry.size.height * clamped)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+        GeometryReader { space in
+            let width = space.size.width, tall = space.size.height
+            ZStack {
+                Ellipse()
+                    .fill(.black.opacity(lifted ? 0.16 : 0.34))
+                    .frame(width: width * (lifted ? 0.66 : 0.8), height: 7)
+                    .blur(radius: 4)
+                    .offset(y: tall / 2 + 2)
+                ZStack {
+                    bar(width: width, tall: tall)
+                    ForEach(Self.plates.indices, id: \.self) { index in
+                        pair(index, width: width, tall: tall)
+                    }
+                }
+                .offset(y: lifted ? -8 : 0)
             }
-            .mask(TrainingLetterA().fill(style: evenOdd))
-            .animation(reduceMotion ? nil : .linear(duration: 0.5), value: clamped)
-            TrainingLetterA()
-                .stroke(DS.Colors.edge, style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+            .frame(width: width, height: tall)
+            .animation(reduceMotion ? nil : .linear(duration: pace), value: load)
+            .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.35), value: lifted)
         }
         .accessibilityHidden(true)
+    }
+
+    private func bar(width: CGFloat, tall: CGFloat) -> some View {
+        ZStack {
+            Capsule().fill(Self.steel).frame(height: max(tall * 0.13, 7))
+            HStack(spacing: 6) {
+                ForEach(0..<9, id: \.self) { _ in
+                    Capsule().fill(DS.Colors.hex(0x3A2C5A).opacity(0.7)).frame(width: 1.2, height: tall * 0.09).rotationEffect(.degrees(-28))
+                }
+            }
+            ForEach([-1, 1], id: \.self) { side in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Self.steel)
+                    .frame(width: 9, height: tall * 0.36)
+                    .offset(x: CGFloat(side) * width * 0.15)
+            }
+        }
+    }
+
+    /// One pair: a dashed place on the bar, and the plates on their way to it.
+    private func pair(_ index: Int, width: CGFloat, tall: CGFloat) -> some View {
+        let thick = min(width * 0.054, 19)
+        let slot = width * 0.2 + CGFloat(index) * (thick + 4)
+        let far = (width - thick) / 2
+        let on = min(max(load * Double(Self.plates.count) - Double(index), 0), 1)
+        let x = far + (slot - far) * CGFloat(on)
+        let shape = RoundedRectangle(cornerRadius: thick * 0.34, style: .continuous)
+        return ForEach([-1, 1], id: \.self) { side in
+            shape.strokeBorder(DS.Colors.edgeLit, style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                .opacity(on < 1 ? 0.8 : 0)
+                .frame(width: thick, height: tall * Self.plates[index])
+                .offset(x: CGFloat(side) * slot)
+            Plate(color: accent, shape: shape, glow: 6)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.35)).frame(width: 3).padding(.vertical, 7).padding(.leading, 3)
+                }
+                .frame(width: thick, height: tall * Self.plates[index])
+                .opacity(min(on * 8, 1))
+                .offset(x: CGFloat(side) * x)
+        }
     }
 }
 
@@ -61,8 +95,8 @@ struct TrainingDzyn: View {
     }
 }
 
-/// The phase, the set in progress and the set or rest clock, with the «А» beside the digits.
-/// Ticks the store when a countdown runs out while the screen is open.
+/// The phase, the set in progress, the set or rest clock and the barbell that gets loaded while one rests;
+/// the rest's own buttons are right under it. Ticks the store when a countdown runs out while the screen is open.
 struct WorkoutTimerCard: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
@@ -73,48 +107,44 @@ struct WorkoutTimerCard: View {
             let now = max(session.lastNow, Int64(context.date.timeIntervalSince1970 * 1000))
             let remaining = (try? WorkoutDomain.remainingSeconds(state: session, now: now)) ?? 0
             let elapsed = WorkoutDomain.elapsedWorkSeconds(state: session, now: now)
-            let exercise = session.exercises[session.exerciseIndex]
-            let fill = session.phase == .alerting ? 1 : WorkoutProgress.fraction(session, remainingSeconds: remaining)
+            let waits = session.phase == .preparing || session.phase == .resting || session.phase == .paused
 
             VStack(spacing: DS.Metrics.spacing12) {
-                HStack(alignment: .center, spacing: 22) {
-                    TrainingLetterTimer(progress: fill)
-                        .frame(width: 104, height: 112)
-                        .padding(.trailing, 4)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(phaseTitle(session.phase))
-                            .textCase(.uppercase)
-                            .font(DS.Fonts.text(14, .heavy, relativeTo: .caption))
-                            .tracking(0.8)
-                            .foregroundColor(phaseColor(session.phase))
-                            .accessibilityLabel(phaseTitle(session.phase))
-                        Text(timerText(seconds: elapsed ?? remaining, hasStopwatch: elapsed != nil))
-                            .font(DS.Fonts.display(52, relativeTo: .largeTitle))
-                            .monospacedDigit()
-                            .foregroundColor(DS.Colors.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .shadow(color: DS.Colors.drop, radius: 3, y: 2)
-                            .contentTransition(.numericText(countsDown: elapsed == nil))
-                            .animation(.snappy, value: elapsed ?? remaining)
-                            .accessibilityIdentifier("workout.clock")
-                        Text(setHeader(exercise))
-                            .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        phaseLabel
+                        Circle().fill(DS.Colors.textMuted).frame(width: 4, height: 4).accessibilityHidden(true)
+                        setLabel
+                    }
+                    VStack(spacing: 2) { phaseLabel; setLabel }
+                }
+                Text(timerText(seconds: elapsed ?? remaining, hasStopwatch: elapsed != nil))
+                    .font(DS.Fonts.display(66, relativeTo: .largeTitle))
+                    .monospacedDigit()
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .shadow(color: DS.Colors.drop, radius: 3, y: 2)
+                    .contentTransition(.numericText(countsDown: elapsed == nil))
+                    .animation(.snappy, value: elapsed ?? remaining)
+                    .accessibilityIdentifier("workout.clock")
+                    .padding(.vertical, -6)
+                TrainingBarbell(load: waits ? WorkoutProgress.fraction(session, remainingSeconds: remaining) : 1, lifted: session.phase == .working)
+                    .frame(height: 76)
+                    .frame(maxWidth: 340)
+                if session.phase == .alerting {
+                    HStack(spacing: 10) {
+                        TrainingDzyn()
+                        Text(WorkoutDomain.isLastSet(session) ? "Можно завершать" : "Следующий подход уже идёт")
+                            .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                             .foregroundColor(DS.Colors.textSecondary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if session.phase == .alerting {
-                    TrainingDzyn()
-                }
-                if elapsed != nil {
-                    Text(session.phase != .alerting ? "Время подхода"
-                         : WorkoutDomain.isLastSet(session) ? "Можно завершать" : "Следующий подход уже идёт")
-                        .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
-                        .foregroundColor(DS.Colors.textSecondary)
+                if session.phase == .resting || session.phase == .paused || session.phase == .alerting {
+                    WorkoutActionButtons(store: store, session: session)
                 }
             }
-            .padding(20)
+            .padding(18)
             .frame(maxWidth: .infinity)
             .block(radius: 24)
             .onChange(of: context.date) { _, _ in
@@ -124,6 +154,23 @@ struct WorkoutTimerCard: View {
                 }
             }
         }
+    }
+
+    private var phaseLabel: some View {
+        Text(phaseTitle(session.phase))
+            .textCase(.uppercase)
+            .font(DS.Fonts.text(14, .heavy, relativeTo: .caption))
+            .tracking(0.8)
+            .lineLimit(1)
+            .foregroundColor(phaseColor(session.phase))
+            .accessibilityLabel(phaseTitle(session.phase))
+    }
+
+    private var setLabel: some View {
+        Text(setHeader(session.exercises[session.exerciseIndex]))
+            .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
+            .foregroundColor(DS.Colors.textSecondary)
+            .lineLimit(1)
     }
 
     /// «Подход 2 из 4». Once the rest has run out the clock already counts the next set, so the header names that one.
