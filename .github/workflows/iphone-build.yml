@@ -110,6 +110,12 @@ jobs:
               xcrun simctl io "$simulator" screenshot "artifacts/mascot/$skin-$shot.png"
             done
           done
+          # Hidden behind the side, every skin.
+          for skin in base naruto luffy ichigo tanjiro; do
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot "$skin" -pet.hiddenEdge right
+            sleep 5
+            xcrun simctl io "$simulator" screenshot "artifacts/mascot/$skin-hidden.png"
+          done
           # The sheet of a tap: in the section's colour, with an answer from the help, with one counted on the phone, and light.
           ask() { xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-mascot base "${@:2}"; sleep 6; xcrun simctl io "$simulator" screenshot "artifacts/mascot/$1.png"; }
           ask ask-money --screenshot-tab 1 --screenshot-screen money-overview
@@ -125,6 +131,15 @@ jobs:
           sleep 2
           xcrun simctl launch "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0
           sleep 34
+          kill -INT "$recorder"
+          wait "$recorder" || true
+          # Behind the side and back.
+          xcrun simctl terminate "$simulator" com.sanplan.companion || true
+          xcrun simctl io "$simulator" recordVideo --codec=h264 --force artifacts/mascot/hide.mp4 &
+          recorder=$!
+          sleep 2
+          xcrun simctl launch "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot base --screenshot-hide
+          sleep 10
           kill -INT "$recorder"
           wait "$recorder" || true
       - name: Upload IPA and diagnostic logs

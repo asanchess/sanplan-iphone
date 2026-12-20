@@ -22,34 +22,26 @@ final class MascotCenter: ObservableObject {
     func react(_ event: MascotEvent) { reaction = MascotReaction(event: event) }
 }
 
-/// The screen edge the hero hides behind; kept in AppStorage so it survives a relaunch.
+/// The side of the screen the hero hides behind; kept in AppStorage so it survives a relaunch.
 enum MascotEdge: String {
-    case left, right, top, bottom
+    case left, right
 
-    /// The edge the drop or fling points past most; nil when the predicted centre stays inside `bounds`.
+    /// The side the drop or fling points past; nil when the predicted centre stays inside `bounds`.
     static func pick(predicted: CGPoint, bounds: CGRect) -> MascotEdge? {
-        let over: [(MascotEdge, CGFloat)] = [
-            (.left, bounds.minX - predicted.x), (.right, predicted.x - bounds.maxX),
-        ]
-        guard let best = over.max(by: { $0.1 < $1.1 }), best.1 > 0 else { return nil }
-        return best.0
+        if predicted.x < bounds.minX { return .left }
+        return predicted.x > bounds.maxX ? .right : nil
     }
 
-    var image: String {
-        switch self {
-        case .left: return "PetPeekLeft"
-        case .right: return "PetPeekRight"
-        case .top: return "PetPeekTop"
-        case .bottom: return "PetPeekBottom"
-        }
+    /// How far a hero of this width may be pushed past the side by the finger: the face stays in sight.
+    static func held(_ x: CGFloat, size: CGFloat, width: CGFloat) -> CGFloat {
+        min(max(x, -size * 0.45), width - size * 0.55)
     }
 
-    var vertical: Bool { self == .left || self == .right }
-
-    /// The peek picture of the worn skin; the shared one while that skin has none drawn.
-    func image(skin: String) -> String {
-        let own = "mascot-\(skin)-peek-\(rawValue)"
-        return MascotAssets.exists(own) ? own : image
+    /// Going past a side it leans back towards the screen, as somebody looking round a corner. Degrees, clockwise.
+    static func lean(_ x: CGFloat, size: CGFloat, width: CGFloat) -> Double {
+        let past = max(-x, x + size - width)
+        guard past > 0 else { return 0 }
+        return Double(min(past / (size * 0.45), 1)) * (x < 0 ? 15 : -15)
     }
 }
 
@@ -125,7 +117,8 @@ struct PetLayer: View {
     @AppStorage(MascotSize.key) private var scale = MascotSize.standard
     private var factor: CGFloat { MascotSize.clamp(scale) }
     private var size: CGSize { CGSize(width: 64 * factor, height: 84 * factor) }
-    private var peek: CGFloat { 52 * factor }
+    /// The hidden picture: drawn at the same scale as the standing hero.
+    private var peek: CGSize { CGSize(width: size.height * 224 / 688, height: size.height * 336 / 688) }
     private static let space = "mascot-layer"
     /// UI tests tap buttons near the bottom: the walking hero would be in the way there.
     private static let offForTests = ProcessInfo.processInfo.arguments.contains("--no-pet")
@@ -141,6 +134,8 @@ struct PetLayer: View {
     /// «Да»: the tour starts when the sheet is gone, not under it.
     @State private var wantsTour = false
     @State private var grab: CGSize?
+    /// The hidden hero looks out; false while it is wholly behind the side.
+    @State private var peeks = true
     /// The screen as it was when the finger took the hero: under the finger it would hide its own landing place.
     @State private var grabGround: MascotGround?
     /// The last look: drawing the whole screen takes the main thread for a few frames, so it is not repeated
@@ -176,7 +171,7 @@ struct PetLayer: View {
 
     // MARK: Geometry
 
-    private var hiddenEdge: MascotEdge? { MascotEdge(rawValue: hiddenRaw).map { $0.vertical ? $0 : .left } }
+    private var hiddenEdge: MascotEdge? { MascotEdge(rawValue: hiddenRaw) }
     private var width: CGFloat { area.width }
     private var topY: CGFloat { max(safeTop, 0) }
 
@@ -230,6 +225,7 @@ struct PetLayer: View {
                         let p = position(at: context.date)
                         ZStack(alignment: .topLeading) {
                             hero(date: context.date)
+                                .rotationEffect(.degrees(reduceMotion ? 0 : MascotEdge.lean(p.x, size: size.width, width: width)), anchor: .bottom)
                                 .offset(x: p.x, y: p.y)
                             if isNight && hiddenEdge == nil {
                                 Text("z")
@@ -243,7 +239,7 @@ struct PetLayer: View {
                         }
                     }
                 }
-                if let edge = hiddenEdge, move == nil { peekView(edge) }
+                if let edge = hiddenEdge { peekView(edge) }
             }
         }
         .frame(width: area.width, height: area.height, alignment: .topLeading)
@@ -306,9 +302,15 @@ struct PetLayer: View {
         .task {
             play(.wave)
             if ScreenshotRoute.mascotSkin != nil {
-                // Cloud pictures: the sheet of a tap, then nothing else moves the hero.
+                // Cloud pictures: the sheet of a tap, or the way behind the side and back; then nothing else moves the hero.
                 try? await Task.sleep(for: .seconds(2.5))
-                tapped()
+                if ScreenshotRoute.hides {
+                    hide(.right)
+                    try? await Task.sleep(for: .seconds(2.5))
+                    recall()
+                } else if hiddenEdge == nil {
+                    tapped()
+                }
                 return
             }
             while !Task.isCancelled {
@@ -434,59 +436,36 @@ struct PetLayer: View {
 
     // MARK: Hidden
 
-    /// Top-left of the visible peek square for an edge.
-    private func peekOrigin(_ edge: MascotEdge) -> CGPoint {
+    /// Where the hero stands fully behind the side.
+    private func offscreen(_ edge: MascotEdge) -> CGPoint {
         let along = CGFloat(min(max(hiddenAlong, 0), 1))
-        let y = topY + 8 + along * max(floorY - peek - 8 - topY - 8, 0)
-        return CGPoint(x: edge == .right ? width - peek : 0, y: y)
+        return CGPoint(x: edge == .right ? width + 16 : -size.width - 16, y: topY + along * max(floorY - size.height - topY, 0))
     }
 
-    /// The peeking hero: the edge's image when the asset exists, otherwise the old tab shape.
+    /// The head looks out where the head of the standing hero was. A little of the picture stays behind the side,
+    /// so the swing of the spring does not show where it is cut.
+    private func peekOrigin(_ edge: MascotEdge) -> CGPoint {
+        let out = peeks ? peek.width * 0.94 : -8
+        return CGPoint(x: edge == .left ? out - peek.width : width - out, y: offscreen(edge).y + size.height * 0.18)
+    }
+
+    /// One picture for both sides: on the right it is mirrored, like the walk.
     private func peekView(_ edge: MascotEdge) -> some View {
         let origin = peekOrigin(edge)
         return Button { recall() } label: {
-            Group {
-                if MascotAssets.exists(edge.image(skin: wardrobe.skinID)) {
-                    Image(edge.image(skin: wardrobe.skinID)).resizable().scaledToFit()
-                } else {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 10, height: 10)
-                        .frame(width: edge.vertical ? 34 : peek, height: edge.vertical ? peek : 34)
-                        .background(
-                            UnevenRoundedRectangle(
-                                topLeadingRadius: edge == .right || edge == .bottom ? 22 : 0,
-                                bottomLeadingRadius: edge == .right || edge == .top ? 22 : 0,
-                                bottomTrailingRadius: edge == .left || edge == .top ? 22 : 0,
-                                topTrailingRadius: edge == .left || edge == .bottom ? 22 : 0
-                            )
-                            .fill(DS.Colors.accentDeep)
-                        )
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 6)
-                        .frame(width: peek, height: peek, alignment: alignment(edge))
-                }
-            }
-            .frame(width: peek, height: peek, alignment: alignment(edge))
-            .contentShape(Rectangle())
+            Image(MascotAssets.peek(skin: wardrobe.skinID))
+                .resizable()
+                .scaledToFit()
+                .frame(width: peek.width, height: peek.height, alignment: .leading)
+                .scaleEffect(x: edge == .left ? 1 : -1)
+                .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+                // A small hero is narrower than a finger.
+                .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(PressScaleStyle())
         .offset(x: origin.x, y: origin.y)
         .accessibilityLabel("Позвать маскота")
         .accessibilityIdentifier("pet-call")
-    }
-
-    private func alignment(_ edge: MascotEdge) -> Alignment {
-        switch edge {
-        case .left: return .leading
-        case .right: return .trailing
-        case .top: return .top
-        case .bottom: return .bottom
-        }
-    }
-
-    /// Where the hero stands fully behind the edge.
-    private func offscreen(_ edge: MascotEdge) -> CGPoint {
-        CGPoint(x: edge == .right ? width + 16 : -size.width - 16, y: peekOrigin(edge).y)
     }
 
     // MARK: Drag
@@ -511,7 +490,7 @@ struct PetLayer: View {
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
                     place = .point(CGPoint(
-                        x: min(max(value.location.x - offset.width, -size.width), width),
+                        x: MascotEdge.held(value.location.x - offset.width, size: size.width, width: width),
                         y: min(max(value.location.y - offset.height, -size.height / 2), floorY - size.height / 2)
                     ))
                 }
@@ -534,20 +513,29 @@ struct PetLayer: View {
             }
     }
 
+    /// One movement: it goes on behind the side from under the finger, and at once looks out from there.
     private func hide(_ edge: MascotEdge) {
         let here = position(at: Date())
         hiddenAlong = min(max(Double((here.y - topY) / max(floorY - topY - size.height, 1)), 0), 1)
+        peeks = reduceMotion
         hiddenRaw = edge.rawValue
-        go(to: .point(offscreen(edge)), duration: 0.32, walking: false)
+        let away = offscreen(edge)
+        go(to: .point(away), duration: 0.16 + Double(abs(away.x - here.x)) / 1200, walking: false) {
+            withAnimation(.spring(duration: 0.5, bounce: 0.3)) { peeks = true }
+        }
     }
 
+    /// The same way back: it draws its head in, then jumps out from behind the side.
     private func recall() {
-        guard let edge = hiddenEdge else { return }
-        generation += 1
-        move = nil
-        place = .point(offscreen(edge))
-        hiddenRaw = ""
-        settle()
+        guard let edge = hiddenEdge, peeks else { return }
+        withAnimation(.easeIn(duration: reduceMotion ? 0 : 0.14)) { peeks = false } completion: {
+            guard hiddenEdge == edge else { return }
+            generation += 1
+            move = nil
+            place = .point(offscreen(edge))
+            hiddenRaw = ""
+            settle()
+        }
     }
 
     // MARK: Places
@@ -674,6 +662,8 @@ struct PetLayer: View {
         move = nil
         grab = nil
         grabGround = nil
+        // Switched off half-way behind the side: it must not stay there unseen.
+        peeks = true
         if hiddenEdge == nil, case .point = place { place = .ledge(nil, x: 0) }
         pose = .rest
     }

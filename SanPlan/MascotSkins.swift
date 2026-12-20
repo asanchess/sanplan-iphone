@@ -11,7 +11,7 @@ import UIKit
 //
 // Assets (a missing one shows a placeholder, never a broken image):
 // - skin pose: `mascot-<skin>-<pose>`, pose = cheer / point / rest / shrug / think / yawn;
-//   the `base` skin keeps the existing PetCheer, PetPoint, PetRest, PetShrug, PetThink, PetYawn;
+// - looking out from behind the left side of the screen: `mascot-<skin>-peek`;
 // - arc scene: `arc-<arc id>`.
 //
 // Reading from other screens (e.g. Progress):
@@ -138,9 +138,14 @@ enum MascotAssets {
 
     /// The image of a skin in a pose, or nil when it is not drawn yet.
     static func pose(_ pose: MascotPoseKey, skin: String) -> String? {
-        if skin == MascotArcs.baseSkin { return "Pet" + pose.rawValue.capitalized }
         let name = "mascot-\(skin)-\(pose.rawValue)"
         return exists(name) ? name : nil
+    }
+
+    /// The hidden hero looking out from behind the left side; the base one while the skin has none.
+    static func peek(skin: String) -> String {
+        let own = "mascot-\(skin)-peek"
+        return exists(own) ? own : "mascot-\(MascotArcs.baseSkin)-peek"
     }
 }
 
@@ -219,7 +224,7 @@ final class MascotWardrobe: ObservableObject {
 
     /// The image the walking hero shows in this pose: the worn skin, or the base mascot while that skin is not drawn.
     func heroImage(_ pose: MascotPoseKey) -> String {
-        MascotAssets.pose(pose, skin: skinID) ?? MascotAssets.pose(pose, skin: MascotArcs.baseSkin) ?? "PetThink"
+        MascotAssets.pose(pose, skin: skinID) ?? "mascot-\(MascotArcs.baseSkin)-\(pose.rawValue)"
     }
 }
 
@@ -240,8 +245,9 @@ struct MascotSkinImage: View {
         if let name = imageName {
             Image(name)
                 .resizable()
-                .scaledToFit()
-                .frame(height: height)
+                // The frames have empty sides and an empty top: they hang over, so `height` is the height of the figure.
+                .frame(width: height / 0.77 * 480 / 688, height: height / 0.77)
+                .frame(width: height * 0.7, height: height, alignment: .bottom)
                 .accessibilityHidden(true)
         } else {
             MascotPlaceholder(height: height)

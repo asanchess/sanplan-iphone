@@ -445,6 +445,10 @@ final class ARNAUITests: XCTestCase {
 
         app.buttons["pet-help-yes"].tap()
         XCTAssertTrue(app.buttons["tour-next"].waitForExistence(timeout: 10), "«Да» did not start the tour")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "tour"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     /// A long press on a saved plan offers «Удалить».
@@ -499,14 +503,35 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { pins.count == count }, "«Отменить» did not put it back")
     }
 
+    /// Pushed to the side, the mascot goes behind it and looks out from there; a tap brings it back.
+    @MainActor
+    func test17_MascotHidesBehindTheSideAndComesBack() {
+        launch(tab: 0, extra: ["--screenshot-demo-data"], pet: true)
+        let pet = app.descendants(matching: .any)["pet"]
+        XCTAssertTrue(pet.waitForExistence(timeout: 15), "No mascot")
+        // It finds its place first.
+        Thread.sleep(forTimeInterval: 2)
+        pet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)))
+        let call = app.buttons["pet-call"]
+        XCTAssertTrue(call.waitForExistence(timeout: 5), "It did not hide")
+        XCTAssertTrue(waitUntil(5) { call.frame.minX < self.app.frame.maxX - 20 }, "It does not look out: \(call.frame)")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "pet-hidden"
+        picture.lifetime = .keepAlways
+        add(picture)
+        call.tap()
+        XCTAssertTrue(waitUntil(5) { !call.exists && pet.exists }, "The tap did not bring it back")
+    }
+
     // MARK: - Launch
 
     @MainActor
-    private func launch(signedIn: Bool = true, tab: Int? = nil, activeWorkout: String? = nil, extra: [String] = []) {
+    private func launch(signedIn: Bool = true, tab: Int? = nil, activeWorkout: String? = nil, extra: [String] = [], pet: Bool = false) {
         let app = XCUIApplication()
         var arguments: [String] = []
         if signedIn { arguments.append("--screenshot-signed-in") }
-        arguments.append("--no-pet")
+        if !pet { arguments.append("--no-pet") }
         if let tab { arguments += ["--screenshot-tab", String(tab)] }
         if let activeWorkout { arguments += ["--screenshot-active-workout", activeWorkout] }
         app.launchArguments += arguments + extra

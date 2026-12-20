@@ -533,9 +533,10 @@ struct MascotTourOverlay: View {
         let art = TourPointerArt.image(place.pointer)
         return Image(art.name)
             .resizable()
-            .scaledToFit()
+            // The picture has empty sides and an empty top: they hang over the frame.
+            .frame(width: 132 * 480 / 688, height: 132)
             .scaleEffect(x: art.mirrored ? -1 : 1, y: 1)
-            .frame(width: 74, height: 100, alignment: place.side == .above ? .bottom : .top)
+            .frame(width: 74, height: 100, alignment: .bottom)
             .shadow(color: .black.opacity(0.45), radius: 4, y: 4)
             .id(art.name + (art.mirrored ? "-m" : ""))
             .transition(.opacity)
@@ -667,10 +668,10 @@ enum TourPointerArt {
         guard MascotWardrobe.shared.skinID == MascotArcs.baseSkin else { return (fallback, false) }
         let choice: (String, Bool)
         switch pointer {
-        case .up: choice = ("PetPointUp", false)
-        case .down: choice = ("PetPointDown", false)
-        case .upLeft: choice = ("PetPointUpLeft", false)
-        case .upRight: choice = ("PetPointUpLeft", true)
+        case .up: choice = ("mascot-base-point-up", false)
+        case .down: choice = ("mascot-base-point-down", false)
+        case .upLeft: choice = ("mascot-base-point-upleft", false)
+        case .upRight: choice = ("mascot-base-point-upleft", true)
         case .forward: return (fallback, false)
         }
         return MascotAssets.exists(choice.0) ? (choice.0, choice.1) : (fallback, false)

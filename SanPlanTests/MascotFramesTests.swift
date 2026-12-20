@@ -17,8 +17,8 @@ final class MascotFramesTests: XCTestCase {
         }
     }
 
-    func testEveryNonBaseSkinHasEveryPose() {
-        for skin in skins where skin != "base" {
+    func testEverySkinHasEveryPose() {
+        for skin in skins {
             for pose in MascotPoseKey.allCases {
                 XCTAssertNotNil(MascotAssets.pose(pose, skin: skin), "\(skin) has no \(pose.rawValue)")
             }
@@ -26,8 +26,8 @@ final class MascotFramesTests: XCTestCase {
     }
 
     /// The header avatar crops to a circle, so every drawn skin needs a head picture of its own.
-    func testEveryNonBaseSkinHasAHeadForTheAvatar() {
-        for skin in skins where skin != "base" {
+    func testEverySkinHasAHeadForTheAvatar() {
+        for skin in skins {
             XCTAssertTrue(MascotAssets.exists("mascot-\(skin)-head"), "\(skin) has no head")
         }
     }
@@ -52,13 +52,15 @@ final class MascotFramesTests: XCTestCase {
         XCTAssertEqual(MascotSize.clamp(MascotSize.standard), CGFloat(MascotSize.standard))
     }
 
-    func testEverySkinPeeksFromAllFourEdges() {
+    func testEverySkinLooksOutInItsOwnPicture() {
         for skin in ["base", "naruto", "luffy", "ichigo", "tanjiro"] {
-            for edge in ["left", "right", "top", "bottom"] {
-                XCTAssertTrue(MascotAssets.exists("mascot-\(skin)-peek-\(edge)"), "\(skin) has no \(edge) peek")
-            }
-            XCTAssertEqual(MascotEdge.left.image(skin: skin), "mascot-\(skin)-peek-left")
+            XCTAssertEqual(MascotAssets.peek(skin: skin), "mascot-\(skin)-peek")
         }
-        XCTAssertEqual(MascotEdge.left.image(skin: "nobody"), "PetPeekLeft")
+        XCTAssertEqual(MascotAssets.peek(skin: "nobody"), "mascot-base-peek")
+        XCTAssertTrue(MascotAssets.exists("mascot-base-peek"))
+    }
+
+    func testTheTourPointsInTheSameStyle() {
+        for way in ["up", "down", "upleft"] { XCTAssertTrue(MascotAssets.exists("mascot-base-point-\(way)"), way) }
     }
 }

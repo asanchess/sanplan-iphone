@@ -117,8 +117,8 @@ struct MascotAskSheet: View {
         let tall: CGFloat = focused ? 150 : 260
         return Image(MascotWardrobe.shared.frame(frame) ?? MascotWardrobe.shared.heroImage(pose))
             .resizable()
-            .scaledToFit()
-            .frame(height: tall)
+            // Its own size first: the narrower frame below would shrink it to fit.
+            .frame(width: tall * 480 / 688, height: tall)
             // The picture has empty sides and an empty top.
             .frame(width: tall * 0.46, height: tall * 0.8, alignment: .bottom)
             .padding(.bottom, -tall * 0.045)

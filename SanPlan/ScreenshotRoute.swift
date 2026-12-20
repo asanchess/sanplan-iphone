@@ -39,6 +39,15 @@ public enum ScreenshotRoute {
         #endif
     }
 
+    /// `--screenshot-hide`: instead of asking, the mascot goes behind the side and comes back, for the cloud film.
+    public static var hides: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--screenshot-hide")
+        #else
+        return false
+        #endif
+    }
+
     /// `--screenshot-ask <question>`: the mascot's sheet asks it on its own, for the cloud pictures.
     public static var question: String? {
         #if DEBUG

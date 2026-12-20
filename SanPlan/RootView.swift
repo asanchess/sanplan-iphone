@@ -192,7 +192,11 @@ public struct RootView: View {
         if arguments.contains("--screenshot-workout-history") {
             seedScreenshotHistory(now: now)
         }
-        guard arguments.contains("--screenshot-active-workout") else { return }
+        guard arguments.contains("--screenshot-active-workout") else {
+            // A workout left by the run before would stand in front of the made-up day.
+            if ScreenshotRoute.demoData { model.workouts.activeSession = nil }
+            return
+        }
         var bench = (try? WorkoutSessionEdit.newExercise(name: "Жим лёжа", sets: 4, reps: 8, restSeconds: 90, restAfterExercise: 90, weightKg: 62.5))
             ?? SessionExercise(name: "Жим лёжа", rests: [90, 90, 90, 90])
         bench.lastTime = [SetLog(done: true, weightKg: 60, reps: 8), SetLog(done: true, weightKg: 60, reps: 8),
