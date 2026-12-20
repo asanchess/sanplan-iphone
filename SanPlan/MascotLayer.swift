@@ -56,6 +56,15 @@ enum PetTrace {
     private static let start = Date()
     private static var bucket = -1
     private static var ticks = 0
+    private static var said = ""
+
+    /// Writes the state only when it changes.
+    static func state(_ text: @autoclosure () -> String) {
+        guard on else { return }
+        let now = text()
+        if now != said { note(now) }
+        said = now
+    }
 
     static func note(_ text: @autoclosure () -> String) {
         guard on else { return }
@@ -245,6 +254,7 @@ struct PetLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            let _ = PetTrace.state("shown \(heroShown) covered \(covered) tour \(tour.isActive) asking \(asking) keyboard \(keyboardUp) edge \(hiddenRaw) scene \(scenePhase)")
             if heroShown {
                 // Read once per body, not on every animation frame.
                 let isNight = night
@@ -295,11 +305,7 @@ struct PetLayer: View {
             asking = false
             settling += 1
         }
-        .onChange(of: covered) { _, now in
-            PetTrace.note("covered \(now)")
-            if !now { settling += 1 }
-        }
-        .onChange(of: heroShown) { _, now in PetTrace.note("shown \(now) tour \(tour.isActive) asking \(asking) keyboard \(keyboardUp)") }
+        .onChange(of: covered) { _, now in if !now { settling += 1 } }
         .onChange(of: keyboardUp) { _, up in
             if up { reset() } else { settling += 1 }
         }
@@ -315,7 +321,6 @@ struct PetLayer: View {
             if let new { react(new.event) }
         }
         .onChange(of: scenePhase) { _, phase in
-            PetTrace.note("scene \(phase)")
             // A call or the app switcher cancels a drag without ending it.
             if phase != .active, grab != nil {
                 reset()
