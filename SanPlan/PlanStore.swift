@@ -228,11 +228,11 @@ public final class PlanStore: ObservableObject {
                 onPlansChanged(loaded)
             }
         } catch let err as APIError {
-            guard started == generation else { return }
+            guard started == generation, !Task.isCancelled else { return }
             handleAPIError(err)
             return
         } catch {
-            guard started == generation else { return }
+            guard started == generation, !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
             return
         }
@@ -254,14 +254,14 @@ public final class PlanStore: ObservableObject {
             loadedRange = (start, end)
             saveCache()
         } catch let err as APIError {
-            guard started == generation else { return }
+            guard started == generation, !Task.isCancelled else { return }
             if case .unauthorized = err {
                 handleAPIError(err)
             } else {
                 errorMessage = "Google Календарь сейчас недоступен. Показаны только планы A-san."
             }
         } catch {
-            guard started == generation else { return }
+            guard started == generation, !Task.isCancelled else { return }
             errorMessage = "Google Календарь сейчас недоступен. Показаны только планы A-san."
         }
     }

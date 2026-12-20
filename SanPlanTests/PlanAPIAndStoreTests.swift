@@ -652,6 +652,16 @@ final class PlanStoreBehaviourTests: XCTestCase {
         XCTAssertTrue(afterSignOut.draftPlans.isEmpty, "The next account never sees the previous drafts")
     }
 
+    func testAnInterruptedRefreshIsNotAnError() async {
+        let store = makeStore()
+        PlanStubURLProtocol.stub("GET", "/api/plans", .failure(.cancelled))
+        let refresh = Task { await store.reload() }
+        refresh.cancel()
+        await refresh.value
+        XCTAssertNil(store.errorMessage, "The person saw «отменено» in a red frame")
+        XCTAssertFalse(store.isLoading)
+    }
+
     func testCopyOnThePhoneShowsPlansAtOnceAndLeavesWithTheAccount() async {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }

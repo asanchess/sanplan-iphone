@@ -129,17 +129,16 @@ struct ProfileNavRow: View {
     let name: String
     var note: String? = nil
     var value: String? = nil
-    var marker: Color? = nil
+    /// The picture of a section in its colour.
+    var marker: MoneyIcon.Look? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
                 if let marker {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(marker)
-                        .frame(width: 12, height: 12)
-                        .padding(.leading, 16)
+                    IconTile(icon: marker.icon, color: marker.color, size: 34)
+                        .padding(.leading, 14)
                         .accessibilityHidden(true)
                 }
                 ProfileRow(name, note: note) {

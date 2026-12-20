@@ -92,9 +92,11 @@ public enum DS {
         static var page: Animation { reduced ? .easeOut(duration: 0.15) : .smooth(duration: 0.3) }
         /// Rings, bars and sums on the way to a new value.
         static var value: Animation { reduced ? .easeOut(duration: 0.15) : .spring(response: 0.5, dampingFraction: 0.85) }
+        /// What leaves goes at once: two lists showing through each other read as a smear.
+        static var leave: Animation { .easeOut(duration: 0.1) }
         /// One sub-tab takes the place of another.
         static var swap: AnyTransition {
-            reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity)
+            reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity.animation(leave))
         }
     }
 
@@ -451,13 +453,15 @@ extension View {
 
 /// The background of every screen: deep canvas with a soft glow of the section's colour at the top.
 struct SectionBackdrop: View {
+    /// Off for the strip under the clock: it has no height, and the lower glow would light it up like a band.
+    var floor = true
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
         DS.Colors.canvas
             // No height of its own: as the strip under the clock it would lie over the first 210 pt of the screen.
             .overlay(RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210))
-            .overlay(RadialGradient(colors: [accent.vivid.opacity(0.16), accent.vivid.opacity(0)], center: .bottom, startRadius: 0, endRadius: 320))
+            .overlay(RadialGradient(colors: [accent.vivid.opacity(floor ? 0.16 : 0), accent.vivid.opacity(0)], center: .bottom, startRadius: 0, endRadius: 320))
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -769,6 +773,8 @@ public struct KeyboardDismissBar: ViewModifier {
     @State private var isKeyboardVisible = false
     @StateObject private var channel = KeyboardBarChannel()
     @Environment(\.sectionAccent) private var accent
+    /// All five sections are kept ready: without this each would lay its own bar under the one on the screen.
+    @Environment(\.tabIsActive) private var tabIsActive
 
     private var tools: KeyboardBarTools? { channel.tools }
 
@@ -778,7 +784,7 @@ public struct KeyboardDismissBar: ViewModifier {
             .scrollDismissesKeyboard(.interactively)
             .onAppear { KeyboardTapDismisser.shared.install() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isKeyboardVisible {
+                if isKeyboardVisible && tabIsActive {
                     HStack(spacing: 2) {
                         ForEach(tools?.items ?? []) { item in
                             Button { item.action() } label: {

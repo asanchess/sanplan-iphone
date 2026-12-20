@@ -288,7 +288,7 @@ public struct AlarmsScreen: View {
                         .padding(.vertical, DS.Metrics.spacing16)
                     }
                     .refreshable {
-                        if !ScreenshotRoute.demoData { await store.reload() }
+                        if !ScreenshotRoute.demoData { await Task { await store.reload() }.value }
                     }
                 }
             }

@@ -174,7 +174,8 @@ public struct PlanScreen: View {
                 .tourScrollHost()
                 .scrollDismissesKeyboard(.interactively)
                 .refreshable {
-                    if !isDemo { await store.reload() }
+                    // A task of its own: the redraw that the refresh causes would cancel it halfway.
+                    if !isDemo { await Task { await store.reload() }.value }
                 }
                 .safeAreaInset(edge: .bottom) {
                     if !recorder.isRecordingOrPaused && fieldShown {

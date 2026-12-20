@@ -217,7 +217,9 @@ struct TabStage<Content: View>: View {
         content
             .opacity(isActive ? 1 : 0)
             .offset(x: isActive || reduceMotion ? 0 : side * 28)
-            .animation(DS.Motion.page, value: isActive)
+            .animation(isActive ? DS.Motion.page : DS.Motion.leave, value: isActive)
+            // A section nobody sees does not squeeze itself for the keyboard of the open one.
+            .ignoresSafeArea(.keyboard, edges: isActive ? [] : .bottom)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
             .environment(\.tabIsActive, isActive)

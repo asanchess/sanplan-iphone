@@ -383,11 +383,11 @@ public struct RootView: View {
         // The other sections are built one by one while the person looks at the first: built on the tap itself,
         // each made its first opening stutter.
         .task {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(2.5))
             for tab in MainTab.ordered where sections.isOn(tab) && !mounted.contains(tab) {
                 guard !Task.isCancelled else { return }
                 mounted.insert(tab)
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(600))
             }
         }
         .onChange(of: selectedTab, initial: true) { _, tab in

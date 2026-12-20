@@ -208,7 +208,8 @@ public struct SettingsView: View {
     private var settingsGroup: some View {
         ProfileGroup("Настройки") {
             ForEach(ProfileSettingsSection.allCases) { section in
-                ProfileNavRow(name: section.title, note: section.note, marker: section.color) {
+                ProfileNavRow(name: section.title, note: section.note,
+                              marker: (section == .general ? "gearshape" : section.tab.barIcon, section.color)) {
                     path.append(.settings(section))
                 }
                 .accessibilityIdentifier("profile-settings-\(section.rawValue)")

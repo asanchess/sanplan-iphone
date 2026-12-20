@@ -460,6 +460,30 @@ final class ARNAUITests: XCTestCase {
         add(picture)
     }
 
+    /// A picture and a colour of one's own: found by a word, kept after «Готово», given back by «Сбросить».
+    @MainActor
+    func test15_OwnIconIsChosenAndReset() {
+        launch(tab: 4, extra: ["--screenshot-demo-data", "--screenshot-screen", "notes-editor"])
+        let pick = app.buttons["icon-pick"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 15), "No picture in the note")
+        pick.tap()
+        XCTAssertTrue(text("Подобрана по названию").waitForExistence(timeout: 5), "The window did not open")
+        let search = app.textFields["icon-search"]
+        search.tap()
+        search.typeText("машин")
+        let car = exactButton("Машина")
+        XCTAssertTrue(car.waitForExistence(timeout: 5), "Nothing found by a word")
+        car.tap()
+        exactButton("Розовый").tap()
+        app.buttons["icon-done"].tap()
+
+        XCTAssertTrue(waitUntil(5) { !search.exists }, "«Готово» did not close the window")
+        pick.tap()
+        XCTAssertTrue(text("Выбрана вами").waitForExistence(timeout: 5), "The choice was not kept")
+        exactButton("Сбросить").tap()
+        XCTAssertTrue(text("Подобрана по названию").waitForExistence(timeout: 5))
+    }
+
     // MARK: - Launch
 
     @MainActor

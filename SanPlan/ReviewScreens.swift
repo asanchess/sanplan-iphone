@@ -133,7 +133,7 @@ struct SummaryScreen: View {
             ForEach(rows) { row in
                 Button { onOpen(row.link) } label: {
                     HStack(spacing: 14) {
-                        Circle().fill(Self.color(row.kind)).frame(width: 12, height: 12)
+                        IconTile(icon: Self.icon(row.kind), color: Self.color(row.kind), size: 36)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.name)
                                 .font(DS.Fonts.text(17, .semibold))
@@ -473,6 +473,16 @@ struct SummaryScreen: View {
     }
 
     // MARK: Format
+
+    static func icon(_ kind: SummaryFactRow.Kind) -> String {
+        switch kind {
+        case .plans: return MainTab.plans.barIcon
+        case .workout: return MainTab.workout.barIcon
+        case .money: return MainTab.money.barIcon
+        case .habits: return "repeat"
+        case .notes: return MainTab.notes.barIcon
+        }
+    }
 
     static func color(_ kind: SummaryFactRow.Kind) -> Color {
         switch kind {

@@ -75,7 +75,7 @@ public struct WorkoutScreen: View {
                             planContent
                         }
                     }
-                    .transition(.opacity)
+                    .transition(DS.Motion.swap)
                 }
                 .animation(DS.Motion.page, value: section)
 
