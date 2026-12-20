@@ -107,7 +107,7 @@ struct MoneySavedTab: View {
             if !savings.isEmpty {
                 MoneyPlacePills(pills: savings.map { account in
                     let balance = FinanceLedger.balance(account, on: today, in: store.state)
-                    return MoneyPlacePills.Pill(id: account.id, icon: MoneyIcon.account(account).icon,
+                    return MoneyPlacePills.Pill(id: account.id, icon: MoneyIcon.chosen(account),
                                  text: account.title + " " + (balance.map(FinanceText.plain) ?? "— укажите остаток"), warns: balance == nil)
                 }) { id in
                     if let account = savings.first(where: { $0.id == id }) { sheet = .account(account) }
@@ -218,7 +218,7 @@ struct EnvelopeCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    IconTile(icon: look.icon, color: look.color, size: 48)
+                    IconTile(icon: look.icon, color: look.color, size: 48, owner: .envelope(goal.id))
                     MoneyRule(height: 56)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(goal.title)
@@ -228,7 +228,7 @@ struct EnvelopeCard: View {
                             .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
                             .minimumScaleFactor(0.8)
                         HStack(spacing: 10) {
-                            MoneyBar(fraction: share, height: 10, color: accent.vivid, endColor: DS.Colors.today.vivid)
+                            FillBar(fraction: share, height: 10, color: accent)
                             Text("\(Int((share * 100).rounded()))%")
                                 .font(DS.Fonts.text(13, .semibold, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
@@ -323,11 +323,12 @@ extension FinanceState {
 
     func accountTitle(_ id: String?) -> String? { accountList.first { $0.id == id }?.title }
 
+    @MainActor
     func placeLook(_ place: EnvelopePlace) -> (icon: String, title: String) {
         switch place {
         case .account(let id):
             guard let account = accountList.first(where: { $0.id == id }) else { return ("questionmark", "Счёт удалён") }
-            return (MoneyIcon.account(account).icon, account.title)
+            return (MoneyIcon.chosen(account), account.title)
         case .outside: return ("tray", "Вне счетов")
         case .unplaced: return ("questionmark", accountList.isEmpty ? "На счетах" : "Без места")
         }
@@ -392,7 +393,7 @@ struct EnvelopePlacesSheet: View {
             ForEach(waiting, id: \.goal.id) { item in
                 let look = MoneyIcon.envelope(item.goal.title)
                 HStack(spacing: 10) {
-                    IconTile(icon: look.icon, color: look.color, size: 36)
+                    IconTile(icon: look.icon, color: look.color, size: 36, owner: .envelope(item.goal.id))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.goal.title).font(DS.Fonts.text(16, .bold))
                         Text(FinanceText.money(item.minor)).font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
@@ -481,7 +482,7 @@ struct SetAsideOfferRow: View {
                             .minimumScaleFactor(0.7)
                             .padding(.horizontal, 14)
                             .frame(maxWidth: .infinity, minHeight: 36)
-                            .background(accent.satin, in: Capsule())
+                            .plate(accent, in: Capsule())
                             .frame(minHeight: DS.Metrics.minHitTarget)
                             .contentShape(Rectangle())
                     }

@@ -6,6 +6,7 @@ public final class PlanStore: ObservableObject {
         didSet {
             plansRevision += 1
             reconcileDraftsWithSaved()
+            if plans != oldValue { saveCache() }
         }
     }
     @Published public var remoteEvents: [PlanItem] = []
@@ -144,8 +145,49 @@ public final class PlanStore: ObservableObject {
         editingPlanId = nil
     }
 
+    // MARK: The copy on this phone
+
+    /// What the account last saw: shown at once on the next start and without a network. Removed on sign-out.
+    private struct Cache: Codable {
+        var plans: [PlanItem]
+        var remoteEvents: [PlanItem]
+        var upcomingEvents: [PlanItem]
+    }
+
+    private var cacheURL: URL?
+
+    nonisolated public static var cacheFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ARNA/accounts", isDirectory: true)
+    }
+
+    /// `hasLoadedPlans` stays false: the alarms follow only the server's list, never this copy.
+    public func openCache(account: String, in folder: URL = PlanStore.cacheFolder) {
+        let url = folder.appendingPathComponent(FinanceStore.accountFolderName(account), isDirectory: true)
+            .appendingPathComponent("plans_cache.json")
+        guard cacheURL != url else { return }
+        cacheURL = url
+        guard !hasLoadedPlans, let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode(Cache.self, from: data) else { return }
+        let revision = plansRevision
+        plans = saved.plans
+        // A list already on its way from the server is newer than this copy.
+        plansRevision = revision
+        remoteEvents = saved.remoteEvents
+        upcomingEvents = saved.upcomingEvents
+    }
+
+    private func saveCache() {
+        guard let cacheURL, hasLoadedPlans,
+              let data = try? JSONEncoder().encode(Cache(plans: plans, remoteEvents: remoteEvents, upcomingEvents: upcomingEvents)) else { return }
+        try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: cacheURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
     /// Forgets everything that belongs to the signed-in account.
     public func resetForSignOut() {
+        if let cacheURL { try? FileManager.default.removeItem(at: cacheURL) }
+        cacheURL = nil
         generation += 1
         reloadInFlight = false
         plans = []
@@ -210,6 +252,7 @@ public final class PlanStore: ObservableObject {
             remoteEvents = rangeEvents
             upcomingEvents = upcomingList
             loadedRange = (start, end)
+            saveCache()
         } catch let err as APIError {
             guard started == generation else { return }
             if case .unauthorized = err {

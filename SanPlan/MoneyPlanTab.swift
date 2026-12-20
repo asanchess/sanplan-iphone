@@ -177,7 +177,7 @@ struct MoneyPlanTab: View {
             }
             if limits.count > Self.shortLimits {
                 MoneyTextButton(showsAllLimits ? "Свернуть" : "Все лимиты · \(limits.count)") {
-                    withAnimation(.easeOut(duration: 0.2)) { showsAllLimits.toggle() }
+                    withAnimation(DS.Motion.quick) { showsAllLimits.toggle() }
                 }
             }
         }
@@ -422,7 +422,7 @@ struct LimitTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                IconTile(icon: MoneyIcon.category(status.category).icon, color: tint, size: 34)
+                IconTile(icon: MoneyIcon.category(status.category).icon, color: tint, size: 34, owner: .category(status.category))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(MoneyIcon.short(status.category))
                         .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
@@ -435,7 +435,7 @@ struct LimitTile: View {
                 .lineLimit(1)
             }
             HStack(spacing: 8) {
-                MoneyBar(fraction: share, height: 8, color: tint.vivid)
+                FillBar(fraction: share, height: 8, color: tint.vivid)
                 if !isOver {
                     Text((status.isAuto ? "авто " : "") + "\(Int((share * 100).rounded()))%")
                         .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))

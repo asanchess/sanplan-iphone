@@ -321,7 +321,7 @@ struct ProgressScreen: View {
                                 .background(ProgressPalette.softButton, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(PressScaleStyle())
-                        Button { withAnimation(.easeOut(duration: 0.2)) { _ = hidden.insert(item.id) } } label: {
+                        Button { withAnimation(DS.Motion.quick) { _ = hidden.insert(item.id) } } label: {
                             Text("Не сейчас")
                                 .font(DS.Fonts.text(15, .bold))
                                 .foregroundColor(DS.Colors.textSecondary)
@@ -348,7 +348,7 @@ struct ProgressScreen: View {
     private func act(_ item: ProgressForgotten, demo: Bool) {
         switch item.kind {
         case .plan:
-            withAnimation(.easeOut(duration: 0.2)) { _ = hidden.insert(item.id) }
+            withAnimation(DS.Motion.quick) { _ = hidden.insert(item.id) }
             guard !demo else { return }
             let planId = String(item.id.dropFirst("plan-".count))
             Task { await plans.toggleTaskCompletion(id: planId, completed: true) }
@@ -370,14 +370,7 @@ private struct ProgressLineBar: View {
     let fraction: Double
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(DS.Colors.canvas)
-                Capsule().fill(DS.Colors.lilac)
-                    .frame(width: proxy.size.width * min(1, max(0, fraction)))
-            }
-        }
-        .frame(height: 6)
+        FillBar(fraction: fraction, height: 8, color: DS.Colors.lilac)
         .accessibilityElement()
         .accessibilityLabel("Выполнено \(Int((min(1, max(0, fraction)) * 100).rounded())) %")
     }

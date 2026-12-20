@@ -417,7 +417,7 @@ public struct ReviewSphere: Codable, Equatable, Identifiable, Hashable {
     public init(id: String, title: String) { self.id = id; self.title = title }
 }
 
-public struct WeekReview: Codable, Equatable, Identifiable {
+public struct WeekReview: Codable, Equatable, Identifiable, Sendable {
     public var weekStart: String
     public var ratings: [String: Int]
     public var updatedAt: Int64
@@ -517,14 +517,18 @@ public struct WeekGoalLine: Equatable {
 }
 
 public enum ReviewFormat {
-    /// «1 234 ₸» from tiyn.
-    public static func tenge(_ minor: Int64) -> String {
+    private static let tengeFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.locale = Locale(identifier: "ru_RU")
         formatter.maximumFractionDigits = 0
+        return formatter
+    }()
+
+    /// «1 234 ₸» from tiyn.
+    public static func tenge(_ minor: Int64) -> String {
         let whole = Int64((Double(minor) / 100).rounded())
-        return "\(formatter.string(from: NSNumber(value: whole)) ?? "\(whole)") ₸"
+        return "\(tengeFormatter.string(from: NSNumber(value: whole)) ?? "\(whole)") ₸"
     }
 
     /// Russian plural: 1 тренировка, 2 тренировки, 5 тренировок.

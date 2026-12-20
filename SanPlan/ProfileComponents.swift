@@ -203,11 +203,10 @@ struct ArnaSwitchStyle: ToggleStyle {
 private struct ArnaSwitchBody: View {
     let configuration: ToggleStyleConfiguration
     @Environment(\.sectionAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8)) {
+            withAnimation(DS.Motion.quick) {
                 configuration.isOn.toggle()
             }
         } label: {
@@ -250,8 +249,7 @@ struct ProfileChip: View {
                 .frame(height: 44)
                 .background {
                     if selected {
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(color.satin)
+                        Plate(color: color, shape: RoundedRectangle(cornerRadius: 14, style: .continuous), glow: 5)
                     } else {
                         RoundedRectangle(cornerRadius: 14).fill(DS.Colors.surface)
                             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.litEdge, lineWidth: 1))

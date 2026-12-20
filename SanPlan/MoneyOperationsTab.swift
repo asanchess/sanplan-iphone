@@ -66,7 +66,7 @@ struct MoneyOperationsTab: View {
         return HStack(spacing: DS.Metrics.blockGap) {
             totalTile("Пришло", icon: "arrow.down", color: DS.Colors.money, minor: sums.incomeMinor)
             totalTile("Ушло", icon: "arrow.up", color: DS.Colors.workout, minor: sums.expenseMinor)
-            Button { withAnimation(.easeOut(duration: 0.2)) { showsFilters.toggle() } } label: {
+            Button { withAnimation(DS.Motion.quick) { showsFilters.toggle() } } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(showsFilters ? accent : DS.Colors.textPrimary)
@@ -320,7 +320,7 @@ struct LedgerRow: View {
                        tag: entry.counts ? "Доход" : "не учитывается", note: place,
                        amount: "+" + sum, amountColor: entry.counts ? accent : DS.Colors.textSecondary, isStruck: !entry.counts)
         } else {
-            LedgerLine(icon: look.icon, iconColor: look.color, title: record.title,
+            LedgerLine(icon: look.icon, iconColor: look.color, owner: record.category.map(IconOwner.category), title: record.title,
                        tag: entry.counts ? MoneyIcon.short(record.category) : "не учитывается",
                        note: record.obligationId == nil ? place : "платёж плана",
                        amount: "−" + sum, amountColor: entry.counts ? DS.Colors.destructive : DS.Colors.textSecondary, isStruck: !entry.counts)
@@ -342,6 +342,7 @@ struct LedgerRow: View {
 struct LedgerLine: View {
     let icon: String
     let iconColor: Color
+    var owner: IconOwner? = nil
     let title: String
     let tag: String
     let note: String?
@@ -351,7 +352,7 @@ struct LedgerLine: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            IconTile(icon: icon, color: iconColor, size: 38)
+            IconTile(icon: icon, color: iconColor, size: 38, owner: owner)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(DS.Fonts.text(16, .semibold))
@@ -397,7 +398,7 @@ struct ImportsHistory: View {
         let imports = store.state.imports ?? []
         if !imports.isEmpty {
             MoneyFoldHeader("История загрузок", count: imports.count, isOpen: isOpen) {
-                withAnimation(.snappy) { isOpen.toggle() }
+                withAnimation(DS.Motion.quick) { isOpen.toggle() }
             }
             .accessibilityIdentifier("money-imports-history")
             .confirmationDialog(

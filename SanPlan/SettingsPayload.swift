@@ -6,6 +6,7 @@ import Foundation
 /// - `s-app-settings`, kind `app`: `onboardingDone` (AppSettingsStore.swift; web src/settings-store.mjs).
 /// - `s-training`, kind `training`: `restSound` (rest sound on/off; web src/workout-sync.mjs). Volume and Apple Health stay on the device.
 /// - `s-profile`, kind `profile`: `nickname`, the name the profile shows (ProfileName.swift; the web does not use it yet).
+/// - `icon-<kind>-<hash>`, kind `icon`: `icon`, the picture chosen for one thing (IconStore.swift; the web does not use it yet).
 /// Keep ONE `VaultCollection<SettingsPayload>` (AppModel.settingsVault): a second collection named `settings`
 /// would share its cache and overwrite it. JSON is the same as the web's; fields this app does not know are ignored.
 public struct SettingsPayload: Codable, Equatable, @unchecked Sendable {
@@ -21,6 +22,8 @@ public struct SettingsPayload: Codable, Equatable, @unchecked Sendable {
     public var onboardingDone: Bool?
     /// Имя в профиле вместо части почты до «@»; nil — не задано.
     public var nickname: String?
+    /// The picture chosen for a plan, a note, an account…: «cart/green» (IconStore.swift).
+    public var icon: String?
 
     public init(kind: String) { self.kind = kind }
     public init(restTone: String) { self.kind = "training"; self.restTone = restTone }
@@ -29,7 +32,7 @@ public struct SettingsPayload: Codable, Equatable, @unchecked Sendable {
     public init(drafts: [PlanItem]) { self.kind = "planDrafts"; self.drafts = drafts }
     public init(onboardingDone: Bool) { self.kind = "app"; self.onboardingDone = onboardingDone }
 
-    private enum CodingKeys: String, CodingKey { case kind, drafts, restSound, restTone, planTone, restVolume, planVolume, onboardingDone, nickname }
+    private enum CodingKeys: String, CodingKey { case kind, drafts, restSound, restTone, planTone, restVolume, planVolume, onboardingDone, nickname, icon }
     /// A record without `kind` (written before kinds existed) still opens; its owner reads it by record id.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -42,5 +45,6 @@ public struct SettingsPayload: Codable, Equatable, @unchecked Sendable {
         planVolume = try c.decodeIfPresent(Int.self, forKey: .planVolume)
         onboardingDone = try c.decodeIfPresent(Bool.self, forKey: .onboardingDone)
         nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
     }
 }

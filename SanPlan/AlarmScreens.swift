@@ -91,12 +91,7 @@ public enum AlarmRows {
 /// Reads and writes `yyyy-MM-dd` and `HH:mm` as a single picker value in the plan's own zone.
 enum PlanDateTime {
     static func formatter(_ format: String, timeZone: String, locale: String = "en_US_POSIX") -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: locale)
-        formatter.timeZone = TimeZone(identifier: timeZone) ?? .current
-        formatter.dateFormat = format
-        return formatter
+        FormatterCache.date(format, locale: locale, timeZone: TimeZone(identifier: timeZone) ?? .current, gregorian: true)
     }
 
     static func date(date: String?, time: String?, timeZone: String) -> Date {

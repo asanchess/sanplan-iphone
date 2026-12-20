@@ -105,6 +105,12 @@ enum MoneyIcon {
         }
     }
 
+    /// The account's picture for a narrow pill: the chosen one, else the usual one.
+    @MainActor
+    static func chosen(_ account: FinanceAccount) -> String {
+        IconStore.shared.choice(.account(account.id))?.symbol ?? self.account(account).icon
+    }
+
     static func payment(_ title: String) -> Look {
         byWord(title, [
             (["интернет", "wi-fi", "wifi"], "wifi", DS.Colors.plans),
@@ -302,14 +308,14 @@ enum FinanceTab: String, CaseIterable, Identifiable {
 struct MoneyTabTiles: View {
     @Binding var selection: FinanceTab
     @Environment(\.sectionAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(FinanceTab.allCases) { tab in
                 let isOn = tab == selection
                 Button {
-                    withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.2)) { selection = tab }
+                    withAnimation(DS.Motion.page) { selection = tab }
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tab.icon)
@@ -325,12 +331,12 @@ struct MoneyTabTiles: View {
                     .padding(.horizontal, 4)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background {
-                        if isOn {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(accent.satin)
-                                .shadow(color: accent.vivid.opacity(0.35), radius: 7)
-                        } else {
+                        ZStack {
                             Color.clear.block(radius: 16)
+                            if isOn {
+                                Plate(color: accent, shape: RoundedRectangle(cornerRadius: 16, style: .continuous), glow: 7)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
+                            }
                         }
                     }
                     .contentShape(Rectangle())

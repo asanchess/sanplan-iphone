@@ -4,7 +4,7 @@ import SwiftUI
 // Недельные самооценки сфер приходят параметром из ReviewStore; без них радар не рисуется.
 
 /// Цель накопления из «Денег», к которой можно привязать денежную цель.
-public struct GoalSavingsOption: Identifiable, Equatable {
+public struct GoalSavingsOption: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
     public init(id: String, title: String) { self.id = id; self.title = title }
@@ -325,6 +325,9 @@ struct GoalEditorSheet: View {
     @State private var isWeekGoal = false
     @State private var confirmingDelete = false
     @State private var loaded = false
+    /// Known before a new goal is saved, so that its picture can be chosen at once.
+    @State private var newID = UUID().uuidString
+    @Environment(\.sectionAccent) private var accent
 
     private var canSave: Bool {
         guard !title.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
@@ -341,7 +344,10 @@ struct GoalEditorSheet: View {
         NavigationStack {
             Form {
                 Section("Название") {
-                    TextField("Например, отложить на отпуск", text: $title).frame(minHeight: DS.Metrics.minHitTarget)
+                    HStack(spacing: 14) {
+                        IconPickButton(owner: .goal(existing?.id ?? newID), auto: (TitleIcon.symbol(title) ?? "target", accent))
+                        TextField("Например, отложить на отпуск", text: $title).frame(minHeight: DS.Metrics.minHitTarget)
+                    }
                 }
                 Section("Сфера и срок") {
                     Picker("Сфера", selection: $sphereId) {
@@ -475,7 +481,7 @@ struct GoalEditorSheet: View {
 
     private func save() {
         let dueDay = hasDue ? Self.dayFormatter.string(from: due) : nil
-        var goal = existing ?? Goal(title: "", createdDay: today, kind: built())
+        var goal = existing ?? Goal(id: newID, title: "", createdDay: today, kind: built())
         goal.title = title.trimmingCharacters(in: .whitespaces)
         goal.sphereId = sphereId.isEmpty ? nil : sphereId
         goal.dueDay = dueDay

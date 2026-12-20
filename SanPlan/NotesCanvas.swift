@@ -271,7 +271,7 @@ struct NoteGridCard: View {
             NavigationLink(value: note.id) {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 9) {
-                        IconTile(icon: icon, color: TitleIcon.color(icon), size: 34)
+                        IconTile(icon: icon, color: TitleIcon.color(icon), size: 34, owner: .note(note.id))
                         Text(note.title)
                             .font(DS.Fonts.text(15, .semibold))
                             .foregroundColor(DS.Colors.textPrimary)
@@ -344,7 +344,7 @@ struct NoteSmallCard: View {
         let text = NoteCardText.body(note)
         NavigationLink(value: note.id) {
             VStack(alignment: .leading, spacing: 7) {
-                IconTile(icon: icon, color: TitleIcon.color(icon), size: 28)
+                IconTile(icon: icon, color: TitleIcon.color(icon), size: 28, owner: .note(note.id))
                 Text(note.title)
                     .font(DS.Fonts.text(14, .semibold, relativeTo: .subheadline))
                     .foregroundColor(DS.Colors.textPrimary)
@@ -422,15 +422,9 @@ struct NoteChecklistProgress: View {
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
-        let ratio = total > 0 ? CGFloat(done) / CGFloat(total) : 0
+        let ratio = total > 0 ? Double(done) / Double(total) : 0
         HStack(spacing: 12) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(DS.Colors.hairline)
-                    Capsule().fill(accent.satin).frame(width: max(proxy.size.width * ratio, ratio > 0 ? 10 : 0))
-                }
-            }
-            .frame(height: 7)
+            FillBar(fraction: ratio, height: 8, color: accent)
             Text("\(done) из \(total)")
                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                 .foregroundColor(DS.Colors.textPrimary)

@@ -15,6 +15,8 @@ public enum DS {
             }
             return Color(UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
         }
+        /// The lower, unlit part of a block.
+        static let shade = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.2) : UIColor(red: 0.35, green: 0.25, blue: 0.6, alpha: 0.07) })
         /// Soft card shadow and thin edge that replace the hard ink frame.
         public static let drop = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.35) : UIColor(red: 0.35, green: 0.25, blue: 0.6, alpha: 0.12) })
         public static let edge = dyn(0xA897D2, 0x604E86)
@@ -78,6 +80,22 @@ public enum DS {
         public static let title = display(28, relativeTo: .largeTitle)
         public static let body = text(17)
         public static let label = text(13, .bold, relativeTo: .caption)
+    }
+
+    /// The app's three movements. Under «Уменьшение движения» each is a short fade in place.
+    @MainActor
+    public enum Motion {
+        private static var reduced: Bool { UIAccessibility.isReduceMotionEnabled }
+        /// A tap: a tick, a chosen tab, a line that unfolds.
+        static var quick: Animation { reduced ? .easeOut(duration: 0.12) : .snappy(duration: 0.26) }
+        /// A whole section or sub-tab.
+        static var page: Animation { reduced ? .easeOut(duration: 0.15) : .smooth(duration: 0.3) }
+        /// Rings, bars and sums on the way to a new value.
+        static var value: Animation { reduced ? .easeOut(duration: 0.15) : .spring(response: 0.5, dampingFraction: 0.85) }
+        /// One sub-tab takes the place of another.
+        static var swap: AnyTransition {
+            reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity)
+        }
     }
 
     public enum Metrics {
@@ -151,9 +169,13 @@ public struct PillButton: View {
             .foregroundColor(foregroundColor)
             .frame(maxWidth: .infinity)
             .frame(height: DS.Metrics.pillHeight)
-            .background(fill, in: Capsule())
-            .overlay(Capsule().strokeBorder(style == .secondary ? DS.Colors.edge : .clear, lineWidth: 1))
-            .shadow(color: style == .primary ? accent.vivid.opacity(0.28) : .clear, radius: 8, y: 2)
+            .background {
+                switch style {
+                case .primary: Plate(color: accent, shape: Capsule(), glow: 8)
+                case .secondary: Color.clear.pill()
+                case .destructive: Plate(color: DS.Colors.destructive, shape: Capsule())
+                }
+            }
         }
         .buttonStyle(PressScaleStyle())
         .disabled(!isEnabled || isLoading)
@@ -167,18 +189,7 @@ public struct PillButton: View {
         case .secondary:
             return DS.Colors.textPrimary
         case .destructive:
-            return DS.Colors.canvas
-        }
-    }
-
-    private var fill: AnyShapeStyle {
-        switch style {
-        case .primary:
-            return AnyShapeStyle(accent.satin)
-        case .secondary:
-            return AnyShapeStyle(DS.Colors.surfaceRaised)
-        case .destructive:
-            return AnyShapeStyle(DS.Colors.destructive)
+            return DS.Colors.ink
         }
     }
 }
@@ -256,21 +267,90 @@ public struct Card<Content: View>: View {
 extension View {
     /// The one look of a block: lighter than the background, lit from above, with a thin edge, so nothing melts into the screen.
     func block(radius: CGFloat = DS.Metrics.cardRadius, fill: Color = DS.Colors.surface) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background {
-            shape.fill(fill)
-                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)))
-        }
-        .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
-        .contentShape(shape)
-        // The mascot may sit on any block's top edge.
-        .modifier(MascotLedge())
+        modifier(BlockFinish(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), fill: fill))
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            // The mascot may sit on any block's top edge.
+            .modifier(MascotLedge())
+    }
+
+    /// Fills the shape behind this view with a section colour, finished as a `Plate`.
+    func plate(_ color: Color, in shape: some InsettableShape, glow: CGFloat = 0) -> some View {
+        background(Plate(color: color, shape: shape, glow: glow))
     }
 
     /// The same finish for a pill: a time, a count, a search field.
     func pill(fill: Color = DS.Colors.surfaceRaised) -> some View {
-        background(fill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
+        background {
+            Capsule().fill(fill)
+                .overlay(Capsule().fill(LinearGradient(colors: [.white.opacity(0.1), .clear], startPoint: .top, endPoint: .bottom)))
+        }
+        .overlay(Capsule().strokeBorder(Color.litEdge, lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+/// The finish of a block: a soft shadow under it, light from above, the section's colour in the near corner,
+/// a bright thin edge with a second line of light inside it.
+private struct BlockFinish: ViewModifier {
+    let shape: RoundedRectangle
+    let fill: Color
+    @Environment(\.sectionAccent) private var accent
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                shape.fill(fill.shadow(.drop(color: DS.Colors.drop, radius: 5, y: 3)))
+                    .overlay(shape.fill(RadialGradient(colors: [accent.vivid.opacity(0.14), accent.vivid.opacity(0)],
+                                                       center: .topLeading, startRadius: 0, endRadius: 240)))
+                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.08), .clear, DS.Colors.shade],
+                                                       startPoint: .top, endPoint: .bottom)))
+            }
+            .overlay {
+                shape.strokeBorder(Color.litEdge, lineWidth: 1)
+                    .overlay(shape.inset(by: 1).strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .clear], startPoint: .top, endPoint: .center),
+                                                             lineWidth: 1))
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+/// The finish of everything filled with a section colour: tiles, buttons, chosen tabs, ticks, bars.
+/// Lit from above, slightly domed, with a bright upper edge; `glow` is the light it throws on the block under it.
+struct Plate<S: InsettableShape>: View {
+    let color: Color
+    let shape: S
+    var glow: CGFloat = 0
+
+    var body: some View {
+        shape.fill(color.satin.shadow(.drop(color: color.vivid.opacity(glow > 0 ? 0.35 : 0), radius: glow, y: glow / 4)))
+            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.12), DS.Colors.ink.opacity(0.22)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+/// The one bar of the app: a sunken track and a domed fill that moves to a new value.
+struct FillBar: View {
+    let fraction: Double
+    var height: CGFloat = 10
+    let color: Color
+    var track: Color = DS.Colors.hairline
+
+    var body: some View {
+        let part = min(max(fraction, 0), 1)
+        Capsule()
+            .fill(track.opacity(0.7).shadow(.inner(color: .black.opacity(0.35), radius: 1.5, y: 1)))
+            .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 1))
+            .overlay(alignment: .leading) {
+                GeometryReader { proxy in
+                    if part > 0 {
+                        Plate(color: color, shape: Capsule(), glow: height * 0.4)
+                            .frame(width: max(proxy.size.width * part, height))
+                    }
+                }
+            }
+            .frame(height: height)
+            .animation(DS.Motion.value, value: part)
+            .accessibilityHidden(true)
     }
 }
 
@@ -279,15 +359,21 @@ struct IconTile: View {
     let icon: String
     let color: Color
     var size: CGFloat = 32
+    /// Whose picture this is: what the person has chosen for it replaces the icon and the colour above.
+    var owner: IconOwner? = nil
+    @ObservedObject private var icons = IconStore.shared
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-        Image(systemName: icon)
-            .font(.system(size: size * 0.5, weight: .medium))
+        let chosen = icons.choice(owner)
+        Image(systemName: chosen?.symbol ?? icon)
+            .symbolRenderingMode(.hierarchical)
+            .font(.system(size: size * 0.5, weight: .semibold))
             .foregroundColor(DS.Colors.ink)
+            // Pressed into the tile: a hair of light under each line.
+            .shadow(color: .white.opacity(0.4), radius: 0, y: 0.75)
             .frame(width: size, height: size)
-            .background(color.satin, in: shape)
-            .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 0.75))
+            .plate(chosen?.tint.color ?? color, in: shape, glow: size * 0.12)
             .accessibilityHidden(true)
     }
 }
@@ -299,12 +385,12 @@ extension Color {
 
     /// `vivid` lit from above: the fill of buttons, tags, tiles and chosen segments in the sketches.
     var satin: LinearGradient {
-        LinearGradient(colors: [vivid.mix(with: .white, by: 0.25), vivid.mix(with: DS.Colors.ink, by: 0.1)],
+        LinearGradient(colors: [vivid.mix(with: .white, by: 0.16), vivid, vivid.mix(with: DS.Colors.ink, by: 0.2)],
                        startPoint: .top, endPoint: .bottom)
     }
 
     static var litEdge: LinearGradient {
-        LinearGradient(colors: [DS.Colors.edgeLit, DS.Colors.edge], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [DS.Colors.edgeLit, DS.Colors.edge, DS.Colors.edge.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
@@ -371,6 +457,7 @@ struct SectionBackdrop: View {
         DS.Colors.canvas
             // No height of its own: as the strip under the clock it would lie over the first 210 pt of the screen.
             .overlay(RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210))
+            .overlay(RadialGradient(colors: [accent.vivid.opacity(0.16), accent.vivid.opacity(0)], center: .bottom, startRadius: 0, endRadius: 320))
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -455,7 +542,7 @@ public struct SkewTag: View {
             .minimumScaleFactor(0.65)
             .padding(.horizontal, size * 0.6)
             .padding(.vertical, size * 0.3)
-            .background(color.satin, in: RoundedRectangle(cornerRadius: size * 0.5, style: .continuous))
+            .plate(color, in: RoundedRectangle(cornerRadius: size * 0.5, style: .continuous))
             .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.176, d: 1, tx: 3, ty: 0))
             .rotationEffect(.degrees(-1.5))
             .padding(.leading, 3)
@@ -502,6 +589,11 @@ public struct HeaderShortcuts {
     public var openProfile: () -> Void
     /// Owner only: the 🐶 «сообщить Бобику, что не так».
     public var openBobik: (() -> Void)? = nil
+}
+
+extension HeaderShortcuts: Equatable {
+    /// The actions do the same every time; only whether Бобик is there can change what a header draws.
+    nonisolated public static func == (old: Self, new: Self) -> Bool { (old.openBobik == nil) == (new.openBobik == nil) }
 }
 
 private struct SectionAccentKey: EnvironmentKey { static let defaultValue: Color = DS.Colors.lilac }
@@ -710,7 +802,7 @@ public struct KeyboardDismissBar: ViewModifier {
                                 .foregroundColor(DS.Colors.ink)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 6)
-                                .background(accent.satin, in: Capsule())
+                                .plate(accent, in: Capsule())
                         }
                         .padding(.trailing, DS.Metrics.spacing12)
                         .frame(minHeight: DS.Metrics.minHitTarget)
@@ -798,7 +890,7 @@ public struct ArnaSegmented<Value: Hashable>: View {
     private let options: [(value: Value, label: String)]
     private let icons: [String]
     @Environment(\.sectionAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pill
 
     public init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)], icons: [String] = []) {
         self.title = title
@@ -813,7 +905,7 @@ public struct ArnaSegmented<Value: Hashable>: View {
                 let option = options[index]
                 let isOn = option.value == selection
                 Button {
-                    withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.2)) { selection = option.value }
+                    withAnimation(DS.Motion.page) { selection = option.value }
                 } label: {
                     VStack(spacing: 2) {
                         if icons.indices.contains(index) {
@@ -832,9 +924,8 @@ public struct ArnaSegmented<Value: Hashable>: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background {
                         if isOn {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(accent.satin)
-                                .shadow(color: accent.vivid.opacity(0.3), radius: 6)
+                            Plate(color: accent, shape: RoundedRectangle(cornerRadius: 14, style: .continuous), glow: 6)
+                                .matchedGeometryEffect(id: "pill", in: pill)
                         }
                     }
                     .contentShape(Rectangle())

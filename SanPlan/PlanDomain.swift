@@ -362,18 +362,8 @@ public enum PlanDomain {
                     let eM = min(a.end, b.end)
                     guard let tz = TimeZone(identifier: a.timeZone) else { continue }
 
-                    let cal = Calendar(identifier: .gregorian)
-                    let dfDate = DateFormatter()
-                    dfDate.calendar = cal
-                    dfDate.locale = Locale(identifier: "en_US_POSIX")
-                    dfDate.timeZone = tz
-                    dfDate.dateFormat = "yyyy-MM-dd"
-
-                    let dfTime = DateFormatter()
-                    dfTime.calendar = cal
-                    dfTime.locale = Locale(identifier: "en_US_POSIX")
-                    dfTime.timeZone = tz
-                    dfTime.dateFormat = "HH:mm"
+                    let dfDate = FormatterCache.date("yyyy-MM-dd", locale: "en_US_POSIX", timeZone: tz, gregorian: true)
+                    let dfTime = FormatterCache.date("HH:mm", locale: "en_US_POSIX", timeZone: tz, gregorian: true)
 
                     var cursor = sM
                     while cursor < eM {

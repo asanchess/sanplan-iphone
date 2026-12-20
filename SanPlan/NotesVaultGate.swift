@@ -58,7 +58,7 @@ struct NotesVaultGateView: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(DS.Colors.ink)
                     .frame(width: 40, height: 40)
-                    .background(accent.satin, in: Circle())
+                    .plate(accent, in: Circle())
                     .overlay(Circle().stroke(DS.Colors.edge, lineWidth: 1))
                     .accessibilityHidden(true)
                 Text("Перенос данных в аккаунт")

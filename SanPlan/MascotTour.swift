@@ -617,7 +617,7 @@ struct MascotTourOverlay: View {
                             .foregroundColor(DS.Colors.ink)
                             .padding(.horizontal, 16)
                             .frame(minHeight: DS.Metrics.minHitTarget)
-                            .background(accent.satin, in: Capsule())
+                            .plate(accent, in: Capsule())
                             .overlay(Capsule().stroke(DS.Colors.edge, lineWidth: 1))
                     }
                     .buttonStyle(PressScaleStyle())

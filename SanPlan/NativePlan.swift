@@ -147,15 +147,7 @@ public struct NativePlan: Codable, Identifiable, Equatable, Hashable {
     }
 
     private static func parseISO8601(_ string: String) -> Date? {
-        let formatterWithMillis = ISO8601DateFormatter()
-        formatterWithMillis.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatterWithMillis.date(from: string) {
-            return date
-        }
-
-        let standardFormatter = ISO8601DateFormatter()
-        standardFormatter.formatOptions = [.withInternetDateTime]
-        return standardFormatter.date(from: string)
+        FormatterCache.isoDate(string)
     }
 
     private static func parseDateAndTime(dateString: String, timeString: String, timeZone: TimeZone) -> Date? {
@@ -167,11 +159,7 @@ public struct NativePlan: Codable, Identifiable, Equatable, Hashable {
         }
 
         let combined = "\(dateString) \(cleanTime)"
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.isLenient = false
+        let formatter = FormatterCache.date("yyyy-MM-dd HH:mm:ss", locale: "en_US_POSIX", timeZone: timeZone, lenient: false)
         guard let parsed = formatter.date(from: combined), formatter.string(from: parsed) == combined else { return nil }
         return parsed
     }

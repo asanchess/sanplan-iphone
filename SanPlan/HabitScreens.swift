@@ -247,7 +247,6 @@ struct HabitRowView: View {
     let onEdit: () -> Void
 
     @State private var dragX: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let swipeThreshold: CGFloat = 90
 
     private var done: Bool { habits.isDone(habit, on: today) }
@@ -335,7 +334,7 @@ struct HabitRowView: View {
                 onEnded: { dx, _ in
                     let reached = dx >= swipeThreshold && !done && !auto
                     if reached { habits.complete(habit, on: today) }
-                    withAnimation(reduceMotion ? nil : .snappy) { dragX = 0 }
+                    withAnimation(DS.Motion.quick) { dragX = 0 }
                 }
             )
         )
@@ -394,7 +393,10 @@ struct HabitEditorSheet: View {
     @State private var limitText = ""
     @State private var confirmingDelete = false
     @State private var loaded = false
+    /// Known before a new habit is saved, so that its picture can be chosen at once.
+    @State private var newID = UUID().uuidString
 
+    private var habitID: String { existing?.id ?? newID }
     private var limitValue: Int? { Int(limitText.filter(\.isNumber)) }
 
     private var canSave: Bool {
@@ -408,8 +410,11 @@ struct HabitEditorSheet: View {
         NavigationStack {
             Form {
                 Section("Название") {
-                    TextField("Например, стакан воды", text: $title)
-                        .frame(minHeight: DS.Metrics.minHitTarget)
+                    HStack(spacing: 14) {
+                        IconPickButton(owner: .habit(habitID), auto: (TitleIcon.symbol(title) ?? "repeat", accent))
+                        TextField("Например, стакан воды", text: $title)
+                            .frame(minHeight: DS.Metrics.minHitTarget)
+                    }
                 }
 
                 Section("Расписание") {
@@ -560,7 +565,7 @@ struct HabitEditorSheet: View {
             h.rule = rule
             habits.update(h)
         } else {
-            habits.add(Habit(title: cleanTitle, schedule: schedule, target: target, rule: rule, createdDay: today))
+            habits.add(Habit(id: newID, title: cleanTitle, schedule: schedule, target: target, rule: rule, createdDay: today))
         }
         dismiss()
     }

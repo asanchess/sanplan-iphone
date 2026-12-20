@@ -74,14 +74,14 @@ struct FinanceSwipeRow<Content: View>: View {
             },
             onEnded: { dx, predicted in
                 let wasOpen = offset <= -revealWidth / 2 && dx < 0 || (offset < 0 && predicted < -80)
-                withAnimation(.easeOut(duration: 0.18)) { offset = wasOpen ? -revealWidth : 0 }
+                withAnimation(DS.Motion.quick) { offset = wasOpen ? -revealWidth : 0 }
                 if wasOpen { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
             }
         )
     }
 
     private func close() {
-        withAnimation(.easeOut(duration: 0.18)) { offset = 0 }
+        withAnimation(DS.Motion.quick) { offset = 0 }
     }
 }
 

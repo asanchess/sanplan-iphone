@@ -56,7 +56,7 @@ struct TrainingMainButton: View {
             }
             .foregroundColor(TrainingPalette.onAccent)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(accent.satin))
+            .plate(accent, in: RoundedRectangle(cornerRadius: 22, style: .continuous), glow: 8)
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())

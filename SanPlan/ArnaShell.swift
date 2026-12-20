@@ -72,7 +72,7 @@ struct ArnaTabBar: View {
 
     private func open(_ tab: MainTab) {
         guard tab != selection else { return }
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.22)) { selection = tab }
+        withAnimation(DS.Motion.page) { selection = tab }
     }
 
     private var lensX: CGFloat {
@@ -167,7 +167,7 @@ struct ArnaPlusButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressScaleStyle())
-        .animation(.easeOut(duration: 0.2), value: isOpen)
+        .animation(DS.Motion.quick, value: isOpen)
         .tourTarget("shell.capture")
         .keyboardShortcut("n", modifiers: .command)
         .accessibilityLabel(isOpen ? "Закрыть поле" : "Записать")
@@ -202,18 +202,22 @@ extension View {
 /// Keeps a tab's screen alive once opened (no reload on return) and lets the new one rise in.
 struct TabStage<Content: View>: View {
     let isActive: Bool
+    /// -1 or 1 for a section to the left or right of the open one in the bar: it waits there and comes in from there.
+    let side: CGFloat
     let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(isActive: Bool, @ViewBuilder content: () -> Content) {
+    init(isActive: Bool, side: CGFloat, @ViewBuilder content: () -> Content) {
         self.isActive = isActive
+        self.side = side
         self.content = content()
     }
 
     var body: some View {
         content
             .opacity(isActive ? 1 : 0)
-            .offset(y: isActive || reduceMotion ? 0 : 10)
+            .offset(x: isActive || reduceMotion ? 0 : side * 28)
+            .animation(DS.Motion.page, value: isActive)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
             .environment(\.tabIsActive, isActive)
@@ -318,7 +322,7 @@ struct UndoToast: View {
                     .foregroundColor(DS.Colors.ink)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
-                    .background(DS.Colors.lilac.satin, in: Capsule())
+                    .plate(DS.Colors.lilac, in: Capsule())
                     .buttonStyle(PressScaleStyle())
                     .accessibilityIdentifier("undo-button")
             }

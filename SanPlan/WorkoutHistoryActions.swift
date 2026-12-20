@@ -107,7 +107,7 @@ struct WorkoutSwipeRow<Content: View>: View {
                         },
                         onEnded: { _, _ in
                             let shouldOpen = offset < -total / 2
-                            withAnimation(.snappy) {
+                            withAnimation(DS.Motion.quick) {
                                 open = shouldOpen
                                 offset = shouldOpen ? -total : 0
                             }
@@ -119,7 +119,7 @@ struct WorkoutSwipeRow<Content: View>: View {
     }
 
     private func close() {
-        withAnimation(.snappy) {
+        withAnimation(DS.Motion.quick) {
             open = false
             offset = 0
         }

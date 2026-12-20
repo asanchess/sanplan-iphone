@@ -212,7 +212,7 @@ struct PetLayer: View {
                 let isNight = night
                 if hiddenEdge == nil || move != nil {
                     // 12 ticks a second are enough for 80 ms frames; standing needs them for the blink.
-                    TimelineView(.animation(minimumInterval: move == nil && effect == nil ? 1.0 / 12 : nil,
+                    TimelineView(.animation(minimumInterval: move == nil && effect == nil ? 1.0 / 12 : 1.0 / 60,
                                             paused: scenePhase != .active || covered || (reduceMotion && move == nil && effect == nil))) { context in
                         let p = position(at: context.date)
                         ZStack(alignment: .topLeading) {

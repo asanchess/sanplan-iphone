@@ -147,8 +147,11 @@ public struct FinanceScreen: View {
                                 vaultActionsSection
                             } else {
                                 tabContent(snapshot)
+                                    .id(tab)
+                                    .transition(DS.Motion.swap)
                             }
                         }
+                        .animation(DS.Motion.page, value: tab)
                         .padding(.horizontal, DS.Metrics.screenGutter)
                         .padding(.top, 8)
                         .padding(.bottom, 24)

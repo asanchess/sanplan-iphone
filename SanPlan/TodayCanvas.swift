@@ -28,68 +28,11 @@ enum TodayFormat {
     }
 }
 
-/// A picture for a plan or a habit by the words of its title; nil: the caller's own default.
-enum TitleIcon {
-    /// «Купить билеты» is about the tickets: these two give way to anything more exact in the title.
-    private static let weak: Set<String> = ["cart", "creditcard"]
-    static let table: [(icon: String, stems: [String])] = [
-        ("phone", ["звон", "позвон", "созвон", "набрать"]),
-        ("book", ["чита", "чтен", "прочит", "книг"]),
-        ("cart", ["купи", "покуп", "магаз", "продукт", "заказ"]),
-        ("creditcard", ["оплат", "заплат", "счёт", "счет", "кредит"]),
-        ("cross.case", ["врач", "стомат", "аптек", "анализ", "больниц"]),
-        ("pills", ["витамин", "таблет", "лекарств"]),
-        ("ticket", ["билет", "кино", "концерт", "театр"]),
-        ("graduationcap", ["учёб", "учеб", "лекц", "урок", "экзам", "семинар", "домашк"]),
-        ("dumbbell", ["трениров", "спортзал", "зала", "зале", "зарядк", "отжим"]),
-        ("figure.run", ["бег", "пробеж"]),
-        ("figure.walk", ["шаги", "шагов", "прогул", "ходьб"]),
-        ("drop", ["вода", "воды", "воду", "пить", "выпить"]),
-        ("bed.double", ["сон", "спать", "лечь"]),
-        ("shippingbox", ["посылк", "доставк"]),
-        ("person.2", ["встреч", "собран", "совещан"]),
-        ("birthday.cake", ["рожден"]),
-        ("house", ["уборк", "убрать", "помыть", "стирк", "ремонт"]),
-        ("paperplane", ["отправ", "письм", "почта", "почту", "почты"]),
-        ("wifi", ["интернет", "wifi"]),
-        ("gift", ["подар"]),
-        ("lightbulb", ["идея", "идеи", "идей"]),
-        ("fork.knife", ["рецепт", "приготов", "ужин", "обед", "завтрак"]),
-        ("ruler", ["размер", "замер"]),
-        ("key", ["парол"]),
-        ("car", ["машин", "заправ"]),
-        ("airplane", ["поездк", "рейс", "самолёт", "самолет", "отпуск"]),
-        ("battery.100", ["батаре", "заряд"]),
-    ]
-
-    /// The colour of the picture on a note: a few kinds have their own, the rest are lilac.
-    static func color(_ icon: String) -> Color {
-        switch icon {
-        case "dumbbell", "figure.run", "fork.knife", "gift": return DS.Colors.workout
-        case "book", "graduationcap", "creditcard": return DS.Colors.notes
-        case "lightbulb", "airplane", "ticket", "wifi", "drop": return DS.Colors.plans
-        case "house", "ruler", "cross.case", "pills": return DS.Colors.money
-        default: return DS.Colors.lilac
-        }
-    }
-
-    static func symbol(_ title: String) -> String? {
-        var fallback: String?
-        for word in title.lowercased().split(whereSeparator: { !$0.isLetter }) {
-            guard let hit = table.first(where: { $0.stems.contains { word.hasPrefix($0) } }) else { continue }
-            if !weak.contains(hit.icon) { return hit.icon }
-            fallback = fallback ?? hit.icon
-        }
-        return fallback
-    }
-}
-
-/// How a plan looks in every list: the picture by its words, the colour by what it is.
+/// How a plan looks in every list: the picture and the colour by its words, else by what it is.
 extension PlanItem {
-    var rowIcon: String { TitleIcon.symbol(title) ?? (kind == "task" ? "checkmark" : "calendar") }
-    var rowColor: Color {
-        if rowIcon == "dumbbell" { return DS.Colors.workout }
-        return kind == "task" ? DS.Colors.plans : DS.Colors.lilac
+    var look: MoneyIcon.Look {
+        if let icon = TitleIcon.symbol(title) { return (icon, TitleIcon.color(icon)) }
+        return kind == "task" ? ("checkmark", DS.Colors.plans) : ("calendar", DS.Colors.lilac)
     }
 }
 
@@ -106,6 +49,39 @@ struct TodayRingModel: Identifiable {
     var spoken: String { total > 0 ? "\(name): \(done) из \(total)" : "\(name): на сегодня пусто" }
 }
 
+/// A ring of the day: a sunken track, an arc lit from above and a bright point where it ends.
+private struct RingDial: View {
+    let fraction: Double
+    let color: Color
+    let lineWidth: CGFloat
+
+    var body: some View {
+        let part = min(max(fraction, 0), 1)
+        ZStack {
+            Circle().stroke(DS.Colors.hairline.opacity(0.75), lineWidth: lineWidth)
+            Circle().inset(by: -lineWidth / 2).strokeBorder(.white.opacity(0.1), lineWidth: 1)
+            Circle().inset(by: lineWidth / 2 - 1).strokeBorder(.black.opacity(0.18), lineWidth: 1)
+            if part > 0 {
+                Circle()
+                    .trim(from: 0, to: part)
+                    // Turned by -90° below, so the light falls from the trailing side here.
+                    .stroke(LinearGradient(colors: [color.vivid.mix(with: .white, by: 0.3), color.vivid, color.vivid.mix(with: DS.Colors.ink, by: 0.15)],
+                                           startPoint: .trailing, endPoint: .leading),
+                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .shadow(color: color.vivid.opacity(0.5), radius: 5)
+                GeometryReader { proxy in
+                    Circle().fill(.white.opacity(0.9))
+                        .frame(width: lineWidth * 0.36, height: lineWidth * 0.36)
+                        .position(x: proxy.size.width / 2, y: 0)
+                        .rotationEffect(.degrees(360 * part))
+                }
+            }
+        }
+        .animation(DS.Motion.value, value: part)
+    }
+}
+
 private struct TodayRing: View {
     let ring: TodayRingModel
     /// Alone in the block it is big and carries its name inside; two stand side by side with the names under them.
@@ -115,16 +91,13 @@ private struct TodayRing: View {
         Button(action: ring.action) {
             VStack(spacing: 3) {
                 ZStack {
-                    Circle().stroke(DS.Colors.hairline, lineWidth: alone ? 12 : 8.5)
-                    Circle()
-                        .trim(from: 0, to: min(Double(ring.done) / Double(max(ring.total, 1)), 1))
-                        .stroke(ring.color.gradient, style: StrokeStyle(lineWidth: alone ? 12 : 8.5, lineCap: ring.done > 0 ? .round : .butt))
-                        .rotationEffect(.degrees(-90))
-                        .shadow(color: ring.color.opacity(0.45), radius: 5)
+                    RingDial(fraction: Double(ring.done) / Double(max(ring.total, 1)), color: ring.color, lineWidth: alone ? 13 : 9.5)
                     VStack(spacing: 0) {
                         Text(alone ? "\(ring.done) из \(ring.total)" : "\(ring.done)/\(ring.total)")
                             .font(DS.Fonts.text(alone ? 21 : 17, .bold, relativeTo: .headline))
                             .foregroundColor(DS.Colors.textPrimary)
+                            .contentTransition(.numericText(value: Double(ring.done)))
+                            .animation(DS.Motion.value, value: ring.done)
                         if alone { name }
                     }
                     .lineLimit(1)
@@ -138,7 +111,6 @@ private struct TodayRing: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .animation(.easeOut(duration: 0.35), value: ring.done)
         .accessibilityLabel(ring.spoken)
         .accessibilityHint("Открыть")
     }
@@ -226,7 +198,7 @@ struct TodayNowBlock: View {
                 .foregroundColor(DS.Colors.ink)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: DS.Metrics.minHitTarget)
-                .background(accent.satin, in: Capsule())
+                .plate(accent, in: Capsule())
                 .shadow(color: accent.vivid.opacity(0.3), radius: 7, y: 1)
         }
         .buttonStyle(PressScaleStyle())
@@ -305,13 +277,13 @@ struct TodayTick: View {
         let shape = RoundedRectangle(cornerRadius: round ? size / 2 : size * 0.32, style: .continuous)
         ZStack {
             if done {
-                shape.fill(accent.satin)
+                Plate(color: accent, shape: shape, glow: 3)
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.5, weight: .heavy))
                     .foregroundColor(DS.Colors.ink)
                     .transition(.scale.combined(with: .opacity))
             } else {
-                shape.strokeBorder(PlansStyle.boxBorder, lineWidth: 1.6)
+                EmptyBox(shape: shape)
             }
             if busy { ProgressView().controlSize(.mini).tint(DS.Colors.textPrimary) }
         }
@@ -326,6 +298,8 @@ struct TodayNextRow: View {
     let time: String
     let icon: String
     let color: Color
+    /// The plan whose own picture may be chosen; nil for a workout.
+    var owner: IconOwner? = nil
     let done: Bool
     var busy = false
     let open: () -> Void
@@ -336,7 +310,7 @@ struct TodayNextRow: View {
         HStack(spacing: 4) {
             Button(action: open) {
                 HStack(spacing: 12) {
-                    IconTile(icon: icon, color: color)
+                    IconTile(icon: icon, color: color, owner: owner)
                     Text(title)
                         .font(DS.Fonts.text(16, .regular, relativeTo: .subheadline))
                         .foregroundColor(done ? DS.Colors.textMuted : DS.Colors.textPrimary)
@@ -379,7 +353,7 @@ struct TodayHabitTile: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 0) {
-                    IconTile(icon: TitleIcon.symbol(row.title) ?? "repeat", color: color, size: 30)
+                    IconTile(icon: TitleIcon.symbol(row.title) ?? "repeat", color: color, size: 30, owner: .habit(row.id))
                     Spacer(minLength: 2)
                     TodayTick(done: row.done, size: 22, round: true)
                 }
@@ -421,7 +395,8 @@ struct TodayGoalBlock: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                IconTile(icon: goal.map { TitleIcon.symbol($0.title) ?? "target" } ?? "flame", color: accent, size: 40)
+                IconTile(icon: goal.map { TitleIcon.symbol($0.title) ?? "target" } ?? "flame", color: accent, size: 40,
+                         owner: goal.map { IconOwner.goal($0.id) })
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 0) {

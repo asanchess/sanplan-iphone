@@ -9,12 +9,20 @@ enum MoneyFormat {
         return "\(count) \(word)"
     }
 
+    private static func formatter(digits: Int) -> NumberFormatter {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.groupingSeparator = " "
+        f.maximumFractionDigits = digits
+        f.minimumFractionDigits = digits
+        return f
+    }
+
+    private static let whole = formatter(digits: 0)
+    private static let withTiyn = formatter(digits: 2)
+
     static func kzt(_ minor: Int64) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = " "
-        formatter.maximumFractionDigits = minor % 100 == 0 ? 0 : 2
-        formatter.minimumFractionDigits = minor % 100 == 0 ? 0 : 2
+        let formatter = minor % 100 == 0 ? whole : withTiyn
         let value = NSDecimalNumber(value: Double(minor) / 100)
         return (formatter.string(from: value) ?? "\(minor / 100)") + " ₸"
     }
@@ -338,7 +346,7 @@ struct MonthInsightsCard: View {
         let top = max(insights.expenseMinor, insights.previousExpenseMinor, 1)
         return VStack(alignment: .leading, spacing: 6) {
             MoneyRow(label: title, value: MoneyFormat.kzt(minor))
-            MoneyBar(fraction: Double(minor) / Double(top), height: 8, color: color)
+            FillBar(fraction: Double(minor) / Double(top), height: 8, color: color)
         }
     }
 }

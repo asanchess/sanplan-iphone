@@ -94,7 +94,7 @@ struct MoneyPrimaryButton: View {
             .foregroundColor(MoneyStyle.onAccent)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(accent.satin, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .plate(accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
@@ -228,28 +228,6 @@ extension View {
     func moneyField() -> some View { modifier(MoneyFieldModifier()) }
 }
 
-/// A thin rounded bar: track #33295A, fill in the given colour.
-struct MoneyBar: View {
-    let fraction: Double
-    var height: CGFloat = 8
-    let color: Color
-    /// The far end of the fill when it runs from one colour to another.
-    var endColor: Color? = nil
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(MoneyStyle.track)
-                Capsule()
-                    .fill(LinearGradient(colors: [color, endColor ?? color], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: proxy.size.width * min(max(fraction, 0), 1))
-            }
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Bottom composer («+» of the section)
 
 /// The canvas bottom bar: «Кофе 1200» field with the mic inside and «Добавить». Voice or text; the parsed
@@ -313,7 +291,7 @@ struct MoneyComposerBar: View {
                 .foregroundColor(MoneyStyle.onAccent)
                 .padding(.horizontal, 18)
                 .frame(height: 56)
-                .background(accent.satin, in: Capsule())
+                .plate(accent, in: Capsule())
                 .contentShape(Capsule())
             }
             .buttonStyle(PressScaleStyle())
@@ -357,7 +335,7 @@ struct MoneyMiniSwitch<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
     @Environment(\.sectionAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 4) {
@@ -365,7 +343,7 @@ struct MoneyMiniSwitch<Value: Hashable>: View {
                 let option = options[index]
                 let isOn = option.value == selection
                 Button {
-                    withAnimation(.easeOut(duration: reduceMotion ? 0.1 : 0.2)) { selection = option.value }
+                    withAnimation(DS.Motion.page) { selection = option.value }
                 } label: {
                     Text(option.label)
                         .font(DS.Fonts.text(14, .bold, relativeTo: .subheadline))
@@ -374,8 +352,8 @@ struct MoneyMiniSwitch<Value: Hashable>: View {
                         .frame(width: 86, height: 34)
                         .background {
                             if isOn {
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(accent.satin)
+                                Plate(color: accent, shape: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
                         .frame(minHeight: DS.Metrics.minHitTarget)
@@ -515,7 +493,7 @@ struct MoneyCategoryList: View {
                         }
                         .font(DS.Fonts.text(17, .semibold))
                         .foregroundColor(DS.Colors.textPrimary)
-                        MoneyBar(fraction: share(row.tenge, of: summary.spent) * 2.2, color: accent)
+                        FillBar(fraction: share(row.tenge, of: summary.spent) * 2.2, color: accent)
                     }
                     .padding(.vertical, 2)
                     .contentShape(Rectangle())

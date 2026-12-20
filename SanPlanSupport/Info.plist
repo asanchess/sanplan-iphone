@@ -68,7 +68,12 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>Микрофон нужен для голосового ввода планов и расходов.</string>
     <key>UILaunchScreen</key>
-    <dict/>
+    <dict>
+        <key>UIColorName</key>
+        <string>LaunchCanvas</string>
+        <key>UIImageName</key>
+        <string>LaunchMascot</string>
+    </dict>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>

@@ -143,7 +143,7 @@ public struct LoginView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     } else {
                         Button(action: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(DS.Motion.quick) {
                                 isPasswordRevealed = true
                             }
                         }) {

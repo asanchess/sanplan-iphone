@@ -23,11 +23,7 @@ struct WorkoutBuilderView: View {
 
     /// 1 = Monday … 7 = Sunday for a "yyyy-MM-dd" key.
     private static func weekday(of key: String) -> Int {
-        let parser = DateFormatter()
-        parser.calendar = Calendar(identifier: .gregorian)
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy-MM-dd"
+        let parser = FormatterCache.date("yyyy-MM-dd", locale: "en_US_POSIX", timeZone: TimeZone(identifier: "UTC"), gregorian: true)
         guard let date = parser.date(from: key) else { return 1 }
         return WorkoutProgram.weekday(of: date, timeZone: TimeZone(identifier: "UTC") ?? .current)
     }
@@ -324,7 +320,7 @@ struct WorkoutBuilderView: View {
 
     private func toggle(_ id: String) {
         guard dragID == nil else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) {
+        withAnimation(DS.Motion.quick) {
             if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
         }
     }
@@ -570,12 +566,16 @@ enum WorkoutFormat {
         number(value) + " кг"
     }
 
-    static func number(_ value: Double) -> String {
+    private static let numberFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "ru_RU")
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = 2
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+        return formatter
+    }()
+
+    static func number(_ value: Double) -> String {
+        numberFormatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
     /// The weight of a target: «свой вес», «+10 кг» on top of it, «60 кг», or «—» when not set.

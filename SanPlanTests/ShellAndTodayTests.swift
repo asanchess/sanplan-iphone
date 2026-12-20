@@ -48,7 +48,7 @@ final class ShellAndTodayTests: XCTestCase {
     }
 
     func testEveryPictureAndFontIsThere() {
-        for icon in TitleIcon.table.map(\.icon) + MainTab.allCases.map(\.barIcon) {
+        for icon in MainTab.allCases.map(\.barIcon) {
             XCTAssertNotNil(UIImage(systemName: icon), icon)
         }
         for weight in [Font.Weight.regular, .medium, .semibold, .bold] {

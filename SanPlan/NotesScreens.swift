@@ -75,7 +75,6 @@ struct NotesListView: View {
     @State private var pinching = false
     @Environment(\.sectionAccent) private var accent
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Three columns have no room for the largest text.
     private var columns: Int { chosenColumns == 3 && !typeSize.isAccessibilitySize ? 3 : 2 }
@@ -121,7 +120,7 @@ struct NotesListView: View {
                                 ForEach(shelf.months) { month in
                                     let isOpen = openMonths.contains(month.id)
                                     PlansDoneFold(title: month.title, count: month.notes.count, isOpen: isOpen) {
-                                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                                        withAnimation(DS.Motion.quick) {
                                             if isOpen { openMonths.remove(month.id) } else { openMonths.insert(month.id) }
                                         }
                                     }
@@ -153,7 +152,7 @@ struct NotesListView: View {
 
     private func setColumns(_ count: Int) {
         guard count != chosenColumns else { return }
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { chosenColumns = count }
+        withAnimation(DS.Motion.quick) { chosenColumns = count }
     }
 
     /// The same as the pinch, for one finger.

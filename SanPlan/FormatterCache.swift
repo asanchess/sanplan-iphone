@@ -3,6 +3,15 @@ import Foundation
 /// DateFormatter is slow to create and these run per row on every redraw, so each pattern/locale/zone is made once.
 /// Formatting and parsing with an unchanged formatter is thread-safe.
 enum FormatterCache {
+    nonisolated(unsafe) private static let isoWithFraction: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    nonisolated(unsafe) private static let iso = ISO8601DateFormatter()
+
+    static func isoDate(_ string: String) -> Date? { isoWithFraction.date(from: string) ?? iso.date(from: string) }
+
     private static let lock = NSLock()
     private static var cache: [String: DateFormatter] = [:]
 

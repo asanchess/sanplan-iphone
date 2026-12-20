@@ -154,15 +154,19 @@ public struct PlanScreen: View {
                             noticeLine(parseNotice)
                         }
 
-                        switch section {
-                        case .plans:
-                            plansTab
-                        case .habits:
-                            habitsTab
-                        case .goals:
-                            goalsTab
+                        Group {
+                            switch section {
+                            case .plans:
+                                plansTab
+                            case .habits:
+                                habitsTab
+                            case .goals:
+                                goalsTab
+                            }
                         }
+                        .transition(DS.Motion.swap)
                     }
+                    .animation(DS.Motion.page, value: section)
                     .padding(.horizontal, DS.Metrics.screenGutter)
                     .padding(.top, DS.Metrics.spacing12)
                     .padding(.bottom, DS.Metrics.spacing16)
@@ -372,7 +376,7 @@ public struct PlanScreen: View {
 
     /// The kinds of plans on a day, for the dots of the strip.
     private func dayMarks(_ day: String) -> [Color] {
-        store.agenda(for: day).map(\.item.rowColor).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        store.agenda(for: day).map { IconStore.shared.choice(.plan($0.item.id))?.tint.color ?? $0.item.look.color }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     /// The chosen day: done plans folded on top, then by time with the present moment marked, then what has no time.
@@ -390,7 +394,7 @@ public struct PlanScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !day.done.isEmpty {
                         PlansDoneFold(count: day.done.count, isOpen: showsDone) {
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showsDone.toggle() }
+                            withAnimation(DS.Motion.quick) { showsDone.toggle() }
                         }
                         if showsDone { ForEach(day.done) { timelineRow($0, showDate: false) } }
                     }
@@ -409,7 +413,7 @@ public struct PlanScreen: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
                 ForEach(items) { it in
                     PlansUntimedTile(
-                        title: it.item.title, icon: it.item.rowIcon, color: it.item.rowColor,
+                        title: it.item.title, icon: it.item.look.icon, color: it.item.look.color, owner: .plan(it.item.id),
                         canCheck: isCheckable(it), isPending: store.pendingTaskIds.contains(it.item.id),
                         onToggle: { toggle(it.item) },
                         onOpen: isEditable(it) ? { openEditor(it) } : nil
@@ -578,8 +582,9 @@ public struct PlanScreen: View {
             time: timeLabel(it),
             title: it.item.title,
             note: note(for: it, showDate: showDate),
-            icon: it.item.rowIcon,
-            color: it.item.rowColor,
+            icon: it.item.look.icon,
+            color: it.item.look.color,
+            owner: .plan(it.item.id),
             length: length(of: it),
             done: it.item.completed == true,
             canCheck: isCheckable(it),
@@ -858,12 +863,15 @@ public struct PlanScreen: View {
                 .accessibilityLabel("Удалить черновик: \(draft.wrappedValue.title)")
             }
 
-            TextField("Название", text: draft.title)
-                .font(DS.Fonts.text(17, .bold, relativeTo: .headline))
-                .foregroundColor(DS.Colors.textPrimary)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 48)
-                .background(DS.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            HStack(spacing: 12) {
+                IconPickButton(owner: .plan(draft.wrappedValue.id), auto: draft.wrappedValue.look)
+                TextField("Название", text: draft.title)
+                    .font(DS.Fonts.text(17, .bold, relativeTo: .headline))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 48)
+                    .background(DS.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
 
             Picker("Тип", selection: draft.kind) {
                 Text("Событие").tag("event")

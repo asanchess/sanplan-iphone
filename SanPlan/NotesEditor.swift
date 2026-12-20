@@ -121,16 +121,22 @@ struct NoteEditorView: View {
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SkewTag(note?.pinned == true ? "Закреплено" : "Заметка", color: accent)
+        HStack(spacing: 14) {
             if let note {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold))
-                    Text("Зашифрована · изменено \(NoteDates.short(note.updatedAt))")
+                let icon = NoteCardText.icon(note)
+                IconPickButton(owner: .note(noteID), auto: (icon, TitleIcon.color(icon)))
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SkewTag(note?.pinned == true ? "Закреплено" : "Заметка", color: accent)
+                if let note {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold))
+                        Text("Зашифрована · изменено \(NoteDates.short(note.updatedAt))")
+                    }
+                    .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
+                    .foregroundColor(DS.Colors.textMuted)
+                    .accessibilityElement(children: .combine)
                 }
-                .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
-                .foregroundColor(DS.Colors.textMuted)
-                .accessibilityElement(children: .combine)
             }
         }
     }

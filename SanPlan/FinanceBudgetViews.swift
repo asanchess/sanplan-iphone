@@ -357,13 +357,16 @@ struct EnvelopeSheet: View {
                         try FinanceBudgeting.markItemBought($0, goalId: g.id, itemId: item.id)
                     }
                 }
-                Button("Переименовать конверт") {
-                    newTitle = g.title
-                    renaming = true
+                HStack(spacing: 14) {
+                    IconPickButton(owner: .envelope(g.id), auto: MoneyIcon.envelope(g.title))
+                    Button("Переименовать конверт") {
+                        newTitle = g.title
+                        renaming = true
+                    }
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
+                    .foregroundColor(accent)
+                    .frame(minHeight: DS.Metrics.minHitTarget)
                 }
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .foregroundColor(accent)
-                .frame(minHeight: DS.Metrics.minHitTarget)
                 Text("Деньги остаются на месте, но не входят в «Свободно».")
                     .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
@@ -595,7 +598,7 @@ struct EnvelopeRow: View {
                     .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
             }
-            MoneyBar(fraction: Double(saved) / Double(target), height: 10, color: accent.vivid, endColor: DS.Colors.today.vivid)
+            FillBar(fraction: Double(saved) / Double(target), height: 10, color: accent)
             // Where each part lies; a wrong answer is put right here.
             ForEach(places, id: \.place) { part in
                 let look = state.placeLook(part.place)
@@ -785,6 +788,7 @@ struct LimitsEditSheet: View {
                 VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
                     ForEach(categories, id: \.self) { category in
                         HStack {
+                            IconPickButton(owner: .category(category), auto: MoneyIcon.category(category), size: 34)
                             Text(category)
                                 .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textPrimary)
@@ -1241,7 +1245,7 @@ struct ManualEntriesCard: View {
         let shown = showsAll ? entries : Array(entries.prefix(Self.shortList))
         if !entries.isEmpty {
             MoneyFoldHeader("Добавлено вручную", count: entries.count, isOpen: isOpen) {
-                withAnimation(.snappy) { isOpen.toggle() }
+                withAnimation(DS.Motion.quick) { isOpen.toggle() }
             }
             .accessibilityIdentifier("manual-entries")
             if isOpen { Card {
@@ -1254,7 +1258,7 @@ struct ManualEntriesCard: View {
                     }
                     if entries.count > Self.shortList {
                         Button(showsAll ? "Свернуть" : "Показать все (\(entries.count))") {
-                            withAnimation(.easeInOut(duration: 0.2)) { showsAll.toggle() }
+                            withAnimation(DS.Motion.quick) { showsAll.toggle() }
                         }
                         .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                         .foregroundColor(accent)

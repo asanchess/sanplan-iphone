@@ -298,7 +298,7 @@ public struct TodayScreen: View {
             }
             ForEach(Array(later.enumerated()), id: \.element.id) { index, agenda in
                 if index > 0 { rowDivider }
-                TodayNextRow(title: agenda.item.title, time: Self.when(agenda), icon: agenda.item.rowIcon, color: agenda.item.rowColor,
+                TodayNextRow(title: agenda.item.title, time: Self.when(agenda), icon: agenda.item.look.icon, color: agenda.item.look.color, owner: .plan(agenda.item.id),
                              done: false, open: { open(.plansAll) }, tick: nil)
             }
             if left.isEmpty && later.isEmpty {
@@ -312,7 +312,7 @@ public struct TodayScreen: View {
     }
 
     private func wholeDayToggle(_ more: String) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.2)) { showsWholeDay.toggle() } } label: {
+        Button { withAnimation(DS.Motion.quick) { showsWholeDay.toggle() } } label: {
             Chip(text: showsWholeDay ? "Свернуть" : more)
                 .frame(minHeight: DS.Metrics.minHitTarget)
                 .contentShape(Rectangle())
@@ -336,8 +336,9 @@ public struct TodayScreen: View {
         return TodayNextRow(
             title: row.title,
             time: row.minute.map(TodayFormat.clock) ?? "",
-            icon: row.agenda?.item.rowIcon ?? "dumbbell",
-            color: row.agenda?.item.rowColor ?? DS.Colors.workout,
+            icon: row.agenda?.item.look.icon ?? "dumbbell",
+            color: row.agenda?.item.look.color ?? DS.Colors.workout,
+            owner: row.agenda.map { IconOwner.plan($0.item.id) },
             done: row.done,
             busy: row.agenda.map { plans.pendingTaskIds.contains($0.id) } ?? false,
             open: { open(row.agenda == nil ? .workoutHistory(.week) : .plansAll) },
@@ -440,13 +441,8 @@ public struct TodayScreen: View {
     static func when(_ agenda: AgendaItem) -> String {
         guard !agenda.displayDate.isEmpty else { return agenda.displayTime }
         if agenda.displayDate == PlanDomain.today() { return "Сегодня, \(agenda.displayTime)" }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: PlanDomain.defaultTimeZone)
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: agenda.displayDate) else { return agenda.displayTime }
-        parser.locale = Locale(identifier: "ru_RU")
-        parser.dateFormat = "d MMMM"
-        return "\(parser.string(from: date)), \(agenda.displayTime)"
+        let zone = TimeZone(identifier: PlanDomain.defaultTimeZone)
+        guard let date = FormatterCache.date("yyyy-MM-dd", locale: "en_US_POSIX", timeZone: zone).date(from: agenda.displayDate) else { return agenda.displayTime }
+        return "\(FormatterCache.date("d MMMM", locale: "ru_RU", timeZone: zone).string(from: date)), \(agenda.displayTime)"
     }
 }

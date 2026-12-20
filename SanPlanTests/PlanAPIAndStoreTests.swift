@@ -652,6 +652,31 @@ final class PlanStoreBehaviourTests: XCTestCase {
         XCTAssertTrue(afterSignOut.draftPlans.isEmpty, "The next account never sees the previous drafts")
     }
 
+    func testCopyOnThePhoneShowsPlansAtOnceAndLeavesWithTheAccount() async {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = makeStore()
+        PlanStubURLProtocol.stub("GET", "/api/plans", .json(200, #"{"plans":[{"id":"p1","title":"Позвонить","kind":"task"}]}"#))
+        store.openCache(account: "a@example.com", in: folder)
+        XCTAssertTrue(store.plans.isEmpty, "Nothing saved yet")
+        await store.reload()
+        XCTAssertEqual(store.plans.map(\.id), ["p1"])
+
+        let relaunched = PlanStore(client: makeStubClient(), onUnauthorized: {})
+        relaunched.openCache(account: "a@example.com", in: folder)
+        XCTAssertEqual(relaunched.plans.map(\.id), ["p1"], "Shown before the server answers")
+        XCTAssertFalse(relaunched.hasLoadedPlans, "The alarms wait for the server's list")
+
+        let stranger = PlanStore(client: makeStubClient(), onUnauthorized: {})
+        stranger.openCache(account: "b@example.com", in: folder)
+        XCTAssertTrue(stranger.plans.isEmpty)
+
+        relaunched.resetForSignOut()
+        let afterSignOut = PlanStore(client: makeStubClient(), onUnauthorized: {})
+        afterSignOut.openCache(account: "a@example.com", in: folder)
+        XCTAssertTrue(afterSignOut.plans.isEmpty)
+    }
+
     func testRemoveDraftMovesEditingAndClearsConflict() {
         let store = makeStore()
         store.setDraftPlans([event("a"), event("b"), event("c")])

@@ -65,7 +65,10 @@ struct MoneySummaryTab: View {
                     if let free {
                         Text(FinanceText.money(free))
                             .font(DS.Fonts.text(48, .heavy, relativeTo: .largeTitle))
-                            .foregroundColor(free < 0 ? DS.Colors.destructive : accent)
+                            .foregroundStyle(Self.sumFill(free < 0 ? DS.Colors.destructive : accent))
+                            .shadow(color: accent.vivid.opacity(0.3), radius: 8, y: 2)
+                            .contentTransition(.numericText(value: Double(free)))
+                            .animation(DS.Motion.value, value: free)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                     }
@@ -96,6 +99,11 @@ struct MoneySummaryTab: View {
         .accessibilityHint("Показать, как это посчитано")
         .accessibilityIdentifier("can-spend-today")
         .tourTarget("money.canSpend")
+    }
+
+    /// Lit from above like the plates; by day it stays dark enough to read on white.
+    private static func sumFill(_ color: Color) -> LinearGradient {
+        LinearGradient(colors: [color.mix(with: .white, by: 0.22), color, color.mix(with: DS.Colors.ink, by: 0.12)], startPoint: .top, endPoint: .bottom)
     }
 
     /// Why the sum is unknown, or what it does not cover.
@@ -203,7 +211,7 @@ struct MoneySummaryTab: View {
         return Button { onCategory(row.name) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    IconTile(icon: look.icon, color: look.color, size: 28)
+                    IconTile(icon: look.icon, color: look.color, size: 28, owner: .category(row.name))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(MoneyIcon.short(row.name))
                             .font(DS.Fonts.text(12, .medium, relativeTo: .caption))
@@ -214,7 +222,7 @@ struct MoneySummaryTab: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 }
-                MoneyBar(fraction: share, height: 6, color: accent)
+                FillBar(fraction: share, height: 6, color: accent)
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -245,7 +253,7 @@ struct AccountTile: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 8) {
-                    IconTile(icon: look.icon, color: look.color, size: 38)
+                    IconTile(icon: look.icon, color: look.color, size: 38, owner: .account(account.id))
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 2) {
                             Text(account.title)
@@ -368,8 +376,11 @@ struct AccountSheet: View {
     var body: some View {
         FinanceSheet(title: account?.title ?? "Новый счёт", onClose: onClose) {
             if account == nil { kindPickers }
-            TextField("Название, например «Основная»", text: $name)
-                .moneyField()
+            HStack(spacing: 12) {
+                if let account { IconPickButton(owner: .account(account.id), auto: MoneyIcon.account(account)) }
+                TextField("Название, например «Основная»", text: $name)
+                    .moneyField()
+            }
             menuRow("Тег", selection: $tag, options: FinanceAccount.tags + [Self.noTag, Self.own])
             if tag == Self.own {
                 TextField("Свой тег", text: $ownTag).moneyField()

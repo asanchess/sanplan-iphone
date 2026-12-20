@@ -167,7 +167,7 @@ struct ActiveWorkoutView: View {
     private var allExercisesPanel: some View {
         VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
             Button {
-                withAnimation(.snappy) { showsAllExercises.toggle() }
+                withAnimation(DS.Motion.quick) { showsAllExercises.toggle() }
             } label: {
                 HStack {
                     TrainingKicker(text: "Все упражнения")
@@ -551,7 +551,7 @@ struct ExerciseSetsCard: View {
                     .background(Circle().fill(TrainingPalette.badge))
                     .accessibilityHidden(true)
                 Button {
-                    withAnimation(.snappy) { expandedOverride = !isExpanded }
+                    withAnimation(DS.Motion.quick) { expandedOverride = !isExpanded }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         if showsName {
@@ -1066,6 +1066,6 @@ struct WorkoutUndoToast: View {
                 .accessibilityAddTraits(.isStaticText)
             }
         }
-        .animation(.snappy, value: store.undoOffer)
+        .animation(DS.Motion.quick, value: store.undoOffer)
     }
 }

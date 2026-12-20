@@ -98,6 +98,11 @@ public final class AuthService: ObservableObject {
 
     public init(client: APIClient = APIClient()) {
         self.client = client
+        // The last account opens at once and `loadStatus` checks it behind the screen: waiting for the server first
+        // kept every start on an empty screen, up to a minute on a bad network.
+        if hasSessionCookie, let email = UserDefaults.standard.string(forKey: Self.lastEmailKey) {
+            phase = .signedIn(email: email)
+        }
     }
 
     public func loadStatus() async {

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Raw values stay fixed for `--screenshot-tab` and UI tests; tabs show in the order of `mainTabsView`.
-public enum MainTab: Int, CaseIterable, Identifiable {
+public enum MainTab: Int, CaseIterable, Identifiable, Sendable {
     case today = 0
     case money = 1
     case plans = 2
@@ -54,6 +54,9 @@ public struct RootView: View {
     /// The home indicator's strip; the bar reaches into it, as the system's own does.
     @State private var safeBottom: CGFloat = 34
     @State private var mounted: Set<MainTab> = []
+    /// The start: the hero alone for one frame, then the sections are built behind it, then it leaves.
+    @State private var built = false
+    @State private var starting = true
     @ObservedObject private var undoCenter = UndoCenter.shared
     @ObservedObject private var reviewNotifications = ReviewNotifications.shared
 
@@ -81,18 +84,29 @@ public struct RootView: View {
                 mainTabsView
             } else {
                 switch authService.phase {
-                case .checking:
-                    ZStack {
-                        DS.Colors.canvas.ignoresSafeArea()
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: DS.Colors.accent))
-                    }
                 case .signedOut:
                     LoginView()
-                case .signedIn:
+                case .signedIn where built:
                     mainTabsView
+                case .checking, .signedIn:
+                    DS.Colors.canvas.ignoresSafeArea()
                 }
             }
+        }
+        .overlay {
+            if starting && !isScreenshotSignedInMode || ScreenshotRoute.is("start") {
+                StartScreen().transition(.opacity.combined(with: .scale(scale: 1.06)))
+            }
+            if ScreenshotRoute.is("icons") {
+                IconPickerSheet(owner: .plan("demo"), auto: ("phone", DS.Colors.lilac)).environment(\.sectionAccent, MainTab.plans.accent)
+            }
+        }
+        .task(id: authService.phase) {
+            guard starting, authService.phase != .checking else { return }
+            built = true
+            // Returns once the main thread is free again, that is, after the first section has been laid out.
+            try? await Task.sleep(for: .milliseconds(60))
+            withAnimation(DS.Motion.page) { starting = false }
         }
         .sheet(isPresented: $showSettingsSheet) {
             SettingsView(onOpenProgress: {
@@ -260,9 +274,11 @@ public struct RootView: View {
             DS.Colors.canvas.ignoresSafeArea()
             ForEach(sections.visibleTabs) { tab in
                 if mounted.contains(tab) || tab == selectedTab {
-                    TabStage(isActive: tab == selectedTab) { screen(for: tab) }
+                    TabStage(isActive: tab == selectedTab, side: side(of: tab)) {
+                        StableScreen(inputs: inputs(for: tab)) { screen(for: tab) }.equatable()
+                    }
                         .environment(\.sectionAccent, tab.accent)
-                        .environment(\.shellBarInset, keyboardVisible ? 0 : tabBarHeight)
+                        .environment(\.shellBarInset, keyboardVisible && tab == selectedTab ? 0 : tabBarHeight)
                         .environment(\.dayKey, model.today)
                 }
             }
@@ -282,14 +298,14 @@ public struct RootView: View {
             UndoToast(center: undoCenter)
                 // Above the open input field of «Планы» / «Деньги».
                 .padding(.bottom, openField == selectedTab ? 84 : 12)
-                .animation(.easeOut(duration: 0.2), value: undoCenter.offer?.id)
+                .animation(DS.Motion.quick, value: undoCenter.offer?.id)
         }
         .overlay { MascotTourOverlay() }
         // «Что ведём?» comes first, once per account; the tour waits for the answer.
         .overlay {
             if sections.needsChoice {
                 SectionChoiceScreen { keep in
-                    withAnimation(.easeOut(duration: 0.25)) {
+                    withAnimation(DS.Motion.quick) {
                         sections.choose(keep: keep)
                         let starter = SectionStarter.suggestions(keep: keep)
                         if !starter.isEmpty, !UserDefaults.standard.bool(forKey: SectionStarter.shownKey) {
@@ -364,6 +380,16 @@ public struct RootView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        // The other sections are built one by one while the person looks at the first: built on the tap itself,
+        // each made its first opening stutter.
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            for tab in MainTab.ordered where sections.isOn(tab) && !mounted.contains(tab) {
+                guard !Task.isCancelled else { return }
+                mounted.insert(tab)
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
         .onChange(of: selectedTab, initial: true) { _, tab in
             mounted.insert(tab)
             // An unfinished phrase is on screen when the person comes back to it.
@@ -403,6 +429,34 @@ public struct RootView: View {
         }
     }
 
+    private func side(of tab: MainTab) -> CGFloat {
+        let order = MainTab.ordered
+        return (order.firstIndex(of: tab) ?? 0) < (order.firstIndex(of: selectedTab) ?? 0) ? -1 : 1
+    }
+
+    /// Everything a section gets from this view by value; its stores and bindings reach it on their own.
+    private func inputs(for tab: MainTab) -> ScreenInputs {
+        var inputs = ScreenInputs(tab: tab, hidden: sections.hidden)
+        switch tab {
+        case .today:
+            inputs.requests = [reviewNotifications.dayReviewRequests]
+        case .plans:
+            inputs.requests = [goalsRequest, habitsRequest]
+            inputs.fieldOpen = openField == .plans
+            inputs.savings = savingsOptions
+            inputs.weeks = model.reviews.weeks
+        case .money:
+            inputs.fieldOpen = openField == .money
+        case .notes, .workout:
+            break
+        }
+        return inputs
+    }
+
+    private var savingsOptions: [GoalSavingsOption] {
+        model.finance.savingsGoals.map { GoalSavingsOption(id: $0.id, title: $0.title) }
+    }
+
     @ViewBuilder
     private func screen(for tab: MainTab) -> some View {
         switch tab {
@@ -437,7 +491,7 @@ public struct RootView: View {
                 showSettings: $showSettingsSheet,
                 onOpenWorkout: { if sections.isOn(.workout) { selectedTab = .workout } },
                 streakSources: model.streakSources,
-                savingsOptions: model.finance.savingsGoals.map { GoalSavingsOption(id: $0.id, title: $0.title) },
+                savingsOptions: savingsOptions,
                 weekRatings: model.reviews.weeks,
                 goalsRequest: goalsRequest,
                 habitsRequest: habitsRequest,
@@ -480,7 +534,7 @@ public struct RootView: View {
     private func plusTapped() {
         switch selectedTab {
         case .plans, .money:
-            withAnimation(.easeOut(duration: 0.2)) { openField = openField == selectedTab ? nil : selectedTab }
+            withAnimation(DS.Motion.quick) { openField = openField == selectedTab ? nil : selectedTab }
         default:
             openCapture()
         }
@@ -498,7 +552,7 @@ public struct RootView: View {
         Binding(get: { openField == tab }, set: { open in
             // A late answer for another section must not close the field of the one on screen.
             guard tab == selectedTab else { return }
-            withAnimation(.easeOut(duration: 0.2)) { openField = open ? tab : nil }
+            withAnimation(DS.Motion.quick) { openField = open ? tab : nil }
         })
     }
 
@@ -516,6 +570,26 @@ public struct RootView: View {
         openField = tab
         selectedTab = tab
     }
+}
+
+private struct ScreenInputs: Equatable {
+    let tab: MainTab
+    let hidden: Set<MainTab>
+    var requests: [Int] = []
+    var fieldOpen = false
+    var savings: [GoalSavingsOption] = []
+    var weeks: [WeekReview] = []
+}
+
+/// A section that is drawn again only when its own inputs change. The shell changes on every tab, sheet and keyboard
+/// move, and each time all five sections used to be rebuilt in the same frame.
+private struct StableScreen<Content: View>: View, Equatable {
+    let inputs: ScreenInputs
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (old: Self, new: Self) -> Bool { old.inputs == new.inputs }
 }
 
 private struct WorkoutTab: View {

@@ -17,26 +17,11 @@ enum PlansStyle {
 /// A rounded progress bar: accent fill over a track.
 struct PlansBar: View {
     let fraction: Double
-    var height: CGFloat = 8
+    var height: CGFloat = 10
     var track: Color = DS.Colors.hairline
     @Environment(\.sectionAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-            .fill(track)
-            .frame(height: height)
-            .overlay(alignment: .leading) {
-                GeometryReader { geo in
-                    RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-                        .fill(accent.gradient)
-                        .frame(width: geo.size.width * CGFloat(min(max(fraction, 0), 1)))
-                        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: fraction)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: height / 2, style: .continuous))
-            .accessibilityHidden(true)
-    }
+    var body: some View { FillBar(fraction: fraction, height: height, color: accent, track: track) }
 }
 
 // MARK: - Filter chips
@@ -50,20 +35,29 @@ struct FilterChips<Value: Hashable>: View {
     /// Less than the usual 14 when four long names share the row with a button.
     var sidePadding: CGFloat = 14
     @Environment(\.sectionAccent) private var accent
+    @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
                 let isOn = option.value == selection
-                Button { selection = option.value } label: {
+                Button { withAnimation(DS.Motion.quick) { selection = option.value } } label: {
                     Text(option.label)
                         .font(DS.Fonts.text(14, .medium, relativeTo: .subheadline))
                         .lineLimit(1)
                         .foregroundColor(isOn ? DS.Colors.ink : DS.Colors.textPrimary)
                         .padding(.horizontal, sidePadding)
                         .frame(height: 32)
-                        .background { if isOn { Capsule().fill(accent.satin) } else { Color.clear.pill() } }
+                        .background {
+                            ZStack {
+                                Color.clear.pill()
+                                if isOn {
+                                    Plate(color: accent, shape: Capsule(), glow: 4)
+                                        .matchedGeometryEffect(id: "pill", in: pill)
+                                }
+                            }
+                        }
                         .frame(minHeight: DS.Metrics.minHitTarget)
                         .contentShape(Rectangle())
                 }
@@ -91,14 +85,17 @@ struct PlansDayStrip: View {
     /// One dot per kind of plan on the day, at most three.
     let marks: (String) -> [Color]
     let onPick: (String) -> Void
+    /// The dots take the colours of chosen pictures.
+    @ObservedObject private var icons = IconStore.shared
     @Environment(\.sectionAccent) private var accent
+    @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(days, id: \.self) { day in
                 let isOn = day == selected
                 let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-                Button { onPick(day) } label: {
+                Button { withAnimation(DS.Motion.page) { onPick(day) } } label: {
                     VStack(spacing: 1) {
                         Text(weekday(day))
                             .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
@@ -106,10 +103,13 @@ struct PlansDayStrip: View {
                             .font(DS.Fonts.text(17, .bold))
                         HStack(spacing: 3) {
                             ForEach(Array(marks(day).prefix(3).enumerated()), id: \.offset) { _, color in
-                                Circle().fill(isOn ? DS.Colors.ink : color).frame(width: 5, height: 5)
+                                Circle().fill(isOn ? color.vivid : color).frame(width: 5.5, height: 5.5)
                             }
                         }
-                        .frame(height: 8)
+                        .padding(.horizontal, 4)
+                        .frame(height: 10)
+                        // On the lit tile the dots keep their colours in a dark slot.
+                        .background { if isOn && !marks(day).isEmpty { Capsule().fill(DS.Colors.ink.opacity(0.75)) } }
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -117,10 +117,12 @@ struct PlansDayStrip: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 58)
                     .background {
-                        if isOn {
-                            shape.fill(accent.satin).shadow(color: accent.vivid.opacity(0.4), radius: 6)
-                        } else {
+                        ZStack {
                             Color.clear.block(radius: 14, fill: DS.Colors.surfaceRaised)
+                            if isOn {
+                                Plate(color: accent, shape: shape, glow: 6)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
+                            }
                         }
                     }
                     // Today stays findable after another day is picked.
@@ -165,6 +167,7 @@ struct PlansTimelineRow: View {
     let note: String?
     let icon: String
     let color: Color
+    let owner: IconOwner
     /// «30 мин» for an event.
     let length: String?
     let done: Bool
@@ -173,6 +176,7 @@ struct PlansTimelineRow: View {
     let isPending: Bool
     let onToggle: () -> Void
     let onOpen: (() -> Void)?
+    @ObservedObject private var icons = IconStore.shared
 
     var body: some View {
         HStack(spacing: 0) {
@@ -184,8 +188,10 @@ struct PlansTimelineRow: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(width: 46, alignment: .leading)
-                    Capsule().fill(color.gradient).frame(width: 4, height: 32).accessibilityHidden(true)
-                    IconTile(icon: icon, color: color, size: 34)
+                    Plate(color: icons.choice(owner)?.tint.color ?? color, shape: Capsule(), glow: 3)
+                        .frame(width: 5, height: 34)
+                        .accessibilityHidden(true)
+                    IconTile(icon: icon, color: color, size: 34, owner: owner)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
                             .font(DS.Fonts.text(16, .regular))
@@ -258,7 +264,7 @@ struct PlansNowLine: View {
                 .foregroundColor(DS.Colors.ink)
                 .padding(.horizontal, 9)
                 .frame(minHeight: 20)
-                .background(DS.Colors.destructive.satin, in: Capsule())
+                .plate(DS.Colors.destructive, in: Capsule())
             Rectangle().fill(DS.Colors.destructive).frame(height: 1.5)
             Circle().fill(DS.Colors.destructive).frame(width: 6, height: 6)
         }
@@ -301,6 +307,7 @@ struct PlansUntimedTile: View {
     let title: String
     let icon: String
     let color: Color
+    let owner: IconOwner
     let canCheck: Bool
     let isPending: Bool
     let onToggle: () -> Void
@@ -310,10 +317,7 @@ struct PlansUntimedTile: View {
         HStack(spacing: 0) {
             Button { onOpen?() } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: icon)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(color)
-                        .accessibilityHidden(true)
+                    IconTile(icon: icon, color: color, size: 28, owner: owner)
                     Text(title)
                         .font(DS.Fonts.text(14, .regular, relativeTo: .subheadline))
                         .foregroundColor(DS.Colors.textPrimary)
@@ -334,6 +338,16 @@ struct PlansUntimedTile: View {
     }
 }
 
+/// A box still to tick: slightly sunken, with a clear border.
+struct EmptyBox<S: InsettableShape>: View {
+    let shape: S
+
+    var body: some View {
+        shape.fill(DS.Colors.canvas.opacity(0.35).shadow(.inner(color: .black.opacity(0.3), radius: 2, y: 1)))
+            .overlay(shape.strokeBorder(PlansStyle.boxBorder, lineWidth: 1.6))
+    }
+}
+
 /// The 25 pt check box: an outlined square, or the section colour with a tick.
 struct PlansCheckBox: View {
     let done: Bool
@@ -343,13 +357,13 @@ struct PlansCheckBox: View {
     var body: some View {
         ZStack {
             if done {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(accent.satin)
+                Plate(color: accent, shape: RoundedRectangle(cornerRadius: 8, style: .continuous), glow: 3)
                 Image(systemName: "checkmark")
                     .font(.system(size: 13, weight: .heavy))
                     .foregroundColor(DS.Colors.ink)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
             } else {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(PlansStyle.boxBorder, lineWidth: 1.6)
+                EmptyBox(shape: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
         .frame(width: 25, height: 25)
@@ -417,7 +431,7 @@ struct PlansHabitTile: View {
         Button(action: onTick) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 9) {
-                    IconTile(icon: TitleIcon.symbol(model.title) ?? "repeat", color: accent)
+                    IconTile(icon: TitleIcon.symbol(model.title) ?? "repeat", color: accent, size: 34, owner: .habit(model.id))
                     Text(model.title)
                         .font(DS.Fonts.text(16, .semibold))
                         .lineLimit(2)
@@ -508,12 +522,15 @@ struct PlansGoalCard: View {
                     .foregroundColor(DS.Colors.textPrimary)
                     .lineLimit(1)
             }
-            Text(model.title)
-                .font(DS.Fonts.text(19, .bold, relativeTo: .title3))
-                .lineSpacing(2)
-                .foregroundColor(DS.Colors.textPrimary)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                IconTile(icon: TitleIcon.symbol(model.title) ?? "target", color: accent, size: 40, owner: .goal(model.id))
+                Text(model.title)
+                    .font(DS.Fonts.text(19, .bold, relativeTo: .title3))
+                    .lineSpacing(2)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let fraction = model.fraction {
                 PlansBar(fraction: fraction, height: 10, track: PlansStyle.goalTrack)
             }

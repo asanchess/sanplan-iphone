@@ -132,6 +132,7 @@ public final class AppModel: ObservableObject {
                 self.appSettings.setCollection(self.settingsVault)
                 AlertSoundSettings.shared.attach(collection: self.settingsVault)
                 ProfileNameStore.shared.attach(collection: self.settingsVault)
+                IconStore.shared.attach(collection: self.settingsVault)
                 self.finance.attach(collection: self.financeVault)
                 self.workouts.attachVault(self.trainingVault, account: account)
             }
@@ -206,6 +207,7 @@ public final class AppModel: ObservableObject {
 
     /// Loads the money and workouts of the account that just signed in. A different account never sees the previous one's draft.
     public func accountSignedIn(email: String) {
+        plans.openCache(account: email)
         if vault.account != email {
             // Another account's unsaved note draft and decrypted notes must not carry over.
             if vault.account != nil {
@@ -246,6 +248,7 @@ public final class AppModel: ObservableObject {
         appSettings.setCollection(nil)
         AlertSoundSettings.shared.detach()
         ProfileNameStore.shared.detach()
+        IconStore.shared.detach()
         settingsVault.detach()
     }
 

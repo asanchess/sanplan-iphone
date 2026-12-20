@@ -52,7 +52,7 @@ struct MascotAskSheet: View {
             .highPriorityGesture(DragGesture(minimumDistance: 14)
                 .onChanged { pulled = max($0.translation.height, 0) }
                 .onEnded { value in
-                    if value.predictedEndTranslation.height > 140 { close() } else { withAnimation(.spring(duration: 0.3)) { pulled = 0 } }
+                    if value.predictedEndTranslation.height > 140 { close() } else { withAnimation(DS.Motion.quick) { pulled = 0 } }
                 }, including: fits && !focused ? .all : .subviews)
         }
         .ignoresSafeArea(.container, edges: .bottom)
@@ -126,7 +126,7 @@ struct MascotAskSheet: View {
                         .font(DS.Fonts.text(17, .bold))
                         .foregroundColor(DS.Colors.ink)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(tab.accent.satin, in: Capsule())
+                        .plate(tab.accent, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .accessibilityIdentifier("pet-help-yes")
@@ -189,7 +189,7 @@ struct MascotAskSheet: View {
                 .foregroundColor(DS.Colors.ink)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(tab.accent.satin, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .plate(tab.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .padding(.leading, 70)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             if let answer {
@@ -280,7 +280,7 @@ struct MascotAskSheet: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(DS.Colors.ink)
                     .frame(width: 42, height: 42)
-                    .background(tab.accent.satin, in: Circle())
+                    .plate(tab.accent, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }

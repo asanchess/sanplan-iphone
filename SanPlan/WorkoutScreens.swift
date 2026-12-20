@@ -67,13 +67,17 @@ public struct WorkoutScreen: View {
                         .padding(.vertical, DS.Metrics.spacing8)
                         .tourTarget("workout.sections")
 
-                    switch section {
-                    case .history:
-                        WorkoutHistoryView(store: store, period: $historyPeriod, openRecordId: $openRecordId)
-                    case .plan:
-                        planContent
+                    Group {
+                        switch section {
+                        case .history:
+                            WorkoutHistoryView(store: store, period: $historyPeriod, openRecordId: $openRecordId)
+                        case .plan:
+                            planContent
+                        }
                     }
+                    .transition(.opacity)
                 }
+                .animation(DS.Motion.page, value: section)
 
                 WorkoutUndoToast(store: store)
             }
@@ -237,7 +241,7 @@ public struct WorkoutScreen: View {
                 .font(DS.Fonts.display(26, relativeTo: .title))
                 .fixedSize(horizontal: false, vertical: true)
             Button {
-                withAnimation(.snappy) { isPlanExpanded.toggle() }
+                withAnimation(DS.Motion.quick) { isPlanExpanded.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     Text(TrainingWords.daySummary(day))
@@ -304,7 +308,7 @@ public struct WorkoutScreen: View {
                 .foregroundColor(accent)
                 .frame(minHeight: DS.Metrics.minHitTarget)
                 Button("История") {
-                    withAnimation(.easeOut(duration: 0.2)) { section = .history }
+                    withAnimation(DS.Motion.quick) { section = .history }
                 }
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(accent)
@@ -364,7 +368,7 @@ public struct WorkoutScreen: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(TrainingPalette.onAccent)
                     .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                    .background(Circle().fill(accent.satin))
+                    .plate(accent, in: Circle(), glow: 5)
             }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Начать: \(dayTitle(day))")

@@ -388,7 +388,7 @@ struct SummaryScreen: View {
                 .foregroundColor(DS.Colors.ink)
                 .frame(maxWidth: .infinity)
                 .frame(height: 60)
-                .background(accent.satin, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .plate(accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
@@ -485,19 +485,11 @@ struct SummaryScreen: View {
     }
 
     private static func parse(_ day: String) -> Date? {
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy-MM-dd"
-        return parser.date(from: day)
+        FormatterCache.date("yyyy-MM-dd", locale: "en_US_POSIX", timeZone: TimeZone(identifier: "UTC")).date(from: day)
     }
 
     private static func format(_ date: Date, _ pattern: String) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
+        FormatterCache.date(pattern, locale: "ru_RU", timeZone: TimeZone(identifier: "UTC")).string(from: date)
     }
 
     /// «Вторник, 17 ноября».
@@ -645,13 +637,8 @@ struct ReviewHistorySheet: View {
     }
 
     static func title(_ day: String) -> String {
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = TimeZone(identifier: "UTC")
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: day) else { return day }
-        parser.locale = Locale(identifier: "ru_RU")
-        parser.dateFormat = "d MMMM, EEEE"
-        return parser.string(from: date)
+        let utc = TimeZone(identifier: "UTC")
+        guard let date = FormatterCache.date("yyyy-MM-dd", locale: "en_US_POSIX", timeZone: utc).date(from: day) else { return day }
+        return FormatterCache.date("d MMMM, EEEE", locale: "ru_RU", timeZone: utc).string(from: date)
     }
 }

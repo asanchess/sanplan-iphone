@@ -56,9 +56,7 @@ public enum PlanSummary {
     }
 
     static func date(isoString: String) -> Date? {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return withFraction.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString)
+        FormatterCache.isoDate(isoString)
     }
 }
 
