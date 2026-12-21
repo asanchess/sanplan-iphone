@@ -157,12 +157,18 @@ public final class NotesStore: ObservableObject {
             delete(id)
             return
         }
+        #if DEBUG
+        if demoChange(id, { $0.text = text }) { return }
+        #endif
         note.text = text
         records.put(id, Self.payload(note))
     }
 
     public func togglePin(_ id: String) {
         guard var note = note(id) else { return }
+        #if DEBUG
+        if demoChange(id, { $0.pinned.toggle() }) { return }
+        #endif
         note.pinned.toggle()
         records.put(id, Self.payload(note))
     }
@@ -175,6 +181,9 @@ public final class NotesStore: ObservableObject {
     public func delete(_ id: String) {
         guard let note = note(id) else { return }
         recentlyDeleted = note
+        #if DEBUG
+        if demoChange(id, { $0.deleted = true }) { return }
+        #endif
         records.remove(id)
     }
 
@@ -190,6 +199,9 @@ public final class NotesStore: ObservableObject {
 
     /// Brings back a deleted note whose text is still kept («Отменить», Профиль → Недавно удалённые).
     public func restore(_ id: String) {
+        #if DEBUG
+        if demoChange(id, { $0.deleted = false }) { if recentlyDeleted?.id == id { recentlyDeleted = nil }; return }
+        #endif
         guard let item = records.all[id], item.deleted, !(item.data?.text ?? "").isEmpty else { return }
         if recentlyDeleted?.id == id { recentlyDeleted = nil }
         records.restore(item)
@@ -212,6 +224,16 @@ public final class NotesStore: ObservableObject {
         objectWillChange.send()
         demo = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         recentlyDeleted = nil
+    }
+
+    /// In demo mode an action changes only the shown notes, as the old store did. True when demo mode is on.
+    private func demoChange(_ id: String, _ change: (inout Note) -> Void) -> Bool {
+        guard var note = demo?[id] else { return demo != nil }
+        objectWillChange.send()
+        change(&note)
+        note.updatedAt = max(now(), note.updatedAt + 1)
+        demo?[id] = note
+        return true
     }
     #endif
 
