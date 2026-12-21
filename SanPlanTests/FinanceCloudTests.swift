@@ -30,6 +30,18 @@ final class FinanceCloudTests: XCTestCase {
         entries.map { VaultItem(id: $0.id, updatedAt: 1, data: $0.data) }
     }
 
+    /// The same vector as test/finance-cloud.test.mjs; 20 000 new records take one pass, not a rescan each.
+    func testPlacesStayWhereOrderAllowsAndNewOnesGoBetween() {
+        let ids = (0..<6).map { "f-rec-\($0)" }
+        let places: [Double?] = [nil, 5, nil, 3, nil, 10]
+        var existing: [String: FinancePayload] = [:]
+        for (id, place) in zip(ids, places) where place != nil { existing[id] = FinancePayload(k: "rec", seq: place) }
+        XCTAssertEqual(FinanceCloud.assignSeq(ids: ids, existing: existing, kind: "rec"), [2.5, 5, 7.5, 8.75, 9.375, 10])
+        let many = FinanceCloud.assignSeq(ids: (0..<20_000).map { "f-new-\($0)" }, existing: [:], kind: "rec")
+        XCTAssertEqual(many.count, 20_000)
+        XCTAssertEqual(many.last, 20_000)
+    }
+
     func testRoundTripKeepsStateAndOrder() {
         let s = sample()
         let entries = FinanceCloud.plan(existing: [:], state: s).puts

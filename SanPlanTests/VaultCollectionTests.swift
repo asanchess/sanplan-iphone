@@ -124,6 +124,28 @@ final class VaultCollectionTests: XCTestCase {
         XCTAssertEqual(a.pendingCount, 0)
     }
 
+    /// A collection over the server's answer limit comes in pages; the phone asks until there is no more.
+    func testListAsksPageAfterPage() async throws {
+        var queries: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            let query = request.url?.query ?? ""
+            queries.append(query)
+            let body = query.contains("after=")
+                ? #"{"stamp":3,"records":[{"id":"note-0003","revision":1,"seq":3,"c":"c3"}]}"#
+                : #"{"stamp":3,"more":true,"records":[{"id":"note-0001","revision":1,"seq":1,"c":"c1"},{"id":"note-0002","revision":1,"seq":2,"c":"c2"}]}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        let transport = HTTPVaultTransport(client: APIClient(session: URLSession(configuration: configuration)))
+        let listing = try await transport.list("notes", since: nil)
+        XCTAssertEqual(listing.records.map(\.id), ["note-0001", "note-0002", "note-0003"])
+        XCTAssertEqual(queries.count, 2)
+        XCTAssertTrue(queries[0].contains("page=1") && !queries[0].contains("since="), queries[0])
+        XCTAssertTrue(queries[1].contains("since=2") && queries[1].contains("after=note-0002"), queries[1])
+    }
+
     /// One record the server refuses for good (too big) stays on the phone; the rest of the collection still syncs.
     func testRefusedRecordDoesNotStopTheCollection() async throws {
         let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()

@@ -134,7 +134,13 @@ public enum FinanceCloud {
             guard let p = existing[id], p.k == kind else { return nil }
             return p.seq
         }
+        // nextKnown[i]: the first index from i on with a place, so thousands of new records do not rescan the list each.
+        var nextKnown = Array(repeating: known.count, count: known.count + 1)
+        for i in stride(from: known.count - 1, through: 0, by: -1) {
+            nextKnown[i] = known[i] == nil ? nextKnown[i + 1] : i
+        }
         var out: [Double] = []
+        out.reserveCapacity(known.count)
         var previous: Double = 0
         for (i, current) in known.enumerated() {
             if let s = current, s > previous {
@@ -142,8 +148,9 @@ public enum FinanceCloud {
                 previous = s
                 continue
             }
-            let next = known[(i + 1)...].compactMap { $0 }.first { $0 > previous }
-            let value = next.map { (previous + $0) / 2 } ?? previous + 1
+            var j = nextKnown[i + 1]
+            while j < known.count, let s = known[j], s <= previous { j = nextKnown[j + 1] }
+            let value = j < known.count ? (previous + known[j]!) / 2 : previous + 1
             out.append(value)
             previous = value
         }
