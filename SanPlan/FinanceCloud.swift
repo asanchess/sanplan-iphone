@@ -17,8 +17,15 @@ public struct FinanceLedgerMeta: Codable, Equatable, Sendable {
     public var decisions: [String: FinanceDecision]
 }
 
-/// Открытый текст записи коллекции `finance`. `k`: rec | import | budget | rules | batches | account | stmt | ledger.
-/// Последние три сайт не знает и не трогает.
+/// One month of the owner's answers and of lines deleted one by one, `f-meta-ledger-2026-12`: in one record they
+/// outgrew the server's 256 KB limit after a couple of thousand answers.
+public struct FinanceLedgerMonth: Codable, Equatable, Sendable {
+    public var removed: [String] = []
+    public var decisions: [String: FinanceDecision] = [:]
+}
+
+/// Открытый текст записи коллекции `finance`. `k`: rec | import | budget | rules | batches | account | stmt | ledger |
+/// ledger-month. Последние четыре сайт не знает и не трогает.
 public struct FinancePayload: Codable, Equatable, Sendable {
     public var k: String
     /// Место записи в списке; дробное, чтобы вставка в середину не переписывала соседей.
@@ -31,14 +38,16 @@ public struct FinancePayload: Codable, Equatable, Sendable {
     public var account: FinanceAccount?
     public var statement: FinanceStatementSource?
     public var ledger: FinanceLedgerMeta?
+    public var month: FinanceLedgerMonth?
 
     enum CodingKeys: String, CodingKey {
-        case k, seq, record, importItem = "import", budget, rules, batches, account, statement = "stmt", ledger
+        case k, seq, record, importItem = "import", budget, rules, batches, account, statement = "stmt", ledger, month
     }
 
     public init(k: String, seq: Double? = nil, record: FinanceRecord? = nil, importItem: FinanceImport? = nil,
                 budget: FinanceBudget? = nil, rules: [String: String]? = nil, batches: [String]? = nil,
-                account: FinanceAccount? = nil, statement: FinanceStatementSource? = nil, ledger: FinanceLedgerMeta? = nil) {
+                account: FinanceAccount? = nil, statement: FinanceStatementSource? = nil, ledger: FinanceLedgerMeta? = nil,
+                month: FinanceLedgerMonth? = nil) {
         self.k = k
         self.seq = seq
         self.record = record
@@ -49,6 +58,7 @@ public struct FinancePayload: Codable, Equatable, Sendable {
         self.account = account
         self.statement = statement
         self.ledger = ledger
+        self.month = month
     }
 }
 
@@ -118,14 +128,34 @@ public enum FinanceCloud {
             for (i, source) in ledger.statements.enumerated() {
                 desired.append((sourceIDs[i], FinancePayload(k: "stmt", seq: sourceSeqs[i], statement: source)))
             }
-            let meta = FinanceLedgerMeta(removed: ledger.removed, people: ledger.people, owners: ledger.owners, decisions: ledger.decisions)
+            // Answers and deleted lines go by the month of their operation; a line without a date stays in the shared record.
+            var meta = FinanceLedgerMeta(removed: [], people: ledger.people, owners: ledger.owners, decisions: [:])
+            var months: [String: FinanceLedgerMonth] = [:]
+            for fp in ledger.removed {
+                if let m = month(of: fp) { months[m, default: FinanceLedgerMonth()].removed.append(fp) } else { meta.removed.append(fp) }
+            }
+            for (fp, decision) in ledger.decisions {
+                if let m = month(of: fp) { months[m, default: FinanceLedgerMonth()].decisions[fp] = decision } else { meta.decisions[fp] = decision }
+            }
             desired.append((ledgerID, FinancePayload(k: "ledger", ledger: meta)))
+            for (m, part) in months.sorted(by: { $0.key < $1.key }) {
+                desired.append((ledgerID + "-" + m, FinancePayload(k: "ledger-month", month: part)))
+            }
         }
 
         let wanted = Set(desired.map(\.id))
         let puts = desired.filter { existing[$0.id] != $0.data }
         let removes = existing.keys.filter { !wanted.contains($0) }.sorted()
         return (puts, removes)
+    }
+
+    /// «2026-12» from a line's fingerprint «account:2026-12-21:amount:repeat»; nil when the line has no date.
+    static func month(of fp: String) -> String? {
+        let parts = fp.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count > 2 else { return nil }
+        let month = Array(parts[1].prefix(7))
+        guard month.count == 7, month.indices.allSatisfy({ $0 == 4 ? month[$0] == "-" : month[$0].isASCII && month[$0].isNumber }) else { return nil }
+        return String(month)
     }
 
     /// Оставляет прежнее место записи, если порядок не нарушен; новую вставляет между соседями.
@@ -181,6 +211,11 @@ public enum FinanceCloud {
             ledger.people = meta.people
             ledger.owners = meta.owners
             ledger.decisions = meta.decisions
+        }
+        for part in payloads.filter({ $0.p.k == "ledger-month" }).sorted(by: { $0.id < $1.id }) {
+            guard let month = part.p.month else { continue }
+            ledger.removed += month.removed
+            ledger.decisions.merge(month.decisions) { kept, _ in kept }
         }
         return FinanceState(
             version: 1,
