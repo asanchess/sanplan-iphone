@@ -139,7 +139,7 @@ jobs:
           recorder=$!
           sleep 2
           xcrun simctl launch --stderr="$PWD/artifacts/mascot/hide-log.txt" "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-mascot base --screenshot-hide
-          sleep 10
+          sleep 15
           kill -INT "$recorder"
           wait "$recorder" || true
       - name: Upload IPA and diagnostic logs

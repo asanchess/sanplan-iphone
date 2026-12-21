@@ -71,9 +71,10 @@ enum PetTrace {
         fputs(String(format: "%.2f ", Date().timeIntervalSince(start)) + text() + "\n", stderr)
     }
 
-    /// Counts the drawings of the hero per half second.
-    static func tick() {
+    /// Counts the drawings of the hero per half second; on the way, writes each drawing and where.
+    static func tick(_ moving: CGPoint?) {
         guard on else { return }
+        if let moving { note("at \(Int(moving.x)),\(Int(moving.y))") }
         let now = Int(Date().timeIntervalSince(start) * 2)
         if now != bucket {
             if bucket >= 0 { fputs(String(format: "%.1f drawn %d\n", Double(bucket) / 2, ticks), stderr) }
@@ -321,7 +322,8 @@ struct PetLayer: View {
             play(.wave)
             if ScreenshotRoute.mascotSkin != nil {
                 // Cloud pictures: the sheet of a tap, or the way behind the side and back; then nothing else moves the hero.
-                try? await Task.sleep(for: .seconds(2.5))
+                // The film hides once the start of the app is over, as a finger would.
+                try? await Task.sleep(for: .seconds(ScreenshotRoute.hides ? 6 : 2.5))
                 if ScreenshotRoute.hides {
                     hide(.right)
                     try? await Task.sleep(for: .seconds(2.5))
@@ -346,7 +348,7 @@ struct PetLayer: View {
         return TimelineView(.animation(minimumInterval: fast ? 1.0 / 60 : 1.0 / 12,
                                        paused: scenePhase != .active || covered || (reduceMotion && !fast))) { context in
             let p = position(at: context.date)
-            let _ = PetTrace.tick()
+            let _ = PetTrace.tick(fast ? p : nil)
             ZStack(alignment: .topLeading) {
                 hero(date: context.date)
                     .rotationEffect(.degrees(reduceMotion ? 0 : MascotEdge.lean(p.x, size: size.width, width: width)), anchor: .bottom)
