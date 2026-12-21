@@ -92,11 +92,13 @@ final class VaultCryptoTests: XCTestCase {
         let key = try VaultCrypto.unwrap(Fixture.envelope, recoveryText: Fixture.recoveryKey)
         XCTAssertEqual(key.withUnsafeBytes { Data($0) }.base64EncodedString(), Fixture.dataKey)
         let plain = try VaultCrypto.open(Fixture.c, key: key, collection: "notes", id: Fixture.id)
-        let note = try JSONDecoder().decode(NoteRecord.self, from: plain).note(id: Fixture.id)
-        XCTAssertEqual(note.text, "Пример заметки\n- [ ] пункт")
-        XCTAssertTrue(note.pinned)
+        struct Body: Decodable { var v: Int; var updatedAt: Int64; var data: NotePayload }
+        let note = try JSONDecoder().decode(Body.self, from: plain)
+        XCTAssertEqual(note.v, 1)
+        XCTAssertEqual(note.data.text, "Пример заметки\n- [ ] пункт")
+        XCTAssertTrue(note.data.pinned)
         XCTAssertEqual(note.updatedAt, 1762934400000)
-        XCTAssertEqual(note.createdAt, 1762930800000)
+        XCTAssertEqual(note.data.createdAt, 1762930800000)
     }
 
     func testWrapReproducesTheWebEnvelope() throws {
@@ -360,7 +362,7 @@ final class NotesStoreTests: XCTestCase {
         first.detach()
         XCTAssertTrue(first.notes.isEmpty)
 
-        let files = try FileManager.default.subpathsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".json") }
+        let files = try FileManager.default.subpathsOfDirectory(atPath: dir.path).filter { $0.hasSuffix("_vault.json") }
         let raw = try Data(contentsOf: dir.appendingPathComponent(files[0]))
         XCTAssertFalse(raw.contains(Data("Сохранится".utf8)), "The phone keeps ciphertext only")
 
@@ -370,6 +372,59 @@ final class NotesStoreTests: XCTestCase {
         let other = NotesStore(baseDirectory: dir)
         other.attach(account: "b@example.com", key: key, transport: nil)
         XCTAssertTrue(other.notes.isEmpty)
+    }
+
+    /// The file the notes store wrote before it moved onto VaultCollection opens unchanged: the owner's notes stay.
+    func testNotesSavedByTheOldStoreOpen() throws {
+        let key = SymmetricKey(size: .bits256)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        dirs.append(dir)
+        let folder = dir.appendingPathComponent(FinanceStore.accountFolderName("a@example.com"), isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = "8f0c2b1e-4a5d-4c3b-9e7f-1a2b3c4d5e6f"
+        let body = #"{"v":1,"updatedAt":2000,"data":{"text":"Старая заметка","pinned":true,"createdAt":1000}}"#
+        let c = try VaultCrypto.seal(Data(body.utf8), key: key, collection: "notes", id: id)
+        try Data(#"{"\#(id)":{"revision":3,"c":"\#(c)","dirty":false}}"#.utf8).write(to: folder.appendingPathComponent("notes_vault.json"))
+
+        let store = NotesStore(baseDirectory: dir)
+        store.attach(account: "a@example.com", key: key, transport: nil)
+        let note = try XCTUnwrap(store.note(id))
+        XCTAssertEqual(note.text, "Старая заметка")
+        XCTAssertTrue(note.pinned)
+        XCTAssertEqual(note.createdAt, 1000)
+        XCTAssertEqual(note.updatedAt, 2000)
+    }
+
+    func testPinOnAnotherDeviceMakesNoCopy() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        let phone = makeStore(), pc = makeStore()
+        phone.attach(account: "a@example.com", key: key, transport: server)
+        let id = try XCTUnwrap(phone.create(text: "Идея"))
+        await phone.sync()
+        pc.attach(account: "a@example.com", key: key, transport: server)
+        await pc.sync()
+
+        phone.togglePin(id)
+        pc.togglePin(id)
+        pc.togglePin(id)
+        await phone.sync()
+        await pc.sync()
+        XCTAssertEqual(pc.notes.map(\.text), ["Идея"])
+    }
+
+    func testUnreadableServerVersionKeepsTheLocalText() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        let phone = makeStore()
+        phone.attach(account: "a@example.com", key: key, transport: server)
+        let id = try XCTUnwrap(phone.create(text: "Черновик"))
+        await phone.sync()
+        let other = try VaultCrypto.seal(Data(#"{"v":1,"updatedAt":5,"data":{"text":"x","pinned":false,"createdAt":5}}"#.utf8),
+                                         key: SymmetricKey(size: .bits256), collection: "notes", id: id)
+        server.records[id] = VaultRemoteRecord(id: id, revision: 9, c: other, seq: 99)
+
+        phone.update(id, text: "Черновик с телефона")
+        await phone.sync()
+        XCTAssertEqual(phone.notes.map(\.text), ["Черновик с телефона"])
     }
 
     func testOrderingPinChecklistAndEmptyTextDeletes() throws {

@@ -124,6 +124,28 @@ final class VaultCollectionTests: XCTestCase {
         XCTAssertEqual(a.pendingCount, 0)
     }
 
+    /// A launch asks only for what changed since the saved place; an hour after the last full list everything comes again.
+    func testSavedPlaceOutlivesARestartAndAFullListRunsHourly() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        let first = store()
+        first.attach(account: "acc1", key: key, transport: server)
+        first.put(nil, Lift(title: "Жим", weight: 60, reps: 5))
+        await first.sync()
+        let place = first.syncCursor
+        XCTAssertGreaterThan(place, 0)
+        first.detach()
+
+        let relaunched = store()
+        relaunched.attach(account: "acc1", key: key, transport: server)
+        await relaunched.sync()
+        XCTAssertTrue(server.listedSince.last == .some(place), "\(server.listedSince)")
+        XCTAssertEqual(relaunched.items.map(\.data?.title), ["Жим"])
+
+        clock += 60 * 60 * 1000
+        await relaunched.sync()
+        XCTAssertTrue(server.listedSince.last == .some(nil), "an hour later the whole list comes again")
+    }
+
     /// A collection over the server's answer limit comes in pages; the phone asks until there is no more.
     func testListAsksPageAfterPage() async throws {
         var queries: [String] = []

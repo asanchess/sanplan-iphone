@@ -48,30 +48,6 @@ public struct Note: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// The encrypted record body (E2E-SYNC.md): {v, updatedAt, deleted?, data}.
-struct NoteRecord: Codable {
-    struct Data: Codable {
-        var text: String
-        var pinned: Bool
-        var createdAt: Int64
-    }
-    var v: Int
-    var updatedAt: Int64
-    var deleted: Bool?
-    var data: Data
-
-    init(_ note: Note) {
-        v = 1
-        updatedAt = note.updatedAt
-        deleted = note.deleted ? true : nil
-        data = Data(text: note.text, pinned: note.pinned, createdAt: note.createdAt)
-    }
-
-    func note(id: String) -> Note {
-        Note(id: id, text: data.text, pinned: data.pinned, createdAt: data.createdAt, updatedAt: updatedAt, deleted: deleted ?? false)
-    }
-}
-
 public enum NoteText {
     static let unchecked = "- [ ] "
     static let checked = "- [x] "
