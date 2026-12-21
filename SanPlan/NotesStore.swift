@@ -35,6 +35,8 @@ public final class NotesStore: ObservableObject {
     private var syncTask: Task<Void, Never>?
     private var isSyncing = false
     private var syncAgain = false
+    /// id → sealed content the server refused for good (400, 413); it waits for the next edit instead of stopping every note.
+    private var refused: [String: String] = [:]
     /// Bumped on every account change, so a sync started for one account never writes into another.
     private var generation = 0
     /// Highest server `seq` received; live sync asks only for records after it (0: everything).
@@ -92,6 +94,7 @@ public final class NotesStore: ObservableObject {
         all = [:]
         recentlyDeleted = nil
         unreadableCount = 0
+        refused = [:]
         syncCursor = 0
         syncState = .idle
         isSyncing = false
@@ -249,7 +252,8 @@ public final class NotesStore: ObservableObject {
                 try await pull(key: key, transport: transport, generation: started)
             } while syncAgain && generation == started
             guard generation == started else { return }
-            syncState = .idle
+            let stuck = refused.contains { cache[$0.key]?.dirty == true && cache[$0.key]?.c == $0.value }
+            syncState = stuck ? .offline("Одна заметка слишком большая: она осталась только на телефоне. Остальные синхронизированы.") : .idle
         } catch APIError.unauthorized {
             guard generation == started else { return }
             syncState = .offline("Войдите снова, чтобы заметки синхронизировались.")
@@ -261,8 +265,15 @@ public final class NotesStore: ObservableObject {
     }
 
     private func push(key: SymmetricKey, transport: any VaultTransport, generation started: Int) async throws {
-        for (id, entry) in cache where entry.dirty {
-            let result = try await transport.put(Self.collection, record: VaultRemoteRecord(id: id, revision: entry.revision, c: entry.c))
+        for (id, entry) in cache where entry.dirty && refused[id] != entry.c {
+            let result: VaultPutResult
+            do {
+                result = try await transport.put(Self.collection, record: VaultRemoteRecord(id: id, revision: entry.revision, c: entry.c))
+            } catch APIError.server(let status, _) where status == 400 || status == 413 {
+                guard generation == started else { return }
+                refused[id] = entry.c
+                continue
+            }
             guard generation == started else { return }
             guard var latest = cache[id] else { continue }
             switch result {

@@ -21,6 +21,12 @@ public enum GoalCloud {
     public static let metaRecordID = "g-meta-state"
     public static func goalRecordID(_ id: String) -> String { "g-\(id)" }
 
+    /// Default spheres without a week goal never create the record: on a phone that has not heard from the server
+    /// yet they would overwrite the account's spheres and week goal (the site does the same, src/goals-cloud.mjs `isBlankMeta`).
+    public static func isBlank(id: String, payload: GoalPayload) -> Bool {
+        id == metaRecordID && payload.spheres == GoalSphere.defaults && payload.weekGoal == nil
+    }
+
     /// Правило сервера (8–64 знака A-Z a-z 0-9 _ -).
     public static func isValidID(_ id: String) -> Bool {
         (8...64).contains(id.count) && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
@@ -249,6 +255,7 @@ public final class GoalStore: ObservableObject {
         if let local = localSnapshot(), !local.goals.isEmpty || local.spheres != GoalSphere.defaults {
             let stamp = local.savedAtMs ?? Int64(Date().timeIntervalSince1970 * 1000)
             let entries = GoalCloud.records(goals: local.goals, spheres: local.spheres, weekGoal: local.weekPick)
+                .filter { !GoalCloud.isBlank(id: $0.id, payload: $0.payload) }
                 .map { (id: $0.id, data: $0.payload, updatedAt: stamp) }
             _ = collection.importMany(entries)
             let synced = await collection.whenSynced()
@@ -266,7 +273,7 @@ public final class GoalStore: ObservableObject {
         guard let collection, collection.isAvailable else { return }
         let desired = GoalCloud.records(goals: goals, spheres: spheres, weekGoal: weekPick)
         let desiredIDs = Set(desired.map(\.id))
-        for entry in desired where collection.item(entry.id)?.data != entry.payload {
+        for entry in desired where collection.item(entry.id)?.data != entry.payload && !(collection.item(entry.id) == nil && GoalCloud.isBlank(id: entry.id, payload: entry.payload)) {
             _ = collection.put(entry.id, entry.payload)
         }
         for id in knownRecordIDs.subtracting(desiredIDs) { _ = collection.remove(id) }

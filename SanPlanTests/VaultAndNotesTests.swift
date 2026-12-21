@@ -21,6 +21,8 @@ final class MemoryVaultTransport: VaultTransport, @unchecked Sendable {
     var records: [String: VaultRemoteRecord] = [:]
     var failNext = false
     var failKeyFetch = false
+    /// Records the server refuses for good, as it does with one too big.
+    var refusedIDs: Set<String> = []
     private(set) var keyFetches = 0
     private(set) var adoptions = 0
     /// The `since` of every list call, in order.
@@ -66,6 +68,7 @@ final class MemoryVaultTransport: VaultTransport, @unchecked Sendable {
     func put(_ collection: String, record: VaultRemoteRecord) async throws -> VaultPutResult {
         try lock.withLock {
             if failNext { failNext = false; throw APIError.transport("offline") }
+            if refusedIDs.contains(record.id) { throw APIError.server(status: 413, message: "too big") }
             let current = records[record.id]
             guard (current?.revision ?? 0) == record.revision else { return .conflict(current: current) }
             counter += 1

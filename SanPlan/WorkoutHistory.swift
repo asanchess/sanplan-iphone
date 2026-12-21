@@ -41,6 +41,21 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         self.sets = sets
     }
 
+    private enum CodingKeys: String, CodingKey { case id, exerciseId, name, bodyweight, targetReps, perSide, sets }
+
+    /// Workouts the site saved before 21.12.2026 have no `id`, `bodyweight` or `perSide`; they still open,
+    /// with ids by position («e1», «e2»…, as the site writes them now).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? "e\((decoder.codingPath.last?.intValue ?? 0) + 1)"
+        exerciseId = try c.decodeIfPresent(String.self, forKey: .exerciseId)
+        name = try c.decode(String.self, forKey: .name)
+        bodyweight = try c.decodeIfPresent(Bool.self, forKey: .bodyweight) ?? false
+        targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)
+        perSide = try c.decodeIfPresent(Bool.self, forKey: .perSide) ?? false
+        sets = try c.decode([WorkoutRecordSet].self, forKey: .sets)
+    }
+
     public var doneSets: [WorkoutRecordSet] { sets.filter { $0.done } }
 }
 

@@ -246,6 +246,7 @@ public final class HabitStore: ObservableObject {
         if let local = localSnapshot(), !(local.habits.isEmpty && local.marks.isEmpty) {
             let stamp = local.savedAtMs ?? Int64(Date().timeIntervalSince1970 * 1000)
             let entries = HabitCloud.records(habits: local.habits, marks: local.marks, streak: local.streak)
+                .filter { !HabitCloud.isBlank($0) }
                 .map { (id: $0.id, data: $0.payload, updatedAt: stamp) }
             _ = collection.importMany(entries)
             let synced = await collection.whenSynced()
@@ -265,7 +266,7 @@ public final class HabitStore: ObservableObject {
         guard let collection, collection.isAvailable else { return }
         let desired = HabitCloud.records(habits: habits, marks: marks, streak: streakSettings)
         let desiredIDs = Set(desired.map(\.id))
-        for entry in desired where collection.item(entry.id)?.data != entry.payload {
+        for entry in desired where collection.item(entry.id)?.data != entry.payload && !(collection.item(entry.id) == nil && HabitCloud.isBlank(entry)) {
             _ = collection.put(entry.id, entry.payload)
         }
         for id in knownRecordIDs.subtracting(desiredIDs) { _ = collection.remove(id) }

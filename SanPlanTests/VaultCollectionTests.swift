@@ -124,6 +124,28 @@ final class VaultCollectionTests: XCTestCase {
         XCTAssertEqual(a.pendingCount, 0)
     }
 
+    /// One record the server refuses for good (too big) stays on the phone; the rest of the collection still syncs.
+    func testRefusedRecordDoesNotStopTheCollection() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        server.refusedIDs = ["t-too-big1"]
+        let a = store()
+        a.attach(account: "acc1", key: key, transport: server)
+        a.put("t-too-big1", Lift(title: "Большая", weight: 1, reps: 1))
+        a.put("t-normal-1", Lift(title: "Жим", weight: 80, reps: 5))
+        await a.sync()
+        XCTAssertNotNil(server.records["t-normal-1"])
+        XCTAssertNil(server.records["t-too-big1"])
+        XCTAssertEqual(a.syncState, .offline(a.refusedMessage))
+        XCTAssertEqual(a.pendingCount, 1)
+        // An edit makes it worth another try.
+        server.refusedIDs = []
+        a.put("t-too-big1", Lift(title: "Меньше", weight: 1, reps: 1))
+        await a.sync()
+        XCTAssertNotNil(server.records["t-too-big1"])
+        XCTAssertEqual(a.syncState, .idle)
+        XCTAssertEqual(a.pendingCount, 0)
+    }
+
     /// A big first upload takes longer than the wait's timeout; it must still count as synced while records keep
     /// arriving on the server (money migrations used to give up after 20 s and say «нет связи»).
     func testWhenSyncedKeepsWaitingWhileUploadProgresses() async throws {

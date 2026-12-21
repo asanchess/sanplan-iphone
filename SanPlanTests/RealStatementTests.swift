@@ -48,7 +48,7 @@ final class RealStatementTests: XCTestCase {
         let start = try XCTUnwrap(gold.periodStart)
         let opening = try XCTUnwrap(amount(#"Доступно на "# + start.suffix(2) + "." + start.dropFirst(5).prefix(2) + "." + start.dropFirst(2).prefix(2) + #":? ?\+ ?(\d[\d ]*,\d{2})"#, in: text), "начальный остаток Gold")
         let closing = try XCTUnwrap(gold.closingBalance)
-        XCTAssertEqual(opening + gold.transactions.reduce(0) { $0 + $1.amountMinor }, closing.amountMinor, "Gold: начало + операции = конец")
+        XCTAssertTrue(opening + gold.transactions.reduce(0) { $0 + $1.amountMinor } == closing.amountMinor, "Gold: начало + операции = конец")
     }
 
     func testKaspiDepositReadsEveryLineAndAddsUpToTheClosingBalance() throws {
@@ -59,7 +59,7 @@ final class RealStatementTests: XCTestCase {
         XCTAssertGreaterThan(deposit.transactions.count, 0)
         let opening = try XCTUnwrap(amount(#"Краткое содержание операций по депозиту:? На Депозите \d{2}\.\d{2}\.\d{2} (\d[\d ]*,\d{2})"#, in: text))
         let closing = try XCTUnwrap(deposit.closingBalance)
-        XCTAssertEqual(opening + deposit.transactions.reduce(0) { $0 + $1.amountMinor }, closing.amountMinor, "депозит: начало + операции = конец")
+        XCTAssertTrue(opening + deposit.transactions.reduce(0) { $0 + $1.amountMinor } == closing.amountMinor, "депозит: начало + операции = конец")
     }
 
     func testHalykReportReadsEveryRowAndMatchesItsHeaderTotals() throws {
@@ -118,8 +118,8 @@ final class RealStatementTests: XCTestCase {
         let card = try account(state, kind: "card", bank: "Kaspi")
         let dep = try account(state, kind: "deposit", bank: "Kaspi")
         let goldClose = try XCTUnwrap(gold.closingBalance), depClose = try XCTUnwrap(deposit.closingBalance)
-        XCTAssertEqual(FinanceLedger.balance(card, on: goldClose.date, in: state), goldClose.amountMinor, "остаток Gold = выписка")
-        XCTAssertEqual(FinanceLedger.balance(dep, on: depClose.date, in: state), depClose.amountMinor, "остаток депозита = выписка")
+        XCTAssertTrue(FinanceLedger.balance(card, on: goldClose.date, in: state) == goldClose.amountMinor, "остаток Gold = выписка")
+        XCTAssertTrue(FinanceLedger.balance(dep, on: depClose.date, in: state) == depClose.amountMinor, "остаток депозита = выписка")
 
         // Own transfers: both sides out of every total, each side paired with exactly one line, both ways.
         let byId = Dictionary(uniqueKeysWithValues: state.records.map { ($0.id, $0) })
@@ -152,7 +152,7 @@ final class RealStatementTests: XCTestCase {
         let again = try load([gold, report, deposit], into: edited, today: today)
         XCTAssertEqual(FinanceLedger.operationCount(again.records), total, "повторная загрузка без дублей")
         XCTAssertEqual(again.imports?.count, state.imports?.count, "старые загрузки заменены")
-        XCTAssertEqual(FinanceLedger.balance(try account(again, kind: "card", bank: "Kaspi"), on: goldClose.date, in: again), goldClose.amountMinor)
+        XCTAssertTrue(FinanceLedger.balance(try account(again, kind: "card", bank: "Kaspi"), on: goldClose.date, in: again) == goldClose.amountMinor, "сумма не совпала")
         XCTAssertEqual(again.records.filter { $0.pairedWith != nil }.count, state.records.filter { $0.pairedWith != nil }.count)
         let carried = again.records.filter { $0.category == "Подарки" && $0.note == "моё" }
         XCTAssertEqual(carried.count, 1, "категория и заметка владельца перенесены")
@@ -177,7 +177,7 @@ final class RealStatementTests: XCTestCase {
             XCTAssertEqual(FinanceLedger.operationCount(state.records), gold.transactions.count, "перекрытие без дублей")
             let card = try account(state, kind: "card", bank: "Kaspi")
             XCTAssertEqual(card.anchorDate, gold.closingBalance?.date, "остаток — из самой новой выписки")
-            XCTAssertEqual(FinanceLedger.balance(card, on: end, in: state), gold.closingBalance?.amountMinor)
+            XCTAssertTrue(FinanceLedger.balance(card, on: end, in: state) == gold.closingBalance?.amountMinor, "сумма не совпала")
         }
     }
 }

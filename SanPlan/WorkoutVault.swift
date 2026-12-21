@@ -167,6 +167,8 @@ public enum WorkoutVaultMigration {
     /// Символы вне A-Z a-z 0-9 _ - заменяются, длина укладывается в 8–64.
     public static func vaultID(for recordID: String) -> String {
         let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+        // The site saved workouts until 21.12.2026 under their vault id: «t-t-…» would be a second copy of the same one.
+        if recordID.hasPrefix("t-"), (8...64).contains(recordID.count), recordID.allSatisfy(allowed.contains) { return recordID }
         var body = String(recordID.map { allowed.contains($0) ? $0 : "_" })
         body = String(body.prefix(62))
         var id = "t-" + body
@@ -189,13 +191,15 @@ public enum WorkoutVaultMigration {
         for (vid, item) in vault {
             if item.deleted {
                 if let id = item.data?.id { byID[id] = nil }
-                else if vid.hasPrefix("t-") {
+                if vid.hasPrefix("t-") {
                     let tail = String(vid.dropFirst(2))
                     for key in byID.keys where vaultID(for: key) == vid || key == tail { byID[key] = nil }
                 }
                 continue
             }
             guard var remote = item.data else { continue }
+            // Saved by the site under the vault id: the same workout as the one this phone keeps under its own id.
+            if remote.id == vid, let mine = byID.keys.first(where: { $0 != vid && vaultID(for: $0) == vid }) { remote.id = mine }
             if let mine = byID[remote.id] { remote.healthId = mine.healthId }
             byID[remote.id] = remote
         }

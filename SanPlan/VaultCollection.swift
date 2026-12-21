@@ -87,6 +87,9 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     public var syncDelay: Duration = .milliseconds(1200)
     public var offlineMessage = "Нет связи. Данные сохранены на телефоне и уйдут позже."
     public var unauthorizedMessage = "Войдите снова, чтобы данные синхронизировались."
+    public var refusedMessage = "Одна запись слишком большая: она осталась только на телефоне. Остальное синхронизировано."
+    /// id → sealed content the server refused for good (400, 413). It waits for the next edit; before this one record stopped the whole collection.
+    private var refused: [String: String] = [:]
 
     public init(collection: String, policy: VaultConflictPolicy = .newest, idPrefix: String = "r",
                 fileManager: FileManager = .default, baseDirectory: URL? = nil,
@@ -141,6 +144,7 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
         cache = [:]
         all = [:]
         unreadableCount = 0
+        refused = [:]
         syncCursor = 0
         hasSynced = false
         syncState = .idle
@@ -297,9 +301,14 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
                 try await pull(key: key, transport: transport, generation: started)
             } while syncAgain && generation == started
             guard generation == started else { return }
-            syncState = .idle
             hasSynced = true
-            if pendingCount == 0 { answerWaiters(true) }
+            if refused.contains(where: { cache[$0.key]?.dirty == true && cache[$0.key]?.c == $0.value }) {
+                syncState = .offline(refusedMessage)
+                answerWaiters(false)
+            } else {
+                syncState = .idle
+                if pendingCount == 0 { answerWaiters(true) }
+            }
         } catch APIError.unauthorized {
             guard generation == started else { return }
             syncState = .offline(unauthorizedMessage)
@@ -318,8 +327,15 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     private func push(key: SymmetricKey, transport: any VaultTransport, generation started: Int) async throws {
         var unsaved = 0
         defer { if unsaved > 0, generation == started { saveCache() } }
-        for (id, entry) in cache where entry.dirty {
-            let result = try await transport.put(collection, record: VaultRemoteRecord(id: id, revision: entry.revision, c: entry.c))
+        for (id, entry) in cache where entry.dirty && refused[id] != entry.c {
+            let result: VaultPutResult
+            do {
+                result = try await transport.put(collection, record: VaultRemoteRecord(id: id, revision: entry.revision, c: entry.c))
+            } catch APIError.server(let status, _) where status == 400 || status == 413 {
+                guard generation == started else { return }
+                refused[id] = entry.c
+                continue
+            }
             guard generation == started else { return }
             progressMark &+= 1
             guard var latest = cache[id] else { continue }

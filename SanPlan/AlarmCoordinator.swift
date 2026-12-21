@@ -155,11 +155,11 @@ public final class LiveAlarmService: AlarmServiceProtocol, @unchecked Sendable {
     }
 
     public func schedule(id: UUID, configuration: AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>) async throws {
-        try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
     }
 
     public func cancel(id: UUID) async throws {
-        try await AlarmManager.shared.cancel(id: id)
+        try AlarmManager.shared.cancel(id: id)
     }
 }
 
