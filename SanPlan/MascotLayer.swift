@@ -256,30 +256,7 @@ struct PetLayer: View {
         ZStack(alignment: .topLeading) {
             let _ = PetTrace.state("shown \(heroShown) covered \(covered) tour \(tour.isActive) asking \(asking) keyboard \(keyboardUp) edge \(hiddenRaw) scene \(scenePhase)")
             if heroShown {
-                // Read once per body, not on every animation frame.
-                let isNight = night
-                if hiddenEdge == nil || move != nil {
-                    // 12 ticks a second are enough for 80 ms frames; standing needs them for the blink.
-                    TimelineView(.animation(minimumInterval: move == nil && effect == nil ? 1.0 / 12 : 1.0 / 60,
-                                            paused: scenePhase != .active || covered || (reduceMotion && move == nil && effect == nil))) { context in
-                        let p = position(at: context.date)
-                        let _ = PetTrace.tick()
-                        ZStack(alignment: .topLeading) {
-                            hero(date: context.date)
-                                .rotationEffect(.degrees(reduceMotion ? 0 : MascotEdge.lean(p.x, size: size.width, width: width)), anchor: .bottom)
-                                .offset(x: p.x, y: p.y)
-                            if isNight && hiddenEdge == nil {
-                                Text("z")
-                                    .font(DS.Fonts.text(16, .bold, relativeTo: .subheadline))
-                                    .foregroundColor(DS.Colors.textPrimary)
-                                    .offset(x: p.x + size.width * 0.8,
-                                            y: p.y + size.height * 0.2 - (reduceMotion ? 0 : CGFloat(sin(context.date.timeIntervalSinceReferenceDate * 2)) * 4))
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                    }
-                }
+                if hiddenEdge == nil || move != nil { walker(isNight: night) }
                 if let edge = hiddenEdge { peekView(edge) }
             }
         }
@@ -359,6 +336,33 @@ struct PetLayer: View {
                 tick += 1
             }
         }
+    }
+
+    /// The hero on its timeline. 12 ticks a second are enough for 80 ms frames; standing needs them for the blink.
+    /// A timeline whose rate changes while it runs stands still for about a third of a second (the cloud film of
+    /// 21.12.2026: the hero froze, then jumped to the side), so a move or an effect starts a new timeline at once.
+    private func walker(isNight: Bool) -> some View {
+        let fast = move != nil || effect != nil
+        return TimelineView(.animation(minimumInterval: fast ? 1.0 / 60 : 1.0 / 12,
+                                       paused: scenePhase != .active || covered || (reduceMotion && !fast))) { context in
+            let p = position(at: context.date)
+            let _ = PetTrace.tick()
+            ZStack(alignment: .topLeading) {
+                hero(date: context.date)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : MascotEdge.lean(p.x, size: size.width, width: width)), anchor: .bottom)
+                    .offset(x: p.x, y: p.y)
+                if isNight && hiddenEdge == nil {
+                    Text("z")
+                        .font(DS.Fonts.text(16, .bold, relativeTo: .subheadline))
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .offset(x: p.x + size.width * 0.8,
+                                y: p.y + size.height * 0.2 - (reduceMotion ? 0 : CGFloat(sin(context.date.timeIntervalSinceReferenceDate * 2)) * 4))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .id(fast)
     }
 
     private func hero(date: Date) -> some View {
@@ -501,6 +505,10 @@ struct PetLayer: View {
                 .frame(width: peek.width, height: peek.height, alignment: .leading)
                 .scaleEffect(x: edge == .left ? 1 : -1)
                 .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+                // Drawn once, like the hero: the spring only moves the picture.
+                .padding(10)
+                .drawingGroup()
+                .padding(-10)
                 // A small hero is narrower than a finger.
                 .contentShape(Rectangle().inset(by: -8))
         }
