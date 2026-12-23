@@ -270,7 +270,51 @@ struct PetLayer: View {
 
     // MARK: Body
 
+    // In three parts: as one expression it was too much for the compiler on a slower Mac.
     var body: some View {
+        watching
+            .onChange(of: visible) { _, _ in
+                reset()
+                settling += 1
+            }
+            .onChange(of: tour.isActive) { _, active in
+                reset()
+                if !active { settling += 1 }
+            }
+            .onChange(of: center.reaction) { _, new in
+                if let new { react(new.event) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // A call or the app switcher cancels a drag without ending it.
+                if phase != .active, grab != nil {
+                    reset()
+                    settling += 1
+                }
+                if phase == .active { play(.wave) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+            .task(id: settling) { await lookAround() }
+            .task { await live() }
+    }
+
+    private var watching: some View {
+        stage
+            .onChange(of: tick) { _, _ in wander() }
+            .onChange(of: ledges.tick) { _, _ in ledgeMoved() }
+            .onChange(of: tab, initial: true) { _, new in
+                ledges.show(new)
+                // The question was about the other screen.
+                asking = false
+                settling += 1
+            }
+            .onChange(of: covered) { _, now in if !now { settling += 1 } }
+            .onChange(of: keyboardUp) { _, up in
+                if up { reset() } else { settling += 1 }
+            }
+    }
+
+    private var stage: some View {
         ZStack(alignment: .topLeading) {
             let _ = PetTrace.state("shown \(heroShown) covered \(covered) tour \(tour.isActive) asking \(asking) keyboard \(keyboardUp) edge \(hiddenRaw) scene \(scenePhase)")
             if heroShown {
@@ -295,77 +339,46 @@ struct PetLayer: View {
                 show(false)
             }
         }
-        .onChange(of: tick) { _, _ in wander() }
-        .onChange(of: ledges.tick) { _, _ in ledgeMoved() }
-        .onChange(of: tab, initial: true) { _, new in
-            ledges.show(new)
-            // The question was about the other screen.
-            asking = false
-            settling += 1
-        }
-        .onChange(of: covered) { _, now in if !now { settling += 1 } }
-        .onChange(of: keyboardUp) { _, up in
-            if up { reset() } else { settling += 1 }
-        }
-        .onChange(of: visible) { _, _ in
-            reset()
-            settling += 1
-        }
-        .onChange(of: tour.isActive) { _, active in
-            reset()
-            if !active { settling += 1 }
-        }
-        .onChange(of: center.reaction) { _, new in
-            if let new { react(new.event) }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // A call or the app switcher cancels a drag without ending it.
-            if phase != .active, grab != nil {
-                reset()
-                settling += 1
+    }
+
+    private func lookAround() async {
+        // The new screen rises in, the list slows down: look around when all of it has stopped.
+        repeat { try? await Task.sleep(for: .milliseconds(450)) } while !ledges.quiet && !Task.isCancelled
+        guard !Task.isCancelled, free, move == nil else { return }
+        if !onBlock {
+            // A new section, not seen yet: the look would hold up the fingers right after its change.
+            // Down to the bar first, and a look around when nobody is in a hurry.
+            if remembered == nil {
+                land()
+                repeat { try? await Task.sleep(for: .seconds(1.6)) } while !ledges.quiet && !Task.isCancelled
+                guard !Task.isCancelled, free, move == nil else { return }
             }
-            if phase == .active { play(.wave) }
+            settle()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        .task(id: settling) {
-            // The new screen rises in, the list slows down: look around when all of it has stopped.
-            repeat { try? await Task.sleep(for: .milliseconds(450)) } while !ledges.quiet && !Task.isCancelled
-            guard !Task.isCancelled, free, move == nil else { return }
-            if !onBlock {
-                // A new section, not seen yet: the look would hold up the fingers right after its change.
-                // Down to the bar first, and a look around when nobody is in a hurry.
-                if remembered == nil {
-                    land()
-                    repeat { try? await Task.sleep(for: .seconds(1.6)) } while !ledges.quiet && !Task.isCancelled
-                    guard !Task.isCancelled, free, move == nil else { return }
-                }
-                settle()
-            }
-            if let event = owed {
-                owed = nil
-                react(event)
-            }
+        if let event = owed {
+            owed = nil
+            react(event)
         }
-        .task {
-            play(.wave)
-            if ScreenshotRoute.mascotSkin != nil {
-                // Cloud pictures: the sheet of a tap, or the way behind the side and back; then nothing else moves the hero.
-                // The film hides once the start of the app is over, as a finger would.
-                try? await Task.sleep(for: .seconds(ScreenshotRoute.hides ? 6 : 2.5))
-                if ScreenshotRoute.hides {
-                    hide(.right)
-                    try? await Task.sleep(for: .seconds(2.5))
-                    recall()
-                } else if hiddenEdge == nil {
-                    tapped()
-                }
-                return
+    }
+
+    private func live() async {
+        play(.wave)
+        if ScreenshotRoute.mascotSkin != nil {
+            // Cloud pictures: the sheet of a tap, or the way behind the side and back; then nothing else moves the hero.
+            // The film hides once the start of the app is over, as a finger would.
+            try? await Task.sleep(for: .seconds(ScreenshotRoute.hides ? 6 : 2.5))
+            if ScreenshotRoute.hides {
+                hide(.right)
+                try? await Task.sleep(for: .seconds(2.5))
+                recall()
+            } else if hiddenEdge == nil {
+                tapped()
             }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(6.5))
-                tick += 1
-            }
+            return
+        }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(6.5))
+            tick += 1
         }
     }
 
