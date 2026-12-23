@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "ex-crunch.png",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
