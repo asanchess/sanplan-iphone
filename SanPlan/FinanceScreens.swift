@@ -34,7 +34,9 @@ public struct FinanceScreen: View {
     // Composer & stats
     @FocusState private var composerFocused: Bool
     /// The «+» of the bar opens and closes the field; the words in it stay either way.
-    @Binding private var fieldOpen: Bool
+    /// A value and an action, not a binding: a computed binding counts as new at every section change and rebuilt the whole screen.
+    private let fieldOpen: Bool
+    private let setField: (Bool) -> Void
     @State private var horizonDays: Int = 30
     @State private var recordToDelete: FinanceRecord? = nil
     @State private var recordToEdit: FinanceRecord? = nil
@@ -72,14 +74,15 @@ public struct FinanceScreen: View {
 
     @Environment(\.sectionAccent) private var accent
 
-    public init(store: FinanceStore, inputs: InputDrafts, dictation: SpeechDictation, vault: VaultKeySession, client: APIClient? = nil, showSettings: Binding<Bool>, fieldOpen: Binding<Bool> = .constant(true)) {
+    public init(store: FinanceStore, inputs: InputDrafts, dictation: SpeechDictation, vault: VaultKeySession, client: APIClient? = nil, showSettings: Binding<Bool>, fieldOpen: Bool = true, setField: @escaping (Bool) -> Void = { _ in }) {
         self.store = store
         self.inputs = inputs
         self.dictation = dictation
         self.vault = vault
         self.client = client
         self._showSettings = showSettings
-        self._fieldOpen = fieldOpen
+        self.fieldOpen = fieldOpen
+        self.setField = setField
     }
 
     /// Gregorian day in Qyzylorda whatever calendar the phone uses.
@@ -520,7 +523,7 @@ public struct FinanceScreen: View {
                 Text("Kaspi и Halyk в PDF, можно несколько сразу. Файлы читаются на телефоне и никуда не отправляются.")
                     .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                     .foregroundColor(DS.Colors.textSecondary)
-                MoneyTextButton("Записать трату или доход словами") { fieldOpen = true }
+                MoneyTextButton("Записать трату или доход словами") { setField(true) }
                     .accessibilityIdentifier("money-first-record")
             }
             .frame(maxWidth: .infinity)
@@ -783,7 +786,7 @@ public struct FinanceScreen: View {
             // What was just added shows in the feed, and first in «Добавлено вручную».
             self.tab = .operations
             inputs.clear(.money)
-            fieldOpen = false
+            setField(false)
             self.sourceText = ""
             self.kindHint = ""
             self.sourceHint = ""

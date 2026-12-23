@@ -7,7 +7,8 @@ public struct TodayScreen: View {
     @ObservedObject var plans: PlanStore
     @ObservedObject var finance: FinanceStore
     @ObservedObject var workouts: WorkoutStore
-    @Binding var selectedTab: MainTab
+    /// Not a binding to the open section: that one redrew the whole screen at every section change.
+    var onOpenWorkout: () -> Void
     @Binding var showSettings: Bool
     /// Notes feed the week summary and the streak; nil until the root view passes them.
     var notes: NotesStore? = nil
@@ -243,7 +244,7 @@ public struct TodayScreen: View {
 
     private func heroOpen(_ hero: TodayHero) {
         switch hero.kind {
-        case .activeWorkout, .workout, .nextWorkout: selectedTab = .workout
+        case .activeWorkout, .workout, .nextWorkout: onOpenWorkout()
         case .plan: open(.plansAll)
         case .empty: onAddPlan()
         }

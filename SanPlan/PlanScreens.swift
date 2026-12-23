@@ -23,7 +23,9 @@ public struct PlanScreen: View {
     private let habitsRequest: Int
 
     /// The «+» of the bar opens and closes the field; the words in it stay either way.
-    @Binding private var fieldOpen: Bool
+    /// A value and an action, not a binding: a computed binding counts as new at every section change and rebuilt the whole screen.
+    private let fieldOpen: Bool
+    private let setField: (Bool) -> Void
     @State private var viewMode: ViewMode = .day
     /// «Готово · 2» of the day is unfolded.
     @State private var showsDone = false
@@ -67,7 +69,8 @@ public struct PlanScreen: View {
         weekRatings: [WeekReview] = [],
         goalsRequest: Int = 0,
         habitsRequest: Int = 0,
-        fieldOpen: Binding<Bool> = .constant(true)
+        fieldOpen: Bool = true,
+        setField: @escaping (Bool) -> Void = { _ in }
     ) {
         self.store = store
         self.recorder = recorder
@@ -81,7 +84,8 @@ public struct PlanScreen: View {
         self.weekRatings = weekRatings
         self.goalsRequest = goalsRequest
         self.habitsRequest = habitsRequest
-        self._fieldOpen = fieldOpen
+        self.fieldOpen = fieldOpen
+        self.setField = setField
     }
 
     private var isDemo: Bool { ScreenshotRoute.demoData }
@@ -1013,7 +1017,7 @@ public struct PlanScreen: View {
     private func cancelPreview() {
         if !previewSource.isEmpty && inputs.plans.isEmpty {
             inputs.edit(previewSource, for: .plans)
-            fieldOpen = true
+            setField(true)
         }
         clearPreview()
     }
@@ -1063,7 +1067,7 @@ public struct PlanScreen: View {
         parseNotice = nil
         let text = inputs.take(.plans)
         guard !text.isEmpty else { return }
-        fieldOpen = false
+        setField(false)
         switch section {
         case .plans:
             Task {
@@ -1071,7 +1075,7 @@ public struct PlanScreen: View {
                 // Nothing was read: the words go back into the field instead of being lost.
                 if !read && inputs.plans.isEmpty {
                     inputs.edit(text, for: .plans)
-                    fieldOpen = true
+                    setField(true)
                 }
             }
         case .habits:
@@ -1081,7 +1085,7 @@ public struct PlanScreen: View {
                 previewSource = text
             } else {
                 inputs.edit(text, for: .plans)
-                fieldOpen = true
+                setField(true)
                 parseNotice = "Не понял привычку. Например: «вода 8 стаканов в день»."
             }
         case .goals:
@@ -1092,7 +1096,7 @@ public struct PlanScreen: View {
                 previewSource = text
             } else {
                 inputs.edit(text, for: .plans)
-                fieldOpen = true
+                setField(true)
                 parseNotice = "Не понял цель. Например: «накопить 500 000 ₸ к июню»."
             }
         }

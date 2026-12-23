@@ -516,7 +516,7 @@ public struct RootView: View {
                 plans: model.plans,
                 finance: model.finance,
                 workouts: model.workouts,
-                selectedTab: $selectedTab,
+                onOpenWorkout: { selectedTab = .workout },
                 showSettings: $showSettingsSheet,
                 notes: model.notes,
                 reviewsVault: model.reviewsVault,
@@ -546,7 +546,8 @@ public struct RootView: View {
                 weekRatings: model.reviews.weeks,
                 goalsRequest: goalsRequest,
                 habitsRequest: habitsRequest,
-                fieldOpen: fieldBinding(.plans)
+                fieldOpen: openField == .plans,
+                setField: { setField(.plans, $0) }
             )
             .keyboardDismissBar()
         case .notes:
@@ -559,7 +560,7 @@ public struct RootView: View {
             )
             .keyboardDismissBar()
         case .money:
-            FinanceScreen(store: model.finance, inputs: model.inputs, dictation: model.dictation, vault: model.vault, client: isScreenshotSignedInMode ? nil : model.auth.client, showSettings: $showSettingsSheet, fieldOpen: fieldBinding(.money))
+            FinanceScreen(store: model.finance, inputs: model.inputs, dictation: model.dictation, vault: model.vault, client: isScreenshotSignedInMode ? nil : model.auth.client, showSettings: $showSettingsSheet, fieldOpen: openField == .money, setField: { setField(.money, $0) })
                 .keyboardDismissBar()
         case .workout:
             WorkoutTab(store: model.workouts, showSettings: $showSettingsSheet)
@@ -599,12 +600,10 @@ public struct RootView: View {
         }
     }
 
-    private func fieldBinding(_ tab: MainTab) -> Binding<Bool> {
-        Binding(get: { openField == tab }, set: { open in
-            // A late answer for another section must not close the field of the one on screen.
-            guard tab == selectedTab else { return }
-            withAnimation(DS.Motion.quick) { openField = open ? tab : nil }
-        })
+    private func setField(_ tab: MainTab, _ open: Bool) {
+        // A late answer for another section must not close the field of the one on screen.
+        guard tab == selectedTab else { return }
+        withAnimation(DS.Motion.quick) { openField = open ? tab : nil }
     }
 
     private func openCapture() {
