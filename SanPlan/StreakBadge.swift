@@ -50,7 +50,7 @@ struct StreakBadge: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Hidden tabs stay mounted: the endless pulse would keep redrawing them, so it rests until the tab is shown.
-    @Environment(\.tabIsActive) private var tabIsActive
+    @TabIsActive private var tabIsActive
     @State private var pulse = false
 
     private var tier: StreakTier { StreakTier.of(count) }

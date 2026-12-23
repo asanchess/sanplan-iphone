@@ -776,7 +776,7 @@ public struct KeyboardDismissBar: ViewModifier {
     @StateObject private var channel = KeyboardBarChannel()
     @Environment(\.sectionAccent) private var accent
     /// All five sections are kept ready: without this each would lay its own bar under the one on the screen.
-    @Environment(\.tabIsActive) private var tabIsActive
+    @TabIsActive private var tabIsActive
 
     private var tools: KeyboardBarTools? { channel.tools }
 

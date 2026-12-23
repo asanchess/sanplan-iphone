@@ -194,7 +194,22 @@ public enum PlanDomain {
         return result
     }
 
+    private static let epochLock = NSLock()
+    nonisolated(unsafe) private static var epochs: [String: Int64] = [:]
+
+    /// The answer never changes for the same words, and a day's list asks for it several times per plan.
     public static func zonedEpoch(dateStr: String, timeStr: String, timeZone: String) -> Int64? {
+        let key = "\(dateStr) \(timeStr) \(timeZone)"
+        if let known = epochLock.withLock({ epochs[key] }) { return known }
+        guard let epoch = parsedEpoch(dateStr: dateStr, timeStr: timeStr, timeZone: timeZone) else { return nil }
+        epochLock.withLock {
+            if epochs.count > 5000 { epochs = [:] }
+            epochs[key] = epoch
+        }
+        return epoch
+    }
+
+    private static func parsedEpoch(dateStr: String, timeStr: String, timeZone: String) -> Int64? {
         guard dateStr.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return nil }
         guard timeStr.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil else { return nil }
         guard let tz = TimeZone(identifier: timeZone) else { return nil }

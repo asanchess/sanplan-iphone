@@ -136,6 +136,13 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertEqual(ledges.lastFrame.minY, 60, "the last place is kept, so the hero does not fall at once")
     }
 
+    func testOnlyTheOpenSectionAnswers() {
+        XCTAssertTrue(TabIsActive.isOpen(.plans, open: .plans))
+        XCTAssertFalse(TabIsActive.isOpen(.plans, open: .today))
+        XCTAssertTrue(TabIsActive.isOpen(nil, open: .today), "sheets of the root belong to no section")
+        XCTAssertTrue(TabIsActive.isOpen(.today, open: nil), "before the first section is up")
+    }
+
     func testStandsOnlyOnTheOpenSection() {
         let ledges = MascotLedges()
         let day = UUID(), sum = UUID()

@@ -46,7 +46,7 @@ jobs:
             sleep 3
             echo "== $1"; grep -E '^[0-9] ' "artifacts/$1.txt" || true
           }
-          run warm; run loose --screenshot-sections-loose; run grouped; run loose-no-pet --screenshot-sections-loose --no-pet; run grouped-no-pet --no-pet
+          run warm; run all; run no-pet --no-pet
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -56,7 +56,7 @@ jobs:
   build:
     if: ${{ inputs.only != 'sections' }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Take Xcode 26 on the older Mac

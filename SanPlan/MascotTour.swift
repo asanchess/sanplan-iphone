@@ -394,7 +394,7 @@ private struct TourTargetModifier: ViewModifier {
     }
     let id: String
     @ObservedObject private var center = TourCenter.shared
-    @Environment(\.tabIsActive) private var tabIsActive
+    @TabIsActive private var tabIsActive
     @Environment(\.tourScrollProxy) private var scrollProxy
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var owner = UUID()

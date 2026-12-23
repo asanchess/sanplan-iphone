@@ -322,7 +322,7 @@ public struct RootView: View {
             DS.Colors.canvas.ignoresSafeArea()
             ForEach(sections.visibleTabs) { tab in
                 if mounted.contains(tab) || tab == selectedTab {
-                    TabStage(isActive: tab == selectedTab, side: side(of: tab)) {
+                    TabStage(isActive: tab == selectedTab, side: side(of: tab), keyboard: keyboardVisible) {
                         StableScreen(inputs: inputs(for: tab)) { screen(for: tab) }.equatable()
                     }
                         .environment(\.sectionTab, tab)
@@ -440,6 +440,7 @@ public struct RootView: View {
             }
         }
         .onChange(of: selectedTab, initial: true) { _, tab in
+            OpenSection.shared.tab = tab
             if !mounted.contains(tab) { mounted.insert(tab) }
             // An unfinished phrase is on screen when the person comes back to it.
             if openField != tab { openField = hasWords(tab) ? tab : nil }

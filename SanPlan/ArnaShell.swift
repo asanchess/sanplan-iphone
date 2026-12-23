@@ -223,36 +223,55 @@ struct TabStage<Content: View>: View {
     let isActive: Bool
     /// -1 or 1 for a section to the left or right of the open one in the bar: it waits there and comes in from there.
     let side: CGFloat
+    let keyboard: Bool
     let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(isActive: Bool, side: CGFloat, @ViewBuilder content: () -> Content) {
+    init(isActive: Bool, side: CGFloat, keyboard: Bool, @ViewBuilder content: () -> Content) {
         self.isActive = isActive
         self.side = side
+        self.keyboard = keyboard
         self.content = content()
     }
 
     var body: some View {
-        page
+        content
+            // The whole section as one picture to fade and slide. Without the group every text, icon and edge in it got
+            // its own new opacity and place in each frame; a scroll moves one layer, and it never stuttered.
+            .compositingGroup()
             // Only these two move; nothing inside the section is animated along.
             .animation(isActive ? DS.Motion.appear : DS.Motion.leave) { $0.opacity(isActive ? 1 : 0) }
             .animation(isActive ? DS.Motion.page : DS.Motion.leave) {
                 $0.modifier(PageSlide(x: isActive || reduceMotion ? 0 : side * 28).ignoredByLayout())
             }
-            // A section nobody sees does not squeeze itself for the keyboard of the open one.
-            .ignoresSafeArea(.keyboard, edges: isActive ? [] : .bottom)
+            // A section nobody sees does not squeeze itself for the keyboard of the open one. Without a keyboard
+            // nothing changes here: other edges on every section change laid both sections out anew.
+            .ignoresSafeArea(.keyboard, edges: keyboard && !isActive ? .bottom : [])
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
-            .environment(\.tabIsActive, isActive)
             .zIndex(isActive ? 1 : 0)
     }
+}
 
-    /// The whole section as one picture to fade and slide. Without the group every text, icon and edge in it got
-    /// its own new opacity and place in each frame; a scroll moves one layer, and it never stuttered.
-    @ViewBuilder
-    private var page: some View {
-        if ScreenshotRoute.looseSections { content } else { content.compositingGroup() }
-    }
+/// The section on the screen. One object for the app's whole life and not an environment value: any new value in the
+/// environment makes SwiftUI work out every colour below it again and redraw each edge and glow, and with two sections
+/// at once that was the stutter of a section change.
+@MainActor @Observable
+final class OpenSection {
+    static let shared = OpenSection()
+    /// nil until the first section is up.
+    var tab: MainTab?
+}
+
+/// False in a tab kept alive in the background: its «+» and shortcuts must not answer. True outside the five sections.
+@MainActor @propertyWrapper
+struct TabIsActive: DynamicProperty {
+    @Environment(\.sectionTab) private var section
+    @Environment(\.tabIsActive) private var allowed
+
+    var wrappedValue: Bool { allowed && Self.isOpen(section, open: OpenSection.shared.tab) }
+
+    nonisolated static func isOpen(_ section: MainTab?, open: MainTab?) -> Bool { section == nil || open == nil || section == open }
 }
 
 private struct TabIsActiveKey: EnvironmentKey { static let defaultValue = true }
@@ -273,7 +292,8 @@ extension EnvironmentValues {
         set { self[SectionTabKey.self] = newValue }
     }
 
-    /// False for a tab kept alive in the background: its «+» and shortcuts must not answer.
+    /// False for a copy of a section's views elsewhere, as on the mascot's cards. Views read `@TabIsActive`, never this,
+    /// and nothing may change it while the app runs (see `OpenSection`).
     var tabIsActive: Bool {
         get { self[TabIsActiveKey.self] }
         set { self[TabIsActiveKey.self] = newValue }
@@ -282,7 +302,7 @@ extension EnvironmentValues {
 
 private struct ShellRoot: ViewModifier {
     @Environment(\.shellBarInset) private var inset
-    @Environment(\.tabIsActive) private var tabIsActive
+    @TabIsActive private var tabIsActive
 
     func body(content: Content) -> some View {
         content
