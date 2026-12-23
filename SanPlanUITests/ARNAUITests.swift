@@ -538,9 +538,17 @@ final class ARNAUITests: XCTestCase {
         launch(tab: 0, extra: ["--screenshot-demo-data"], pet: true)
         let pet = app.descendants(matching: .any)["pet"]
         XCTAssertTrue(pet.waitForExistence(timeout: 15), "No mascot")
-        func finger() -> XCUICoordinate { pet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)) }
+        // Each move draws the hero anew and for that moment the element has no frame, so its place is read once per touch.
+        func finger() -> XCUICoordinate {
+            var frame = CGRect.null
+            _ = waitUntil(2) { frame = pet.exists ? pet.frame : .null; return !frame.isEmpty && !frame.isInfinite }
+            return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.minY + frame.height * 0.75))
+        }
         // Short pulls with no pause between them fall on the starts and ends of its moves.
-        for _ in 1...4 { finger().press(forDuration: 0.01, thenDragTo: finger().withOffset(CGVector(dx: 0, dy: -24))) }
+        for _ in 1...4 {
+            let start = finger()
+            start.press(forDuration: 0.01, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -24)))
+        }
         XCTAssertTrue(waitUntil(5) { pet.exists }, "The hero went away")
         // It stands again, where it was put.
         Thread.sleep(forTimeInterval: 4)
@@ -553,6 +561,62 @@ final class ARNAUITests: XCTestCase {
         assertPlansVisible()
         exactButton("Профиль и настройки").tap()
         XCTAssertTrue(exactButton("Закрыть профиль").waitForExistence(timeout: 5), "The hero took a tap meant for the screen")
+    }
+
+    /// The day under the pencil: its exercises unfold, take another picture, join into one set, and one tap does the whole set.
+    @MainActor
+    func test20_TwoExercisesShareASet() {
+        launch(tab: 3, extra: ["--screenshot-demo-data", "--screenshot-screen", "workout-plan"])
+        func keep(_ name: String) {
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = name
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        let unfold = exactButton("Показать упражнения")
+        XCTAssertTrue(unfold.waitForExistence(timeout: 15), "No day card")
+        unfold.tap()
+        XCTAssertTrue(text("В одном подходе · 3 круга").waitForExistence(timeout: 5), "The shared set is not marked in the day")
+        keep("training-day")
+
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Изменить: Грудь + трицепс'")).firstMatch.tap()
+        let title = app.textFields["workout-day-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "The pencil did not open the day")
+        let join = app.buttons["workout-join-1"]
+        XCTAssertTrue(join.label.hasPrefix("Делать в одном подходе"), "Two exercises stand apart at first: \(join.label)")
+        join.tap()
+        XCTAssertTrue(waitUntil(5) { join.label.hasPrefix("Разделить") }, "The exercises were not joined")
+        keep("training-editor")
+
+        app.buttons.matching(identifier: "icon-pick").firstMatch.tap()
+        let search = app.textFields["icon-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "The pictures did not open")
+        keep("training-icons")
+        app.buttons["icon-done"].tap()
+        XCTAssertTrue(waitUntil(5) { !search.exists }, "«Готово» did not close the pictures")
+        exactButton("Готово").tap()
+
+        let start = exactButton("Начать тренировку")
+        scrollTo(start)
+        start.tap()
+        let startNow = button("Начать сейчас")
+        if startNow.waitForExistence(timeout: 3), startNow.isHittable { startNow.tap() }
+        XCTAssertTrue(text("Рабочий подход").waitForExistence(timeout: 15), "Working set did not start")
+        XCTAssertTrue(text("1. Жим лёжа").exists && text("2. Жим гантелей под углом").exists, "Both exercises should be on the screen")
+        keep("training-shared-set")
+        button("Подход сделан, отдых").tap()
+        XCTAssertTrue(waitUntil(20) {
+            self.dismissSystemAlertIfPresent(timeout: 0.5)
+            return self.text("Отдых").exists
+        }, "One tap should finish the whole set and start the rest")
+        dismissSystemAlertIfPresent(timeout: 8)
+        button("Пропустить отдых").tap()
+        XCTAssertTrue(text("1. Жим лёжа").waitForExistence(timeout: 5) && text("2. Жим гантелей под углом").exists, "The next round should hold both again")
+        finishWorkoutEarly()
+        XCTAssertTrue(text("Тренировка завершена").waitForExistence(timeout: 5), "Summary did not appear after finishing")
+        let close = exactButton("Готово")
+        scrollTo(close)
+        close.tap()
     }
 
     /// A request becomes a card; nothing is saved before «Создать», and «Отменить» takes it back.
