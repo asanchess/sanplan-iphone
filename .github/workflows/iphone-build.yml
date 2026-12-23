@@ -122,6 +122,19 @@ jobs:
           ask ask-answer --screenshot-tab 1 --screenshot-screen money-overview --screenshot-ask "Как назвать счёт?"
           ask ask-phone --screenshot-tab 1 --screenshot-screen money-overview --screenshot-ask "Сколько у меня денег?"
           ask ask-workout --screenshot-tab 3 --screenshot-screen workout-plan
+          # Every card the mascot offers; MascotDemo.swift picks the answer by a word of the question.
+          ask card-plan --screenshot-tab 2 --screenshot-ask "Запиши к стоматологу на 9"
+          ask card-habit --screenshot-tab 2 --screenshot-ask "Создай привычку читать"
+          ask card-goal --screenshot-tab 2 --screenshot-ask "Создай цель выучить 500 слов"
+          ask card-note --screenshot-tab 4 --screenshot-ask "Создай заметку с покупками"
+          ask card-change --screenshot-tab 2 --screenshot-ask "Перенеси тренировку"
+          ask card-choose --screenshot-tab 2 --screenshot-ask "Сдвинь встречу"
+          ask card-delete --screenshot-tab 2 --screenshot-ask "Удали тренировку"
+          ask card-exercise --screenshot-tab 3 --screenshot-ask "Чем накачать грудь?"
+          ask card-program --screenshot-tab 3 --screenshot-ask "Собери мне программу"
+          ask card-balance --screenshot-tab 3 --screenshot-ask "Какие мышцы отстают?"
+          ask card-swap --screenshot-tab 3 --screenshot-active-workout working --screenshot-ask "Что вместо жима лёжа?"
+          ask ask-training --screenshot-tab 3 --screenshot-ask "Сколько отдыхать между подходами?"
           xcrun simctl ui "$simulator" appearance light
           ask ask-light --screenshot-tab 1 --screenshot-screen money-overview
           xcrun simctl ui "$simulator" appearance dark

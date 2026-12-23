@@ -294,6 +294,12 @@ public struct RootView: View {
         AskData.current(plans: model.plans, finance: model.finance, workouts: model.workouts)
     }
 
+    /// What the mascot reads and, after a tap on its card, writes. Money is not here.
+    private var mascotStores: MascotStores {
+        MascotStores(ask: askData, plans: model.plans, workouts: model.workouts, notes: model.notes,
+                     habits: HabitStore.shared, goals: GoalStore.shared, icons: IconStore.shared)
+    }
+
     private var mainTabsView: some View {
         ZStack {
             DS.Colors.canvas.ignoresSafeArea()
@@ -316,7 +322,7 @@ public struct RootView: View {
         .overlay {
             GeometryReader { proxy in
                 PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture,
-                         inputs: model.inputs, dictation: model.dictation, askData: askData)
+                         inputs: model.inputs, dictation: model.dictation, stores: mascotStores)
             }
         }
         .overlay(alignment: .bottom) {

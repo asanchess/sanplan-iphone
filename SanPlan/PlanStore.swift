@@ -456,9 +456,14 @@ public final class PlanStore: ObservableObject {
     public func moveOpenToTomorrow(_ ids: [String]) async -> Bool {
         let moved = PlanSummary.movedToNextDay(plans: plans, ids: ids)
         guard !moved.isEmpty else { return true }
+        return await savePlans(moved, keepConflicts: true)
+    }
+
+    /// Saves these plans past the drafts: moving to tomorrow, the mascot's cards. False: `errorMessage` says why.
+    public func savePlans(_ items: [PlanItem], keepConflicts: Bool) async -> Bool {
         let started = generation
         do {
-            let response = try await PlanAPI.savePlans(client: client, plans: moved, confirmed: true, keepConflicts: true)
+            let response = try await PlanAPI.savePlans(client: client, plans: items, confirmed: true, keepConflicts: keepConflicts)
             guard started == generation else { return false }
             let refused = (response.results ?? []).filter { $0.status != "saved" }
             if let all = response.plans {

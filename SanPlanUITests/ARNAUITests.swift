@@ -531,6 +531,26 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { !call.exists && pet.exists }, "The tap did not bring it back")
     }
 
+    /// A request becomes a card; nothing is saved before «Создать», and «Отменить» takes it back.
+    @MainActor
+    func test18_MascotCardIsSavedAndUndone() {
+        launch(tab: 2, extra: ["--screenshot-demo-data", "--screenshot-screen", "plans-habits", "--screenshot-mascot", "base"])
+        let ask = app.buttons["Создай привычку читать"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 15), "The sheet did not open")
+        ask.tap()
+        let save = app.buttons["pet-card-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "No card")
+        XCTAssertFalse(app.staticTexts["pet-done"].exists, "Saved without a tap")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["pet-done"].waitForExistence(timeout: 5), "«Создать» saved nothing")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "mascot-saved"
+        picture.lifetime = .keepAlways
+        add(picture)
+        app.buttons["pet-undo"].tap()
+        XCTAssertTrue(waitUntil(5) { !self.app.staticTexts["pet-done"].exists }, "«Отменить» did not take it back")
+    }
+
     // MARK: - Launch
 
     @MainActor

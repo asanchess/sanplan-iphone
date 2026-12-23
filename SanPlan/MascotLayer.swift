@@ -139,7 +139,7 @@ struct PetLayer: View {
     let covered: Bool
     let inputs: InputDrafts
     let dictation: SpeechDictation
-    let askData: () -> AskData
+    let stores: MascotStores
 
     @AppStorage("pet.visible") private var visible = true
     @AppStorage("pet.hiddenEdge") private var hiddenRaw = ""
@@ -196,13 +196,13 @@ struct PetLayer: View {
     /// Something the person did while the hero could not be seen (the «+» sheet, the keyboard): answered when it is back.
     @State private var owed: MascotEvent?
 
-    init(area: CGSize, tab: MainTab, covered: Bool, inputs: InputDrafts, dictation: SpeechDictation, askData: @escaping () -> AskData) {
+    init(area: CGSize, tab: MainTab, covered: Bool, inputs: InputDrafts, dictation: SpeechDictation, stores: MascotStores) {
         self.area = area
         self.tab = tab
         self.covered = covered
         self.inputs = inputs
         self.dictation = dictation
-        self.askData = askData
+        self.stores = stores
         _center = ObservedObject(wrappedValue: MascotCenter.shared)
         _wardrobe = ObservedObject(wrappedValue: MascotWardrobe.shared)
         _tour = ObservedObject(wrappedValue: TourCenter.shared)
@@ -271,7 +271,7 @@ struct PetLayer: View {
             wantsTour = false
             TourCenter.shared.start(.section(TourSection(tab: tab)))
         }) {
-            MascotAskSheet(tab: tab, inputs: inputs, dictation: dictation, data: askData) { explain in
+            MascotAskSheet(tab: tab, inputs: inputs, dictation: dictation, stores: stores) { explain in
                 wantsTour = explain
                 show(false)
             }

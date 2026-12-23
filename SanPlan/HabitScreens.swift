@@ -406,6 +406,8 @@ struct HabitEditorSheet: View {
         self.existing = existing
         self.today = today
         self.draft = draft
+        // A draft keeps its id: the mascot's card finds the saved record by it.
+        _newID = State(initialValue: draft?.id ?? UUID().uuidString)
     }
 
     private enum ScheduleChoice: String, CaseIterable, Identifiable {
@@ -437,7 +439,7 @@ struct HabitEditorSheet: View {
     @State private var confirmingDelete = false
     @State private var loaded = false
     /// Known before a new habit is saved, so that its picture can be chosen at once.
-    @State private var newID = UUID().uuidString
+    @State private var newID: String
 
     private var habitID: String { existing?.id ?? newID }
     private var limitValue: Int? { Int(limitText.filter(\.isNumber)) }

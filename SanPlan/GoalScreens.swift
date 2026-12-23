@@ -300,6 +300,8 @@ struct GoalEditorSheet: View {
         self.today = today
         self.savings = savings
         self.draft = draft
+        // A draft keeps its id: the mascot's card finds the saved record by it.
+        _newID = State(initialValue: draft?.id ?? UUID().uuidString)
     }
 
     private enum KindChoice: String, CaseIterable, Identifiable {
@@ -330,7 +332,7 @@ struct GoalEditorSheet: View {
     @State private var confirmingDelete = false
     @State private var loaded = false
     /// Known before a new goal is saved, so that its picture can be chosen at once.
-    @State private var newID = UUID().uuidString
+    @State private var newID: String
     @Environment(\.sectionAccent) private var accent
 
     private var canSave: Bool {
