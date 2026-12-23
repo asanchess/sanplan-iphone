@@ -55,6 +55,9 @@ public struct WorkoutScreen: View {
     }
 
     public var body: some View {
+        #if DEBUG
+        let _ = RedrawCount.body("WorkoutScreen") { Self._printChanges() }
+        #endif
         NavigationStack {
             ZStack(alignment: .bottom) {
                 SectionBackdrop()

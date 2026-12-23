@@ -88,6 +88,9 @@ public struct PlanScreen: View {
     private var today: String { PlanDomain.today(timeZone: store.timeZone) }
 
     public var body: some View {
+        #if DEBUG
+        let _ = RedrawCount.body("PlanScreen") { Self._printChanges() }
+        #endif
         planBody
             .environment(\.sectionAccent, DS.Colors.plans)
             .tint(DS.Colors.plans)

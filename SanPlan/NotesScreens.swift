@@ -16,6 +16,9 @@ struct NotesScreen: View {
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
+        #if DEBUG
+        let _ = RedrawCount.body("NotesScreen") { Self._printChanges() }
+        #endif
         NavigationStack(path: $path) {
             Group {
                 if vault.phase == .ready {

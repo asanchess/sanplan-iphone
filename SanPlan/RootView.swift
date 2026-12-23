@@ -324,7 +324,7 @@ public struct RootView: View {
             ForEach(sections.visibleTabs) { tab in
                 if mounted.contains(tab) || tab == selectedTab {
                     TabStage(isActive: tab == selectedTab, side: side(of: tab), keyboard: keyboardVisible) {
-                        StableScreen(inputs: inputs(for: tab)) { screen(for: tab) }.equatable()
+                        StableScreen(inputs: inputs(for: tab)) { screen(for: tab) }
                     }
                         .environment(\.sectionTab, tab)
                         .environment(\.sectionAccent, tab.accent)
@@ -634,13 +634,44 @@ private struct ScreenInputs: Equatable {
 
 /// A section that is drawn again only when its own inputs change. The shell changes on every tab, sheet and keyboard
 /// move, and each time all five sections used to be rebuilt in the same frame.
-private struct StableScreen<Content: View>: View, Equatable {
+///
+/// Not `.equatable()`: SwiftUI prepares in the background how to compare each type and until then compares plain bytes,
+/// where a new closure is always a change. In most launches every section change of the measurement fell into that time
+/// and rebuilt all five. A reference and a number compare right from the start.
+private struct StableScreen<Content: View>: View {
     let inputs: ScreenInputs
     @ViewBuilder let content: () -> Content
+    @State private var kept = Kept()
 
-    var body: some View { content() }
+    var body: some View { Screen(kept: kept, version: kept.version(for: inputs, content)) }
 
-    nonisolated static func == (old: Self, new: Self) -> Bool { old.inputs == new.inputs }
+    @MainActor
+    final class Kept {
+        private var inputs: ScreenInputs?
+        private var version = 0
+        private(set) var content: (() -> Content)?
+
+        func version(for inputs: ScreenInputs, _ content: @escaping () -> Content) -> Int {
+            if self.inputs != inputs {
+                self.inputs = inputs
+                self.content = content
+                version += 1
+            }
+            return version
+        }
+    }
+
+    private struct Screen: View {
+        let kept: Kept
+        let version: Int
+
+        var body: some View {
+            #if DEBUG
+            let _ = RedrawCount.body("Section") { Self._printChanges() }
+            #endif
+            if let content = kept.content { content() }
+        }
+    }
 }
 
 private struct WorkoutTab: View {

@@ -44,6 +44,9 @@ public struct TodayScreen: View {
     private func show(_ card: SectionPrefs.TodayCard) -> Bool { !SectionPrefs.hiddenCards(hiddenCards).contains(card.rawValue) }
 
     public var body: some View {
+        #if DEBUG
+        let _ = RedrawCount.body("TodayScreen") { Self._printChanges() }
+        #endif
         NavigationStack {
             ZStack {
                 SectionBackdrop()

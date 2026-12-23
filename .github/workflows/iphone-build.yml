@@ -48,7 +48,9 @@ jobs:
             sleep 12
             echo "== $1"; grep -E '^([0-9]|  drawn|  values) ' "artifacts/$1.txt" | xcrun swift-demangle --simplified || true
           }
-          run one; run two; run three; run four
+          run one; run two; run three; run four; run five
+          # SwiftUI's own switch: every comparison ready at once. What is still drawn anew here is not that wait.
+          SIMCTL_CHILD_AG_ASYNC_LAYOUTS=0 run ready
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

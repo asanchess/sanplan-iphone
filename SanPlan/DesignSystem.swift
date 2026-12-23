@@ -488,7 +488,15 @@ struct SectionBackdrop: View {
     var body: some View {
         DS.Colors.canvas
             // No height of its own: as the strip under the clock it would lie over the first 210 pt of the screen.
-            .overlay(alignment: .top) { Image(uiImage: SectionGlow.picture(accent.vivid, [0.5, 0.14, 0], radius: 210, down: true)) }
+            .overlay(alignment: .top) {
+                if floor {
+                    Image(uiImage: SectionGlow.picture(accent.vivid, [0.5, 0.14, 0], radius: 210, down: true))
+                } else {
+                    // Painted, not a picture: the strip lies over a list, and a picture, even clipped and hidden from
+                    // VoiceOver, stays 210 pt tall for the accessibility touch, so «Операции» under it could not be found.
+                    RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210)
+                }
+            }
             .overlay(alignment: .bottom) {
                 if floor { Image(uiImage: SectionGlow.picture(accent.vivid, [0.16, 0], radius: 320, down: false)) }
             }

@@ -119,6 +119,9 @@ public struct FinanceScreen: View {
     }
 
     public var body: some View {
+        #if DEBUG
+        let _ = RedrawCount.body("FinanceScreen") { Self._printChanges() }
+        #endif
         ZStack {
             SectionBackdrop()
 
