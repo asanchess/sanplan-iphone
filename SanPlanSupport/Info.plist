@@ -67,6 +67,8 @@
     <string>Речь распознаётся на iPhone, чтобы вводить планы и расходы голосом.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Микрофон нужен для голосового ввода планов и расходов.</string>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>

@@ -1055,12 +1055,19 @@ struct NewEnvelopeSheet: View {
     @State private var hasDue = false
     @State private var due = Calendar.current.date(byAdding: .month, value: 6, to: Date()) ?? Date()
     @State private var error: String? = nil
+    /// The envelope just made must not read as a taken name while the sheet closes.
+    @State private var isSaved = false
     @Environment(\.sectionAccent) private var accent
+
+    private var isTaken: Bool { !isSaved && FinanceBudgeting.isTitleTaken(title, kind: "goal", in: state) }
 
     var body: some View {
         FinanceSheet(title: "Новый конверт", onClose: onClose) {
             TextField("Название", text: $title)
                 .moneyField()
+            if isTaken {
+                Text("Такой конверт уже есть").font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
+            }
             TextField("Сколько хочешь собрать, ₸", text: $target)
                 .keyboardType(.numberPad)
                 .moneyField()
@@ -1088,7 +1095,7 @@ struct NewEnvelopeSheet: View {
             if let error {
                 Text(error).font(DS.Fonts.text(12, .regular, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
-            PillButton("Создать", style: .primary, isEnabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !target.isEmpty) { save() }
+            PillButton("Создать", style: .primary, isEnabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !target.isEmpty && !isTaken) { save() }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1125,7 +1132,12 @@ struct NewEnvelopeSheet: View {
                   let id = next.records.first(where: { $0.kind == "goal" && !before.contains($0.id) })?.id else { return next }
             return try FinanceBudgeting.relocate(next, goalId: id, from: .unplaced, to: place)
         }
-        if let failure { error = failure } else { onClose() }
+        if let failure {
+            error = failure
+        } else {
+            isSaved = true
+            onClose()
+        }
     }
 
     private static let ymd: DateFormatter = {

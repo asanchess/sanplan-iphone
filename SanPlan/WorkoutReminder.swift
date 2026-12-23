@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// «Настройки → Тренировка → Напоминание»: a system alarm at a set time on the program's training days.
@@ -14,8 +15,10 @@ public enum WorkoutReminder {
     static let defaultMinutes = 18 * 60
 
     /// Entries for the alarm sync: training days in the next two weeks whose time is still ahead.
-    public static func plans(defaults: UserDefaults, now: Date, timeZone: TimeZone = .current) -> [NativePlan] {
-        guard defaults.bool(forKey: onKey) else { return [] }
+    public static func plans(defaults: UserDefaults, now: Date, timeZone: TimeZone = .current,
+                             sectionOn: Bool = true) -> [NativePlan] {
+        // With «Тренировка» turned off there is nothing to remind of.
+        guard sectionOn, defaults.bool(forKey: onKey) else { return [] }
         let days = Set((defaults.array(forKey: daysKey) as? [Int]) ?? [])
         guard !days.isEmpty else { return [] }
         let minutes = minutes(in: defaults)
@@ -53,12 +56,24 @@ final class WorkoutReminderSettings: ObservableObject {
     var onChange: () -> Void = {}
 
     private let defaults: UserDefaults
+    private var sectionObserver: AnyCancellable?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         isOn = defaults.bool(forKey: WorkoutReminder.onKey)
         minutes = WorkoutReminder.minutes(in: defaults)
         days = (defaults.array(forKey: WorkoutReminder.daysKey) as? [Int]) ?? []
+        // Turning the section off or on re-syncs the alarms. `onChange` starts a task, so it reads the new value.
+        sectionObserver = SectionSettings.shared.$hidden
+            .map { $0.contains(.workout) }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.isOn else { return }
+                    self.onChange()
+                }
+            }
     }
 
     func setOn(_ on: Bool) {

@@ -307,7 +307,7 @@ struct MascotAskSheet: View {
     }
 
     private var footer: some View {
-        Label("Суммы и заметки остаются в телефоне. На вопросы о приложении отвечает Gemini (Google).", systemImage: "lock")
+        Label("Про траты, планы и тренировки отвечает сам телефон. Вопрос о приложении уходит в Gemini (Google): почта, ссылки и длинные числа скрываются.", systemImage: "lock")
             .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
             .foregroundColor(.white.opacity(0.85))
             .fixedSize(horizontal: false, vertical: true)

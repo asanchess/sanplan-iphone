@@ -7,8 +7,10 @@ import UniformTypeIdentifiers
 public struct FinanceScreen: View {
     @Binding var showSettings: Bool
     @ObservedObject private var store: FinanceStore
-    @ObservedObject private var inputs: InputDrafts
-    @ObservedObject private var dictation: SpeechDictation
+    /// Not observed here: a keystroke or a microphone level must redraw only what shows it (`Redraws`),
+    /// not the screen with its whole-ledger figures.
+    private let inputs: InputDrafts
+    private let dictation: SpeechDictation
     /// The account's key session: the backup file is sealed with a key derived from its data key.
     @ObservedObject private var vault: VaultKeySession
     /// Reads phrases through the server's Gemini; nil keeps everything on the phone's own rules.
@@ -137,7 +139,7 @@ public struct FinanceScreen: View {
                             messages
 
                             if !drafts.isEmpty {
-                                reviewSection.id("review")
+                                Redraws(model: inputs) { reviewSection }.id("review")
                             }
 
                             if isEmpty {
@@ -167,9 +169,11 @@ public struct FinanceScreen: View {
                         withAnimation { proxy.scrollTo("review", anchor: .top) }
                     }
 
-                    if fieldShown {
-                        composerBar
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    Redraws(model: dictation) {
+                        if fieldShown {
+                            Redraws(model: inputs) { composerBar }
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
                     }
                 }
             }
@@ -989,4 +993,12 @@ public struct EncryptedVaultDocument: FileDocument {
     public func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
     }
+}
+
+/// Draws its content again when `model` changes, and nothing around it.
+private struct Redraws<Model: ObservableObject, Content: View>: View {
+    @ObservedObject var model: Model
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }

@@ -26,7 +26,7 @@ public enum PlanWeek {
             guard let day = formatter(timeZone).date(from: date) else { return nil }
             let weekday = WorkoutProgram.weekday(of: day, timeZone: zone)
             guard let plan = WorkoutProgram.day(program, weekday: weekday), !plan.exercises.isEmpty else { return nil }
-            return TrainingRow(date: date, title: plan.title ?? "Тренировка", exerciseCount: plan.exercises.count)
+            return TrainingRow(date: date, title: WorkoutDayNames.title(plan), exerciseCount: plan.exercises.count)
         }
     }
 

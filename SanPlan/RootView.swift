@@ -106,6 +106,14 @@ public struct RootView: View {
             built = true
             // Returns once the main thread is free again, that is, after the first section has been laid out.
             try? await Task.sleep(for: .milliseconds(60))
+            // The other sections are built here, one by one, behind the hero: built later, each of them held up
+            // a scroll or a section change in the first seconds.
+            if case .signedIn = authService.phase {
+                for tab in MainTab.ordered where sections.isOn(tab) && !mounted.contains(tab) {
+                    mounted.insert(tab)
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
             withAnimation(DS.Motion.page) { starting = false }
         }
         .sheet(isPresented: $showSettingsSheet) {
@@ -397,8 +405,8 @@ public struct RootView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
-        // The other sections are built one by one while the person looks at the first: built on the tap itself,
-        // each made its first opening stutter.
+        // After a sign-in there is no start screen to build the other sections behind: they are built one by one
+        // while the person looks at the first.
         .task {
             try? await Task.sleep(for: .seconds(2.5))
             for tab in MainTab.ordered where sections.isOn(tab) && !mounted.contains(tab) {
@@ -408,7 +416,7 @@ public struct RootView: View {
             }
         }
         .onChange(of: selectedTab, initial: true) { _, tab in
-            mounted.insert(tab)
+            if !mounted.contains(tab) { mounted.insert(tab) }
             // An unfinished phrase is on screen when the person comes back to it.
             if openField != tab { openField = hasWords(tab) ? tab : nil }
         }

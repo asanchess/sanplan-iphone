@@ -100,10 +100,13 @@ public final class PlanStore: ObservableObject {
         )
     }
 
+    /// Adds to the unsaved drafts (same id: replaced), so a second «Разобрать» keeps what was corrected by hand.
     public func setDraftPlans(_ drafts: [PlanItem]) {
-        self.draftPlans = drafts.map { Self.withDefaultDuration(PlanDomain.withDefaultReminders($0)) }
-        self.editingPlanId = self.draftPlans.first?.id
-        self.conflictedDraftIds = []
+        let added = drafts.map { Self.withDefaultDuration(PlanDomain.withDefaultReminders($0)) }
+        let ids = Set(added.map(\.id))
+        self.draftPlans = draftPlans.filter { !ids.contains($0.id) } + added
+        self.editingPlanId = added.first?.id ?? editingPlanId
+        self.conflictedDraftIds.subtract(ids)
     }
 
     public func updateDraft(_ draft: PlanItem) {
@@ -280,9 +283,11 @@ public final class PlanStore: ObservableObject {
         await loadCalendar()
     }
 
-    public func parseText(_ text: String) async {
+    /// False: nothing was read and the caller should give the words back.
+    @discardableResult
+    public func parseText(_ text: String) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         let started = generation
         isParsing = true
         errorMessage = nil
@@ -290,18 +295,22 @@ public final class PlanStore: ObservableObject {
 
         do {
             let parsed = try await PlanAPI.parse(client: client, text: trimmed, timeZone: timeZone)
-            guard started == generation else { return }
+            // A reply for a signed-out account is «true»: its words must not land in the next one.
+            guard started == generation else { return true }
             if parsed.isEmpty {
                 errorMessage = "Не удалось распознать планы в тексте."
-            } else {
-                setDraftPlans(parsed)
+                return false
             }
+            setDraftPlans(parsed)
+            return true
         } catch let err as APIError {
-            guard started == generation else { return }
+            guard started == generation else { return true }
             handleAPIError(err)
+            return false
         } catch {
-            guard started == generation else { return }
+            guard started == generation else { return true }
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -412,7 +421,9 @@ public final class PlanStore: ObservableObject {
         }
     }
 
-    public func toggleTaskCompletion(id: String, completed: Bool) async {
+    /// False: the server refused and the tick was rolled back.
+    @discardableResult
+    public func toggleTaskCompletion(id: String, completed: Bool) async -> Bool {
         let started = generation
         pendingTaskIds.insert(id)
         plans = PlanDomain.setPlanCompletion(plans: plans, id: id, completed: completed)
@@ -420,19 +431,22 @@ public final class PlanStore: ObservableObject {
 
         do {
             let updated = try await PlanAPI.completePlan(client: client, id: id, completed: completed)
-            guard started == generation else { return }
+            guard started == generation else { return false }
             if let updated, let idx = plans.firstIndex(where: { $0.id == updated.id }) {
                 plans[idx] = updated
             }
             onPlansChanged(plans)
+            return true
         } catch let err as APIError {
-            guard started == generation else { return }
+            guard started == generation else { return false }
             plans = PlanDomain.setPlanCompletion(plans: plans, id: id, completed: !completed)
             handleAPIError(err)
+            return false
         } catch {
-            guard started == generation else { return }
+            guard started == generation else { return false }
             plans = PlanDomain.setPlanCompletion(plans: plans, id: id, completed: !completed)
             errorMessage = error.localizedDescription
+            return false
         }
     }
 

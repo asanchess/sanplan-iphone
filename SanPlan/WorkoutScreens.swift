@@ -164,10 +164,6 @@ public struct WorkoutScreen: View {
         return nil
     }
 
-    private func dayTitle(_ day: WorkoutDayPlan) -> String {
-        day.title ?? WorkoutFormat.weekdayNames[day.weekday - 1]
-    }
-
     /// This week from Monday: a workout done, today, a rest day without a plan, or a planned day.
     private func rhythmDays(_ training: WorkoutTrainingPlan) -> [TrainingRhythmRow.Day] {
         let calendar = WorkoutHistory.calendar()
@@ -236,7 +232,7 @@ public struct WorkoutScreen: View {
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 TrainingKicker(text: label, color: accent)
-                Text(dayTitle(day))
+                Text(WorkoutDayNames.title(day))
                     .font(DS.Fonts.display(28, relativeTo: .title))
                     .foregroundColor(DS.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -355,10 +351,10 @@ public struct WorkoutScreen: View {
                 .background(Capsule().fill(TrainingPalette.badge))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(dayTitle(day))
+                Text(WorkoutDayNames.title(day))
                     .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
                     .foregroundColor(DS.Colors.textPrimary)
-                Text(day.title == nil ? TrainingWords.daySummary(day) : "\(WorkoutFormat.weekdayNames[day.weekday - 1]) · \(TrainingWords.daySummary(day))")
+                Text(TrainingWords.daySummary(day))
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -373,7 +369,7 @@ public struct WorkoutScreen: View {
                     .plate(accent, in: Circle(), glow: 5)
             }
             .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Начать: \(dayTitle(day))")
+            .accessibilityLabel("Начать: \(WorkoutDayNames.title(day)), \(WorkoutFormat.weekdayNames[day.weekday - 1])")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

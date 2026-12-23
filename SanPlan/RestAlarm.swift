@@ -45,7 +45,7 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
             attributes: attributes,
             sound: Self.alarmSound()
         )
-        try await AlarmManager.shared.schedule(id: Self.sharedRestAlarmId, configuration: configuration)
+        _ = try await AlarmManager.shared.schedule(id: Self.sharedRestAlarmId, configuration: configuration)
     }
 
     /// Выбранный в настройках звук; если файла нет, остаётся системный тон (он звонит, пока сигнал не остановят).
@@ -55,7 +55,7 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
     }
 
     public func cancel() async throws {
-        try await AlarmManager.shared.cancel(id: Self.sharedRestAlarmId)
+        try AlarmManager.shared.cancel(id: Self.sharedRestAlarmId)
     }
 }
 

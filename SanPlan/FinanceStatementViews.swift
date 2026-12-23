@@ -59,7 +59,7 @@ struct StatementImportFlow: ViewModifier {
     @ObservedObject private var inbox = StatementInbox.shared
 
     struct BatchResult {
-        let state: FinanceState
+        let items: [(statement: ParsedStatement, fileName: String)]
         let summary: StatementImport.BatchSummary
         let files: [URL]
     }
@@ -123,9 +123,9 @@ struct StatementImportFlow: ViewModifier {
                     }
                 }
                 return Result {
-                    var (next, summary) = try StatementImport.importBatch(items, into: state, today: today)
+                    var summary = try StatementImport.importBatch(items, into: state, today: today).summary
                     summary.problems = failures + summary.problems
-                    return BatchResult(state: next, summary: summary, files: files)
+                    return BatchResult(items: items, summary: summary, files: files)
                 }
             }.value
             isReading = false
@@ -139,9 +139,12 @@ struct StatementImportFlow: ViewModifier {
     private func confirm() {
         guard let result else { return }
         do {
-            try store.replaceStateUndoable(with: result.state, today: today, message: "Выписки загружены")
+            // Into the state as it is now: a Wallet payment or a sync may have changed it since the preview.
+            let old = Set(store.state.imports?.map(\.id) ?? [])
+            let next = try StatementImport.importBatch(result.items, into: store.state, today: today).state
+            try store.replaceStateUndoable(with: next, today: today, message: "Выписки загружены")
             for url in result.files { store.bankStatementInbox.remove(url) }
-            let ids = Set(result.state.imports?.map(\.id) ?? []).subtracting(store.state.imports?.map(\.id) ?? [])
+            let ids = Set(next.imports?.map(\.id) ?? []).subtracting(old)
             for id in ids { suggestions += StatementImport.mergeSuggestions(in: store.state, importId: id) }
         } catch {
             errorMessage = error.localizedDescription

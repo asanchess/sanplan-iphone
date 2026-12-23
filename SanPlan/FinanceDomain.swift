@@ -4,7 +4,7 @@ import Foundation
 
 public enum FinanceConstants {
     public static let maxAmountMinor: Int64 = 100_000_000_000 // 10^11 minor units
-    public static let maxRecords: Int = 5000
+    public static let maxRecords: Int = 20000
     public static let maxBatches: Int = 128
     public static let maxIdLen: Int = 100
     public static let maxTitleLen: Int = 200

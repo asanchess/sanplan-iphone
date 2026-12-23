@@ -275,4 +275,11 @@ final class WorkoutStoreHistoryTests: XCTestCase {
         XCTAssertNil(WorkoutStore.undoLabel(for: "tick"))
         XCTAssertNil(WorkoutStore.undoLabel(for: "adjustRest"))
     }
+
+    func testAnEditMovesTheSessionClockForward() {
+        let store = makeStore()
+        store.startWorkout(day: day(), now: t0)
+        store.editSession(nil, now: t0 + 9_000) { try WorkoutSessionEdit.setValues($0, exercise: 0, set: 0, weightKg: 65) }
+        XCTAssertEqual(store.activeSession?.lastNow, t0 + 9_000)
+    }
 }

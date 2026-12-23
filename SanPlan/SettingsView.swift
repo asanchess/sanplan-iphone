@@ -57,6 +57,7 @@ public struct SettingsView: View {
                         }
                         .accessibilityIdentifier("recently-deleted")
                     }
+                    if authService.isOwner { FrameMeterGroup() }
                     AccountDataSection(email: accountEmailText, onDeleted: { close() }, onSignedOut: { close() })
                 }
                 .padding(.horizontal, DS.Metrics.screenGutter)

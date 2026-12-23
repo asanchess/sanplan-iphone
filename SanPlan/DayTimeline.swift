@@ -29,7 +29,7 @@ enum DayTimeline {
             let parts = calendar.dateComponents([.hour, .minute], from: date)
             let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
             marks.append(DayTimelineMark(id: "workout-\(record.id)", minute: minute, kind: .workout,
-                                         done: true, title: record.title ?? "Тренировка"))
+                                         done: true, title: WorkoutDayNames.title(record)))
         }
         return marks.sorted { $0.minute < $1.minute }
     }

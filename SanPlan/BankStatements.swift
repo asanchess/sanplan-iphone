@@ -1153,7 +1153,10 @@ public enum StatementImport {
     public static func deleteImport(_ importId: String, from state: FinanceState) throws -> FinanceState {
         var next = try validateFinance(state)
         let removed = Set(next.records.filter { $0.importId == importId }.map(\.id))
-        let restored = next.imports?.first { $0.id == importId }?.mergedManual ?? []
+        let deleted = next.imports?.first { $0.id == importId }
+        let restored = deleted?.mergedManual ?? []
+        let accounts = Set(next.records.filter { $0.importId == importId }.compactMap(\.accountId))
+            .union(next.ledger?.statements.first { $0.importId == importId }?.accounts ?? [])
         next.records.removeAll { $0.importId == importId }
         next.imports?.removeAll { $0.id == importId }
         for i in next.records.indices {
@@ -1165,8 +1168,30 @@ public enum StatementImport {
         let ids = Set(next.records.map(\.id))
         next.records.append(contentsOf: restored.filter { !ids.contains($0.id) })
         next.ledger?.statements.removeAll { $0.importId == importId }
+        if let deleted { dropAnchor(of: deleted, from: accounts, in: &next) }
         FinanceLedger.link(&next)
         return try validateFinance(next)
+    }
+
+    /// A balance that came from the deleted statement goes back to the newest remaining one, or goes away.
+    /// A balance typed by hand differs from the statement's closing one (or has `anchorSeen`) and stays.
+    private static func dropAnchor(of deleted: FinanceImport, from accounts: Set<String>, in state: inout FinanceState) {
+        guard var ledger = state.ledger, let minor = deleted.closingMinor, let date = deleted.closingDate,
+              deleted.account != ParsedStatement.allAccounts else { return }
+        for i in ledger.accounts.indices where accounts.contains(ledger.accounts[i].id) {
+            let id = ledger.accounts[i].id
+            ledger.accounts[i].accepted?.removeAll { $0.date == date && $0.minor == minor }
+            guard ledger.accounts[i].anchorDate == date, ledger.accounts[i].anchorMinor == minor,
+                  ledger.accounts[i].anchorSeen == nil else { continue }
+            let own = Set(ledger.statements.filter { $0.accounts.contains(id) }.map(\.importId))
+                .union(state.records.filter { $0.accountId == id }.compactMap(\.importId))
+            let newest = (state.imports ?? [])
+                .filter { own.contains($0.id) && $0.account != ParsedStatement.allAccounts && $0.closingMinor != nil && $0.closingDate != nil }
+                .max { ($0.closingDate ?? "") < ($1.closingDate ?? "") }
+            ledger.accounts[i].anchorMinor = newest?.closingMinor
+            ledger.accounts[i].anchorDate = newest?.closingDate
+        }
+        state.ledger = ledger
     }
 
     public struct RecordEdit: Equatable {

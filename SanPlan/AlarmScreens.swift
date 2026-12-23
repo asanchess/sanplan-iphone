@@ -33,9 +33,14 @@ public enum AlarmRows {
         return offsets(of: plan)?.isEmpty == false
     }
 
+    /// The zone an alarm's date and time are written in: the list shows it and the editor edits in it.
+    static func zone(of plan: PlanItem) -> String {
+        (plan.alarmSchedule ?? plan.googleSchedule)?.timeZone ?? plan.timeZone
+    }
+
     public static func row(for plan: PlanItem, nowMs: Int64) -> AlarmRow {
         let schedule = plan.alarmSchedule ?? plan.googleSchedule
-        let zone = schedule?.timeZone ?? plan.timeZone
+        let zone = Self.zone(of: plan)
         let eventMs = (schedule?.date ?? plan.date).flatMap { date in
             (schedule?.time ?? plan.time).flatMap { PlanDomain.zonedEpoch(dateStr: date, timeStr: $0, timeZone: zone) }
         }
@@ -491,7 +496,7 @@ struct AlarmEditor: View {
     @State private var error: String? = nil
     @State private var confirmDelete = false
 
-    private let timeZone = PlanDomain.defaultTimeZone
+    private var timeZone: String { plan.map(AlarmRows.zone(of:)) ?? PlanDomain.defaultTimeZone }
 
     private var plan: PlanItem? {
         if case .existing(let plan) = target { return plan }

@@ -5,7 +5,7 @@ import Foundation
 /// Тренировка засчитывается, если в ней отмечен хотя бы один подход; день тренировки — день её начала.
 public struct WorkoutSessionBrief: Equatable {
     public var id: String
-    public var title: String?
+    public var title: String
     /// Миллисекунды с 1970.
     public var finishedAt: Int64
 }
@@ -50,7 +50,7 @@ public enum WorkoutSummary {
         let sessions = counted(records)
             .filter { dayKey($0.startedAt, timeZone: timeZone) == day }
             .sorted { $0.endedAt < $1.endedAt }
-            .map { WorkoutSessionBrief(id: $0.id, title: $0.title, finishedAt: $0.endedAt) }
+            .map { WorkoutSessionBrief(id: $0.id, title: WorkoutDayNames.title($0), finishedAt: $0.endedAt) }
         return WorkoutDaySummary(completed: !sessions.isEmpty, sessions: sessions)
     }
 
@@ -129,6 +129,11 @@ public struct WorkoutComparison: Equatable {
 extension WorkoutStore {
     public func daySummary(for day: String) -> WorkoutDaySummary { WorkoutSummary.day(history.records, day) }
     public func periodSummary(from: String, to: String) -> WorkoutPeriodSummary { WorkoutSummary.period(history.records, from: from, to: to) }
-    public func bestWeight(exercise: String) -> Double? { WorkoutSummary.bestWeight(history.records, exercise: exercise) }
+    public func bestWeight(exercise: String) -> Double? {
+        if let known = bestWeightCache[exercise] { return known }
+        let best = WorkoutSummary.bestWeight(history.records, exercise: exercise)
+        bestWeightCache.updateValue(best, forKey: exercise)
+        return best
+    }
     public func activityDays(from: String, to: String) -> [String] { WorkoutSummary.activityDays(history.records, from: from, to: to) }
 }

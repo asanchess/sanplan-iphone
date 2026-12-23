@@ -155,11 +155,11 @@ public final class LiveAlarmService: AlarmServiceProtocol, @unchecked Sendable {
     }
 
     public func schedule(id: UUID, configuration: AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>) async throws {
-        try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
     }
 
     public func cancel(id: UUID) async throws {
-        try await AlarmManager.shared.cancel(id: id)
+        try AlarmManager.shared.cancel(id: id)
     }
 }
 
@@ -294,7 +294,8 @@ public final class AlarmCoordinator: ObservableObject {
 
         // The workout reminder (Settings → Тренировка) rides along as plan-like entries of its own.
         let now = Date()
-        let planResult = NativePlanPlanner.planAlarms(plans: plans + WorkoutReminder.plans(defaults: userDefaults, now: now), referenceDate: now, maxCap: 50)
+        let planResult = NativePlanPlanner.planAlarms(plans: plans + WorkoutReminder.plans(defaults: userDefaults, now: now,
+                                                                                       sectionOn: SectionSettings.shared.isOn(.workout)), referenceDate: now, maxCap: 50)
         let desiredAlarms = planResult.scheduledAlarms
         var currentWarnings = planResult.warnings
         var currentErrors: [String] = []

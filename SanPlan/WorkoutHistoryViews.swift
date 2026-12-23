@@ -307,7 +307,7 @@ struct WorkoutHistoryView: View {
             Card {
                 VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(record.title ?? record.weekday.map { WorkoutFormat.weekdayNames[$0 - 1] } ?? "Тренировка")
+                        Text(WorkoutDayNames.title(record))
                             .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                             .foregroundColor(DS.Colors.textPrimary)
                         if record.manual {
@@ -562,19 +562,17 @@ struct WorkoutRecordEditor: View {
                 .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 22, alignment: .leading)
-            TextField("0", value: Binding(
-                get: { value(exercise, set)?.weightKg ?? 0 },
-                set: { new in update(exercise, set) { $0.weightKg = new > 0 ? new : nil } }
-            ), format: .number)
+            RecordNumberField(value: value(exercise, set)?.weightKg ?? 0) { new in
+                update(exercise, set) { $0.weightKg = new > 0 ? new : nil }
+            }
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.trailing)
             .frame(maxWidth: 80)
             Text("кг")
                 .foregroundColor(DS.Colors.textSecondary)
-            TextField("0", value: Binding(
-                get: { value(exercise, set)?.reps ?? 0 },
-                set: { new in update(exercise, set) { $0.reps = new } }
-            ), format: .number)
+            RecordNumberField(value: Double(value(exercise, set)?.reps ?? 0)) { new in
+                update(exercise, set) { $0.reps = Int(min(new, 100_000)) }
+            }
             .keyboardType(.numberPad)
             .multilineTextAlignment(.trailing)
             .frame(maxWidth: 56)
@@ -637,5 +635,35 @@ struct WorkoutRecordEditor: View {
         } catch {
             problem = error.localizedDescription
         }
+    }
+}
+
+/// A number typed by hand. The value follows every keystroke: a number pad has no return key, so a field that
+/// commits at the end of editing would let «Сохранить» miss the last one.
+private struct RecordNumberField: View {
+    let value: Double
+    let onChange: (Double) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        TextField("0", text: $text)
+            .onAppear { text = Self.shown(value) }
+            // Rows are numbered by place, so deleting a set hands this field another value.
+            .onChange(of: value) { _, new in
+                if Self.number(text) != new { text = Self.shown(new) }
+            }
+            .onChange(of: text) { _, new in
+                if Self.number(new) != value { onChange(Self.number(new)) }
+            }
+    }
+
+    private static func shown(_ value: Double) -> String {
+        value == 0 ? "" : value.formatted(.number.grouping(.never))
+    }
+
+    private static func number(_ text: String) -> Double {
+        let plain = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        guard let number = Double(plain), number.isFinite, number > 0 else { return 0 }
+        return number
     }
 }

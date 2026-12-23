@@ -186,7 +186,7 @@ public enum ReviewSummaries {
     public static func trainingPeriod(_ records: [WorkoutRecord], from: String, to: String) -> TrainingSummary {
         var titles: [String] = []
         for day in ReviewCalendar.days(from: from, to: to) {
-            titles += WorkoutSummary.day(records, day).sessions.map { $0.title ?? "Тренировка" }
+            titles += WorkoutSummary.day(records, day).sessions.map(\.title)
         }
         return TrainingSummary(completed: WorkoutSummary.period(records, from: from, to: to).completed, titles: titles)
     }

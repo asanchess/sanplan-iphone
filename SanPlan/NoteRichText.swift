@@ -85,6 +85,26 @@ public enum NoteLists {
         lines.map { marker($0.style) + $0.body }.joined(separator: "\n")
     }
 
+    // MARK: Photos
+
+    /// Text typed against a photo frame goes to lines of its own, so the picture stays a picture.
+    /// `column` is the cursor on that mixed screen line: the text before it (`beforeLength` characters on screen),
+    /// one for the frame, then the text after.
+    public static func separatePhoto(
+        before: NoteLine, beforeLength: Int, token: String, after: String, column: Int
+    ) -> (lines: [NoteLine], cursor: NoteCursor) {
+        var lines: [NoteLine] = beforeLength > 0 ? [before] : []
+        let photo = lines.count
+        lines.append(NoteLine(.plain, token))
+        if !after.isEmpty { lines.append(parseLine(after)) }
+        if beforeLength > 0, column <= beforeLength {
+            let marker = beforeLength - (before.body as NSString).length
+            return (lines, NoteCursor(line: 0, column: max(0, column - marker)))
+        }
+        if !after.isEmpty { return (lines, NoteCursor(line: photo + 1, column: max(0, column - beforeLength - 1))) }
+        return (lines, NoteCursor(line: photo, column: 1))
+    }
+
     // MARK: Return
 
     /// Return at `cursor`: a list item continues on the next line (numbers count up); Return on an empty
@@ -135,9 +155,11 @@ public enum NoteLists {
         let range = range.clamped(to: 0...max(lines.count - 1, 0))
         guard !lines.isEmpty else { return lines }
         var lines = lines
-        let allHave = range.allSatisfy { has(tool, lines[$0].style) }
+        // A photo line takes no marker: with one it would turn into the token's text.
+        let texts = range.filter { NotePhotos.id(in: lines[$0].body) == nil }
+        let allHave = texts.allSatisfy { has(tool, lines[$0].style) }
         var next = startNumber(before: range.lowerBound, in: lines)
-        for index in range {
+        for index in texts {
             if allHave {
                 lines[index].style = .plain
             } else {

@@ -30,6 +30,54 @@ final class FinanceCloudTests: XCTestCase {
         entries.map { VaultItem(id: $0.id, updatedAt: 1, data: $0.data) }
     }
 
+    /// The same vector as test/finance-cloud.test.mjs; 20 000 new records take one pass, not a rescan each.
+    func testPlacesStayWhereOrderAllowsAndNewOnesGoBetween() {
+        let ids = (0..<6).map { "f-rec-\($0)" }
+        let places: [Double?] = [nil, 5, nil, 3, nil, 10]
+        var existing: [String: FinancePayload] = [:]
+        for (id, place) in zip(ids, places) where place != nil { existing[id] = FinancePayload(k: "rec", seq: place) }
+        XCTAssertEqual(FinanceCloud.assignSeq(ids: ids, existing: existing, kind: "rec"), [2.5, 5, 7.5, 8.75, 9.375, 10])
+        let many = FinanceCloud.assignSeq(ids: (0..<20_000).map { "f-new-\($0)" }, existing: [:], kind: "rec")
+        XCTAssertEqual(many.count, 20_000)
+        XCTAssertEqual(many.last, 20_000)
+    }
+
+    /// Answers and lines deleted one by one go one record per month; a phone that kept them all in one record moves
+    /// them out on the next save and changes nothing else.
+    func testLedgerAnswersGoOneRecordPerMonth() {
+        var s = sample()
+        var ledger = FinanceLedgerState()
+        ledger.people = ["анна": "family"]
+        ledger.removed = ["acc-kaspi-card-1234:2026-10-30:-150000:1", "acc-cash::-100:1"]
+        for day in 1...28 {
+            ledger.decisions["acc-kaspi-card-1234:2026-11-\(String(format: "%02d", day)):-100000:1"] = FinanceDecision(excluded: false, category: "Кафе")
+        }
+        ledger.decisions["acc-kaspi-card-1234:2026-12-01:-9000000:1"] = FinanceDecision(excluded: true, other: "acc-halyk-card-5678:2026-12-01:9000000:1")
+        ledger.decisions["acc-kaspi-card-1234:2026-12-01:-9000000:1:fee"] = FinanceDecision(excluded: true)
+        s.ledger = ledger
+
+        let puts = FinanceCloud.plan(existing: [:], state: s).puts
+        let ids = puts.map(\.id).filter { $0.hasPrefix(FinanceCloud.ledgerID) }.sorted()
+        XCTAssertEqual(ids, ["f-meta-ledger", "f-meta-ledger-2026-10", "f-meta-ledger-2026-11", "f-meta-ledger-2026-12"])
+        XCTAssertTrue(ids.allSatisfy { VaultCollection<FinancePayload>.isValidID($0) })
+        let shared = puts.first { $0.id == FinanceCloud.ledgerID }?.data.ledger
+        XCTAssertEqual(shared?.removed, ["acc-cash::-100:1"])
+        XCTAssertEqual(shared?.decisions, [:])
+        XCTAssertEqual(shared?.people, ["анна": "family"])
+        XCTAssertEqual(puts.first { $0.id == "f-meta-ledger-2026-12" }?.data.month?.decisions.count, 2)
+        let back = FinanceCloud.state(from: items(puts.reversed()))
+        XCTAssertEqual(back.ledger?.decisions, ledger.decisions)
+        XCTAssertEqual(Set(back.ledger?.removed ?? []), Set(ledger.removed))
+        XCTAssertEqual(back.ledger?.people, ledger.people)
+
+        var old = items(puts.filter { !$0.id.hasPrefix(FinanceCloud.ledgerID) })
+        old.append(VaultItem(id: FinanceCloud.ledgerID, updatedAt: 1, data: FinancePayload(k: "ledger", ledger: FinanceLedgerMeta(
+            removed: ledger.removed, people: ledger.people, owners: [], decisions: ledger.decisions))))
+        let next = FinanceCloud.plan(existing: FinanceCloud.existing(old), state: FinanceCloud.state(from: old))
+        XCTAssertEqual(next.puts.map(\.id).sorted(), ids)
+        XCTAssertEqual(next.removes, [])
+    }
+
     func testRoundTripKeepsStateAndOrder() {
         let s = sample()
         let entries = FinanceCloud.plan(existing: [:], state: s).puts

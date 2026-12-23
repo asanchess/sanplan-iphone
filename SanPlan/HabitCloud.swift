@@ -27,6 +27,12 @@ public enum HabitCloud {
     }
 
     public static let streakRecordID = "s-streak"
+
+    /// Default rest days never create the record: on a phone that has not heard from the server yet they would
+    /// overwrite the account's own (the site does the same, src/habits-cloud.mjs `isBlankStreak`).
+    public static func isBlank(_ entry: HabitRecordEntry) -> Bool {
+        entry.id == streakRecordID && entry.payload.streak == .standard
+    }
     public static func habitRecordID(_ habitId: String) -> String { "h-\(habitId)" }
     public static func marksRecordID(_ habitId: String, month: String) -> String {
         "m-\(habitId)-\(month.replacingOccurrences(of: "-", with: ""))"

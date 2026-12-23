@@ -8,10 +8,11 @@ import Foundation
 public final class AlertSoundSettings: ObservableObject {
     public static let shared = AlertSoundSettings()
 
-    public static let restKey = "arna.sound.rest.v1"
-    public static let planKey = "arna.sound.plan.v1"
-    public static let restVolumeKey = "arna.sound.rest.volume.v1"
-    public static let planVolumeKey = "arna.sound.plan.volume.v1"
+    // Plain constants: the alarm builders read them off the main actor.
+    public nonisolated static let restKey = "arna.sound.rest.v1"
+    public nonisolated static let planKey = "arna.sound.plan.v1"
+    public nonisolated static let restVolumeKey = "arna.sound.rest.volume.v1"
+    public nonisolated static let planVolumeKey = "arna.sound.plan.volume.v1"
     public static let restRecord = "s-training"
     public static let planRecord = "s-plan-sound"
 

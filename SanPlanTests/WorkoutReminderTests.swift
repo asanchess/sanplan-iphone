@@ -39,6 +39,14 @@ final class WorkoutReminderTests: XCTestCase {
         XCTAssertTrue(WorkoutReminder.plans(defaults: d, now: mondayEvening, timeZone: utc).isEmpty)
     }
 
+    func testSectionTurnedOffGivesNothing() {
+        let d = defaults()
+        d.set(true, forKey: WorkoutReminder.onKey)
+        d.set([1, 3], forKey: WorkoutReminder.daysKey)
+        XCTAssertFalse(WorkoutReminder.plans(defaults: d, now: mondayEvening, timeZone: utc).isEmpty)
+        XCTAssertTrue(WorkoutReminder.plans(defaults: d, now: mondayEvening, timeZone: utc, sectionOn: false).isEmpty)
+    }
+
     @MainActor
     func testSettingsStoreAndReportChanges() {
         let d = defaults()

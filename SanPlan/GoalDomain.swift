@@ -153,7 +153,7 @@ public enum GoalEngine {
             guard target > 0, goal.createdDay <= end, let n = context.trainingCompleted(goal.createdDay, end) else {
                 return GoalProgress(fraction: nil, text: "Нет данных о тренировках", achieved: false)
             }
-            return make(Double(n) / Double(target), "\(n) из \(target) тренировок")
+            return make(Double(n) / Double(target), "\(n) из \(ReviewFormat.plural(target, "тренировки", "тренировок", "тренировок"))")
         case .trainingWeight(let exercise, let target):
             guard target > 0, let best = context.bestWeight(exercise) else {
                 return GoalProgress(fraction: nil, text: "Нет данных об упражнении", achieved: false)

@@ -90,6 +90,8 @@ public enum DS {
         static var quick: Animation { reduced ? .easeOut(duration: 0.12) : .snappy(duration: 0.26) }
         /// A whole section or sub-tab.
         static var page: Animation { reduced ? .easeOut(duration: 0.15) : .smooth(duration: 0.3) }
+        /// The section that comes in is there at once and goes on sliding: a slow fade reads as a delay.
+        static var appear: Animation { .easeOut(duration: 0.14) }
         /// Rings, bars and sums on the way to a new value.
         static var value: Animation { reduced ? .easeOut(duration: 0.15) : .spring(response: 0.5, dampingFraction: 0.85) }
         /// What leaves goes at once: two lists showing through each other read as a smear.

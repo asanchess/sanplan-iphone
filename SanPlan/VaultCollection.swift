@@ -56,6 +56,8 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     public let collection: String
     public let policy: VaultConflictPolicy
     private let idPrefix: String
+    /// `.copy`: whether two versions say the same, so no copy is needed (notes compare only their text).
+    private let sameContent: (Payload, Payload) -> Bool
 
     @Published public private(set) var all: [String: VaultItem<Payload>] = [:]
     @Published public private(set) var syncState: SyncState = .idle
@@ -72,7 +74,13 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     private var syncAgain = false
     private var generation = 0
     /// Highest server `seq` received; live sync asks only for records after it (nil/0: everything).
+    /// Kept on disk next to the cache, so a launch asks only for what changed.
     public private(set) var syncCursor = 0
+    /// When the last full list ran (ms). A record whose counter was taken before a later one landed can be passed
+    /// over by a partial list, so a full list still runs at least every `fullListEvery`.
+    private var fullListAt: Int64 = 0
+    static var fullListEvery: Int64 { 60 * 60 * 1000 }
+    private struct SavedCursor: Codable { var cursor: Int; var fullListAt: Int64 }
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Bool, Never>)] = []
     /// Bumped each time the server answers a record: a waiter keeps waiting while an upload is still moving.
     private var progressMark = 0
@@ -87,13 +95,18 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     public var syncDelay: Duration = .milliseconds(1200)
     public var offlineMessage = "Нет связи. Данные сохранены на телефоне и уйдут позже."
     public var unauthorizedMessage = "Войдите снова, чтобы данные синхронизировались."
+    public var refusedMessage = "Одна запись слишком большая: она осталась только на телефоне. Остальное синхронизировано."
+    /// id → sealed content the server refused for good (400, 413). It waits for the next edit; before this one record stopped the whole collection.
+    private var refused: [String: String] = [:]
 
     public init(collection: String, policy: VaultConflictPolicy = .newest, idPrefix: String = "r",
                 fileManager: FileManager = .default, baseDirectory: URL? = nil,
-                now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) {
+                now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+                sameContent: @escaping (Payload, Payload) -> Bool = { $0 == $1 }) {
         self.collection = collection
         self.policy = policy
         self.idPrefix = idPrefix
+        self.sameContent = sameContent
         self.fileManager = fileManager
         self.baseDirectory = baseDirectory ?? (fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())).appendingPathComponent("ARNA", isDirectory: true)
@@ -141,7 +154,9 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
         cache = [:]
         all = [:]
         unreadableCount = 0
+        refused = [:]
         syncCursor = 0
+        fullListAt = 0
         hasSynced = false
         syncState = .idle
         isSyncing = false
@@ -265,7 +280,8 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
 
     private func scheduleSync(after delay: Duration) {
         guard transport != nil else { return }
-        // Never cancel an upload in flight: the server may already have taken it (see NotesStore.scheduleSync).
+        // Never cancel an upload in flight: the server may already have taken it while we forget it did, and the next
+        // upload then «conflicts» with ourselves and leaves a copy (notes were seen as twins).
         if isSyncing { syncAgain = true; return }
         syncTask?.cancel()
         syncTask = Task { [weak self] in
@@ -297,9 +313,14 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
                 try await pull(key: key, transport: transport, generation: started)
             } while syncAgain && generation == started
             guard generation == started else { return }
-            syncState = .idle
             hasSynced = true
-            if pendingCount == 0 { answerWaiters(true) }
+            if refused.contains(where: { cache[$0.key]?.dirty == true && cache[$0.key]?.c == $0.value }) {
+                syncState = .offline(refusedMessage)
+                answerWaiters(false)
+            } else {
+                syncState = .idle
+                if pendingCount == 0 { answerWaiters(true) }
+            }
         } catch APIError.unauthorized {
             guard generation == started else { return }
             syncState = .offline(unauthorizedMessage)
@@ -318,8 +339,15 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     private func push(key: SymmetricKey, transport: any VaultTransport, generation started: Int) async throws {
         var unsaved = 0
         defer { if unsaved > 0, generation == started { saveCache() } }
-        for (id, entry) in cache where entry.dirty {
-            let result = try await transport.put(collection, record: VaultRemoteRecord(id: id, revision: entry.revision, c: entry.c))
+        for (id, entry) in cache where entry.dirty && refused[id] != entry.c {
+            let result: VaultPutResult
+            do {
+                result = try await transport.put(collection, record: VaultRemoteRecord(id: id, revision: entry.revision, c: entry.c))
+            } catch APIError.server(let status, _) where status == 400 || status == 413 {
+                guard generation == started else { return }
+                refused[id] = entry.c
+                continue
+            }
             guard generation == started else { return }
             progressMark &+= 1
             guard var latest = cache[id] else { continue }
@@ -352,7 +380,10 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
             keepLocal = readable && local != nil && (remote == nil || local!.updatedAt > remote!.updatedAt)
         case .copy:
             keepLocal = readable && local != nil && current == nil
-            if readable, let local, !local.deleted, let remote, remote.deleted || remote.data != local.data { copyLocal = true }
+            // An unreadable server version must not swallow this device's text either.
+            if let local, !local.deleted, current != nil, !readable || remote!.deleted || !Self.same(remote!.data, local.data, sameContent) {
+                copyLocal = true
+            }
         }
         if keepLocal {
             // Re-send this device's version on top of the server's revision.
@@ -373,8 +404,14 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
         }
     }
 
+    private static func same(_ a: Payload?, _ b: Payload?, _ sameContent: (Payload, Payload) -> Bool) -> Bool {
+        if let a, let b { return sameContent(a, b) }
+        return a == nil && b == nil
+    }
+
     private func pull(key: SymmetricKey, transport: any VaultTransport, generation started: Int) async throws {
-        let full = syncCursor <= 0
+        let sinceFull = now() - fullListAt
+        let full = syncCursor <= 0 || sinceFull < 0 || sinceFull >= Self.fullListEvery
         let listing = try await transport.list(collection, since: full ? nil : syncCursor)
         guard generation == started else { return }
         var unreadable = 0
@@ -387,6 +424,7 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
             all[record.id] = item
         }
         syncCursor = highest
+        if full { fullListAt = now() }
         // A partial answer says nothing about records already counted as unreadable.
         if full { unreadableCount = unreadable } else { unreadableCount += unreadable }
         saveCache()
@@ -418,10 +456,24 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
         // Entries sealed under another key (the server's key replaced the cached one) are dropped; the next sync fetches them again.
         cache = kept
         all = items
+        // The saved place counts only when every cached record opened.
+        if kept.count == stored.count, let url = cursorURL, let data = try? Data(contentsOf: url),
+           let saved = try? JSONDecoder().decode(SavedCursor.self, from: data) {
+            syncCursor = saved.cursor
+            fullListAt = saved.fullListAt
+        }
+    }
+
+    private var cursorURL: URL? {
+        fileURL.map { $0.deletingLastPathComponent().appendingPathComponent("\(collection)_cursor.json") }
     }
 
     private func saveCache() {
         guard let fileURL, let data = try? JSONEncoder().encode(cache) else { return }
         try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // Written after the cache, so the place never runs ahead of what is saved. Not past records this key could
+        // not open: after a key change they have to come again.
+        guard let cursorURL, let place = try? JSONEncoder().encode(SavedCursor(cursor: unreadableCount == 0 ? syncCursor : 0, fullListAt: fullListAt)) else { return }
+        try? place.write(to: cursorURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }

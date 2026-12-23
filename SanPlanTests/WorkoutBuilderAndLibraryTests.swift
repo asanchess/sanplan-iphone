@@ -240,4 +240,21 @@ final class WorkoutBuilderAndLibraryTests: XCTestCase {
         XCTAssertEqual(WorkoutActivityAttributes.Phase(rawValue: "alerting"), .alerting)
         XCTAssertNil(WorkoutActivityAttributes.Phase(rawValue: "complete"), "A finished workout has no lock-screen phase")
     }
+
+    // MARK: - Day names
+
+    func testDayIsNamedByItsMuscleGroupsUnlessTheOwnerNamedIt() {
+        func title(_ exercises: [String], own: String? = nil) -> String {
+            WorkoutDayNames.title(own: own, exercises: exercises)
+        }
+        XCTAssertEqual(title(["Жим штанги лёжа"], own: " Верх "), "Верх")
+        XCTAssertEqual(title(["Разгибание на блоке", "Жим штанги лёжа", "Отжимания"]), "Грудь и трицепс")
+        XCTAssertEqual(title(["Приседания", "Выпады"]), "Ноги")
+        XCTAssertEqual(title(["Молотки", "Французский жим"]), "Бицепс и трицепс")
+        XCTAssertEqual(title(["Сгибание запястий"]), "Руки")
+        // At most two, the one with more exercises first.
+        XCTAssertEqual(title(["Планка", "Подтягивания", "Тяга верхнего блока", "Приседания", "Жим ногами", "Выпады"]), "Ноги и спина")
+        XCTAssertEqual(title([]), "Без упражнений")
+        XCTAssertEqual(title(["Что-то своё"]), "Тренировка")
+    }
 }

@@ -94,6 +94,7 @@ struct PlansDayStrip: View {
         HStack(spacing: 6) {
             ForEach(days, id: \.self) { day in
                 let isOn = day == selected
+                let colors = marks(day)
                 let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
                 Button { withAnimation(DS.Motion.page) { onPick(day) } } label: {
                     VStack(spacing: 1) {
@@ -102,14 +103,14 @@ struct PlansDayStrip: View {
                         Text(number(day))
                             .font(DS.Fonts.text(17, .bold))
                         HStack(spacing: 3) {
-                            ForEach(Array(marks(day).prefix(3).enumerated()), id: \.offset) { _, color in
+                            ForEach(Array(colors.prefix(3).enumerated()), id: \.offset) { _, color in
                                 Circle().fill(isOn ? color.vivid : color).frame(width: 5.5, height: 5.5)
                             }
                         }
                         .padding(.horizontal, 4)
                         .frame(height: 10)
                         // On the lit tile the dots keep their colours in a dark slot.
-                        .background { if isOn && !marks(day).isEmpty { Capsule().fill(DS.Colors.ink.opacity(0.75)) } }
+                        .background { if isOn && !colors.isEmpty { Capsule().fill(DS.Colors.ink.opacity(0.75)) } }
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

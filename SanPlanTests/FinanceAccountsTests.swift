@@ -124,6 +124,45 @@ final class FinanceAccountsTests: XCTestCase {
         }
     }
 
+    func testASplitFeeStaysThroughEveryRelink() {
+        var ledger = FinanceLedgerState()
+        ledger.accounts = [FinanceAccount(id: "a", bank: "Halyk", kind: "card", name: "Halyk", identifiers: []),
+                           FinanceAccount(id: "b", bank: "Kaspi", kind: "card", name: "Kaspi", identifiers: [])]
+        func own(_ id: String, _ kind: String, _ account: String, _ amount: Int64) -> FinanceRecord {
+            var r = FinanceRecord(id: id, kind: kind, title: "Перевод", amountMinor: amount, date: "2026-03-10")
+            r.importId = "i-\(account)"
+            r.accountId = account
+            r.hint = "own"
+            r.fp = "\(account):2026-03-10:\(kind == "expense" ? -amount : amount):1"
+            return r
+        }
+        var state = FinanceState(records: [own("e", "expense", "a", 1_040_000), own("n", "income", "b", 1_000_000)])
+        state.ledger = ledger
+
+        FinanceLedger.link(&state)
+        let linked = state
+        FinanceLedger.link(&state)
+
+        XCTAssertEqual(state, linked)
+        XCTAssertEqual(state.records.first { $0.id == "e" }?.amountMinor, 1_000_000)
+        XCTAssertEqual(state.records.filter { $0.id == "e-fee" }.map(\.amountMinor), [40_000])
+
+        // An edited line is not given its whole amount back, so its fee row stays too.
+        state.records[state.records.firstIndex { $0.id == "e" }!].ownerEdited = true
+        FinanceLedger.link(&state)
+        XCTAssertEqual(state.records.filter { $0.id == "e-fee" }.map(\.amountMinor), [40_000])
+    }
+
+    func testCashTypedLaterDoesNotDropAWalletPayment() {
+        var ledger = FinanceLedgerState()
+        ledger.accounts = [
+            FinanceAccount(id: "k", bank: "Kaspi", kind: "card", name: "Kaspi", identifiers: [], anchorMinor: 10_000_000, anchorDate: "2026-12-01"),
+            FinanceAccount(id: "c", bank: "Cash", kind: "cash", name: "Наличка", identifiers: [], anchorMinor: 500_000, anchorDate: "2026-12-23")]
+        var state = FinanceState(records: [FinanceRecord(id: "w", kind: "expense", title: "Apple Pay", amountMinor: 2_000_000, date: "2026-12-15")])
+        state.ledger = ledger
+        XCTAssertEqual(FinanceLedger.total(on: "2026-12-23", in: state), 8_500_000)
+    }
+
     func testKaspiGoldYearGoesFromOneBalanceToTheOther() throws {
         let statement = try fixture("kaspi-gold")
         XCTAssertEqual(statement.transactions.reduce(Int64(0)) { $0 + $1.amountMinor }, 56_728 - 401_068)

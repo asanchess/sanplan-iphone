@@ -57,6 +57,11 @@ final class GoalStoreTests: XCTestCase {
     func testCloudRecordsRoundTrip() {
         let records = GoalCloud.records(goals: [goal("goal-0001"), goal("g1")], spheres: GoalSphere.defaults, weekGoal: nil)
         XCTAssertEqual(Set(records.map(\.id)), ["g-goal-0001", "g-meta-state"])
+        // Default spheres never create the meta record; a week goal does.
+        let meta = records.first { $0.id == GoalCloud.metaRecordID }!
+        XCTAssertTrue(GoalCloud.isBlank(id: meta.id, payload: meta.payload))
+        let picked = GoalCloud.records(goals: [], spheres: GoalSphere.defaults, weekGoal: GoalWeekPick(goalId: "goal-0001", weekStart: "2026-12-21"))
+        XCTAssertFalse(GoalCloud.isBlank(id: GoalCloud.metaRecordID, payload: picked[0].payload))
         for r in records {
             let data = try? JSONEncoder().encode(r.payload)
             XCTAssertEqual(data.flatMap { try? JSONDecoder().decode(GoalPayload.self, from: $0) }, r.payload)

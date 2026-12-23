@@ -81,7 +81,15 @@ enum ExerciseLook {
         (["стоя", "плеч", "махи", "шраг"], "shoulders"),
         (["тяга", "подтяг", "спин"], "back"),
         (["жим", "отжим", "груд"], "chest"),
+        ([" бег", "дорожк", "скакалк", "берпи", "прыжк", "альпинист", "трастер", "гребл", "гребн"], "cardio"),
     ]
+
+    /// The muscle group of an exercise; nil when the name tells nothing.
+    static func group(_ name: String) -> String? {
+        let key = plain(name)
+        return ExerciseLibrary.groups.first { $0.exercises.contains { plain($0) == key } }?.id
+            ?? colours.first { $0.words.contains { key.contains($0) } }?.group
+    }
 
     static func symbol(_ name: String) -> String {
         let key = plain(name)
@@ -89,10 +97,7 @@ enum ExerciseLook {
     }
 
     static func color(_ name: String) -> Color {
-        let key = plain(name)
-        let group = ExerciseLibrary.groups.first { $0.exercises.contains { plain($0) == key } }?.id
-            ?? colours.first { $0.words.contains { key.contains($0) } }?.group
-        switch group {
+        switch group(name) {
         case "back": return DS.Colors.plans
         case "legs": return DS.Colors.lilac
         case "shoulders": return DS.Colors.notes
@@ -104,6 +109,61 @@ enum ExerciseLook {
 
     /// The space in front lets « ног» match a whole word only.
     private static func plain(_ name: String) -> String { " " + name.lowercased().replacingOccurrences(of: "ё", with: "е") }
+}
+
+/// What a training day is called wherever it is shown: the owner's own title, otherwise its muscle groups.
+/// The generated name is only shown, never saved into the plan.
+enum WorkoutDayNames {
+    static let noExercises = "Без упражнений"
+
+    private static let words = [
+        "chest": "Грудь", "back": "Спина", "legs": "Ноги", "shoulders": "Плечи",
+        "arms": "Руки", "core": "Пресс", "cardio": "Кардио",
+    ]
+
+    static func title(own: String?, exercises: [String], empty: String = noExercises) -> String {
+        let text = (own ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { return text }
+        if exercises.isEmpty { return empty }
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for exercise in exercises {
+            guard let word = muscle(exercise) else { continue }
+            if counts[word] == nil { order.append(word) }
+            counts[word, default: 0] += 1
+        }
+        // Most exercises first; equal ones keep the order of the day.
+        let top = order.enumerated()
+            .sorted { a, b in
+                let first = counts[a.element] ?? 0, second = counts[b.element] ?? 0
+                return first != second ? first > second : a.offset < b.offset
+            }
+            .prefix(2)
+            .map(\.element)
+        guard let first = top.first else { return "Тренировка" }
+        return top.count > 1 ? "\(first) и \(top[1].lowercased())" : first
+    }
+
+    static func title(_ day: WorkoutDayPlan, empty: String = noExercises) -> String {
+        title(own: day.title, exercises: day.exercises.map(\.name), empty: empty)
+    }
+
+    static func title(_ record: WorkoutRecord) -> String {
+        title(own: record.title, exercises: record.exercises.map(\.name), empty: "Тренировка")
+    }
+
+    private static func muscle(_ name: String) -> String? {
+        let base = name.components(separatedBy: " · ").first ?? name
+        guard let group = ExerciseLook.group(base) else { return nil }
+        if group == "arms" {
+            let key = base.lowercased().replacingOccurrences(of: "ё", with: "е")
+            if ["бицепс", "молотк", "концентрированный подъем"].contains(where: { key.contains($0) }) { return "Бицепс" }
+            if ["трицепс", "французск", "разгибание на блоке", "узким хватом", "обратные отжимания"].contains(where: { key.contains($0) }) {
+                return "Трицепс"
+            }
+        }
+        return words[group]
+    }
 }
 
 struct ExerciseTile: View {

@@ -44,6 +44,7 @@ struct ActiveWorkoutView: View {
                 }
 
                 WorkoutTimerCard(store: store, session: session)
+                    .tourTarget("workout.sessionTimer")
 
                 CurrentSetCard(store: store, session: session)
 
@@ -66,6 +67,7 @@ struct ActiveWorkoutView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if session.phase != .complete {
                 WorkoutPrimaryButtons(store: store, session: session)
+                    .tourTarget("workout.sessionPrimary")
                     .padding(.horizontal, DS.Metrics.screenGutter)
                     .padding(.vertical, DS.Metrics.spacing8)
                     .frame(maxWidth: .infinity)
@@ -447,7 +449,7 @@ struct ExerciseSetsCard: View {
     let index: Int
     let onEditSet: (Int) -> Void
     let onEditTarget: () -> Void
-    let onReplace: () -> Void
+    var onReplace: () -> Void = {}
     /// False for the exercise at hand, whose name is already large above.
     var showsName: Bool = true
     var startsExpanded: Bool = true
@@ -649,7 +651,10 @@ struct ExerciseSetsCard: View {
                 } label: { Label("Перейти сюда", systemImage: "arrow.right.circle") }
             }
             Button(action: onEditTarget) { Label("Изменить цель", systemImage: "slider.horizontal.3") }
-            Button(action: onReplace) { Label("Заменить", systemImage: "arrow.left.arrow.right") }
+            // Replacing starts the sets over: after the finish that would erase what was done.
+            if isRunning {
+                Button(action: onReplace) { Label("Заменить", systemImage: "arrow.left.arrow.right") }
+            }
             if index > 0 {
                 Button {
                     store.editSession("Упражнение перемещено") { try WorkoutSessionEdit.moveExercise($0, from: index, to: index - 1) }
@@ -890,7 +895,6 @@ struct WorkoutSummaryView: View {
 
     @State private var editingSet: WorkoutSetRef?
     @State private var editingExercise: WorkoutIndexRef?
-    @State private var replacingExercise: WorkoutIndexRef?
 
     var body: some View {
         let done = session.exercises.reduce(0) { $0 + $1.doneCount }
@@ -997,8 +1001,7 @@ struct WorkoutSummaryView: View {
                         session: session,
                         index: index,
                         onEditSet: { editingSet = WorkoutSetRef(exercise: index, set: $0) },
-                        onEditTarget: { editingExercise = WorkoutIndexRef(index: index) },
-                        onReplace: { replacingExercise = WorkoutIndexRef(index: index) }
+                        onEditTarget: { editingExercise = WorkoutIndexRef(index: index) }
                     )
                 }
 
@@ -1011,7 +1014,7 @@ struct WorkoutSummaryView: View {
             .padding(.bottom, 8)
         }
         .confirmationDialog(
-            "Заменить тренировку на \(store.planDayToReplace.map { $0.title ?? WorkoutFormat.weekdayNames[$0.weekday - 1] } ?? "этот день")?",
+            "Заменить в плане тренировку «\(store.planDayToReplace.map { WorkoutDayNames.title($0) } ?? "этого дня")»?",
             isPresented: $confirmingPlanReplace,
             titleVisibility: .visible
         ) {
@@ -1027,14 +1030,6 @@ struct WorkoutSummaryView: View {
         .sheet(item: $editingExercise) { ref in
             ExerciseTargetSheet(store: store, index: ref.index)
                 .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $replacingExercise) { ref in
-            ExerciseLibrarySheet { name in
-                guard let exercise = try? WorkoutSessionEdit.newExercise(
-                    name: name, sets: 1, reps: WorkoutProgram.defaultReps, restSeconds: 60, restAfterExercise: 60
-                ) else { return }
-                store.editSession("Упражнение заменено") { try WorkoutSessionEdit.replaceExercise($0, index: ref.index, with: exercise) }
-            }
         }
     }
 }

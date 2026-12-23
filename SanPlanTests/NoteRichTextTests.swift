@@ -81,4 +81,20 @@ final class NoteRichTextTests: XCTestCase {
         XCTAssertNil(NotePhotos.id(in: "[[photo:../x]]"))
         XCTAssertEqual(NoteLists.plainLine(NotePhotos.token(id)), "Фото")
     }
+
+    func testTextTypedAgainstAPhotoGetsItsOwnLine() {
+        let token = NotePhotos.token("0f8fad5b-d9cb-469f-a165-70867728950e")
+        let after = NoteLists.separatePhoto(before: NoteLine(.plain, ""), beforeLength: 0, token: token, after: "кот", column: 4)
+        XCTAssertEqual(after.lines, [NoteLine(.plain, token), NoteLine(.plain, "кот")])
+        XCTAssertEqual(after.cursor, NoteCursor(line: 1, column: 3))
+        let before = NoteLists.separatePhoto(before: NoteLine(.plain, "кот"), beforeLength: 3, token: token, after: "", column: 3)
+        XCTAssertEqual(before.lines, [NoteLine(.plain, "кот"), NoteLine(.plain, token)])
+        XCTAssertEqual(before.cursor, NoteCursor(line: 0, column: 3))
+    }
+
+    func testToolsLeaveAPhotoLineAlone() {
+        let token = NotePhotos.token("0f8fad5b-d9cb-469f-a165-70867728950e")
+        let lines = [NoteLine(.plain, "хлеб"), NoteLine(.plain, token)]
+        XCTAssertEqual(NoteLists.apply(.bullet, to: lines, range: 0...1), [NoteLine(.bullet, "хлеб"), NoteLine(.plain, token)])
+    }
 }

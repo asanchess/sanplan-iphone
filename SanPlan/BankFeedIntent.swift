@@ -50,7 +50,7 @@ struct RecordBankNotificationIntent: AppIntent {
 }
 
 /// «Поделиться → Загрузить выписку в A-san»: a Kaspi or Halyk PDF statement shared from the bank's app waits on the
-/// phone and is loaded the next time A-san is open (FinanceStore.takeInStatements). Opening the PDF in A-san works too.
+/// phone in «Деньги», where the owner looks it over and loads it (StatementImportFlow). Opening the PDF in A-san works too.
 struct ImportStatementIntent: AppIntent {
     static var title: LocalizedStringResource = "Загрузить выписку в A-san"
     static var description = IntentDescription("Выписка Kaspi или Halyk в PDF загрузится в «Деньги», когда вы откроете A-san. Повторы не добавляются.")

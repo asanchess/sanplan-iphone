@@ -72,7 +72,12 @@ struct StreakBadge: View {
         .onAppear { startPulse() }
         .onChange(of: tabIsActive) { _, _ in startPulse() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(unit == .days ? "Серия \(count) дней" : "Серия \(count) недель")
+        .accessibilityLabel(Self.spoken(count, unit))
+    }
+
+    nonisolated static func spoken(_ count: Int, _ unit: HabitStreak.Unit) -> String {
+        "Серия " + (unit == .days ? ReviewFormat.plural(count, "день", "дня", "дней")
+                                  : ReviewFormat.plural(count, "неделя", "недели", "недель"))
     }
 
     private func startPulse() {

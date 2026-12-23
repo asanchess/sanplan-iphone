@@ -632,6 +632,15 @@ final class PlanStoreBehaviourTests: XCTestCase {
         XCTAssertEqual(probe.changes.last?.map(\.id), ["p1"])
     }
 
+    func testNewDraftsKeepTheUnsavedOnesAndReplaceTheSameId() {
+        let store = makeStore()
+        store.setDraftPlans([event("a", "Исправлено руками"), event("b")])
+        store.setDraftPlans([event("b", "Новое"), event("c")])
+        XCTAssertEqual(store.draftPlans.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(store.draftPlans.map(\.title), ["Исправлено руками", "Новое", "Встреча"])
+        XCTAssertEqual(store.editingPlanId, "b")
+    }
+
     func testDraftsSurviveRelaunchButNotSignOut() {
         let store = makeStore()
         store.setDraftPlans([event("a"), event("b")])

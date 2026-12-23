@@ -243,7 +243,8 @@ public enum FinanceBackupConstants {
     public static let saltLength = 16
     /// AES-GCM combined box: 12-byte nonce, ciphertext, 16-byte tag.
     public static let minBoxLength = 28
-    public static let maxPlaintextLength = 1_000_000
+    /// 20 000 operations with their statements fit with room to spare.
+    public static let maxPlaintextLength = 32_000_000
     /// New and distinct: never the vault recovery info string.
     static let hkdfInfo = "A-san finance backup v1"
     static let aadString = "A-san|finance-backup|v2|account-key|HKDF-SHA256"
@@ -351,7 +352,7 @@ extension FinanceVault {
         let clean = try validateFinance(state)
         let plaintext = try JSONEncoder().encode(clean)
         if plaintext.count > FinanceBackupConstants.maxPlaintextLength {
-            throw FinanceVaultError.payloadTooLarge("Хранилище больше 1 МБ.")
+            throw FinanceVaultError.payloadTooLarge("Копия денег больше 32 МБ.")
         }
         let salt = VaultCrypto.randomBytes(FinanceBackupConstants.saltLength)
         let key = backupKey(accountKey: accountKey, salt: salt)

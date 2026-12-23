@@ -55,6 +55,11 @@ public enum FinanceSummaries {
         return (tenge(sum), by.filter { $0.value > 0 }.mapValues(tenge))
     }
 
+    /// Tenge spent on every day that has spending: one pass over the ledger for a whole chart.
+    static func spentByDay(_ state: FinanceState) -> [String: Int64] {
+        Dictionary(grouping: spending(state), by: { $0.date ?? "" }).mapValues { totals($0).spent }
+    }
+
     public static func day(_ state: FinanceState, _ day: String) -> FinanceDaySummary {
         let t = totals(spending(state).filter { $0.date == day })
         return FinanceDaySummary(spent: t.spent, byCategory: t.byCategory, currency: currency)

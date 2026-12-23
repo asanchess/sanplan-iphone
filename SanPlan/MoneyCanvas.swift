@@ -385,7 +385,8 @@ struct MoneyDailySpendCard: View {
 
     var body: some View {
         let days = period == .week ? MoneyDays.week(of: today) : MoneyDays.month(of: today)
-        let amounts: [Int64] = days.map { $0 > today ? 0 : FinanceSummaries.day(state, $0).spent }
+        let spent = FinanceSummaries.spentByDay(state)
+        let amounts: [Int64] = days.map { $0 > today ? 0 : spent[$0] ?? 0 }
         let total = amounts.reduce(0, +)
         Card {
             HStack(alignment: .firstTextBaseline, spacing: 10) {

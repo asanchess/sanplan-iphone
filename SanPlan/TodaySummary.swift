@@ -147,8 +147,7 @@ public enum TodayWorkoutSummary {
         let valid = days.filter { (1...7).contains($0.weekday) }
         guard !valid.isEmpty, (1...7).contains(weekday) else { return nil }
         func title(_ day: WorkoutDayPlan) -> String {
-            let text = (day.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? "Тренировка" : text
+            WorkoutDayNames.title(day, empty: "Тренировка")
         }
         if let today = valid.first(where: { $0.weekday == weekday }) {
             return WorkoutSummaryLine(kind: .today, title: title(today), when: "Сегодня")
@@ -324,8 +323,7 @@ public enum SummaryFacts {
     }
 
     static func title(_ record: WorkoutRecord) -> String {
-        let t = (record.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? "Тренировка" : t
+        WorkoutDayNames.title(record)
     }
 
     /// «52 мин», «1 ч 47 м», «2 ч».

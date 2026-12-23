@@ -264,8 +264,12 @@ public enum FinanceLedger {
     public static func link(_ state: inout FinanceState) {
         var ledger = state.ledger ?? FinanceLedgerState()
         let labels = Set(people.map { $0.label })
-        // Fee rows split out of a transfer are made again.
-        state.records.removeAll { $0.id.hasSuffix("-fee") && $0.importId != nil && $0.ownerEdited != true }
+        // Fee rows split out of a transfer are made again. A row goes only when its line gets the whole amount back.
+        let lines = Set(state.records.filter { $0.hint != nil && $0.hint != "fee" && $0.ownerEdited != true && wholeAmount($0) != nil }.map(\.id))
+        state.records.removeAll {
+            $0.id.hasSuffix("-fee") && $0.importId != nil && $0.ownerEdited != true && lines.contains(String($0.id.dropLast(4)))
+        }
+        let keptFees = Set(state.records.map(\.id).filter { $0.hasSuffix("-fee") })
         var records = state.records
         for i in records.indices where records[i].hint != nil && records[i].hint != "fee" {
             records[i].excluded = nil
@@ -274,7 +278,7 @@ public enum FinanceLedger {
             records[i].status = nil
             if let note = records[i].note, note == StatementImport.ownTransferNote || labels.contains(note) { records[i].note = nil }
             // A transfer that had its fee split out gets its whole amount back.
-            if records[i].hint?.hasPrefix("card:") == true || records[i].hint == "out", records[i].ownerEdited != true,
+            if records[i].ownerEdited != true, !keptFees.contains(records[i].id + "-fee"),
                let whole = wholeAmount(records[i]) {
                 records[i].amountMinor = whole
             }
@@ -517,7 +521,8 @@ public enum FinanceLedger {
         }
     }
 
-    /// All accounts with a balance, plus what was entered by hand or came from Wallet since the newest anchor.
+    /// All accounts with a balance, plus what was entered by hand or came from Wallet since the newest anchor of a
+    /// bank account. Cash and savings balances say nothing about card payments, so they do not move that day.
     /// Nil while an account in use has no balance (a partial sum reads as a debt), when no account has one,
     /// or when a hand reconciliation is newer than every anchor.
     public static func total(on date: String, in state: FinanceState) -> Int64? {
@@ -525,13 +530,16 @@ public enum FinanceLedger {
         guard let newest = accounts.compactMap(\.anchorDate).max(), missingBalances(in: state).isEmpty,
               !state.records.contains(where: { $0.kind == "balance" && ($0.date ?? "") >= newest && ($0.date ?? "") <= date }) else { return nil }
         var sum = accounts.compactMap { balance($0, on: date, in: state) }.reduce(Int64(0), +)
+        let banks = accounts.filter { $0.kind != "cash" && !$0.isSavings && $0.anchorDate != nil }
+        let counting = banks.isEmpty ? accounts : banks
+        let since = counting.compactMap(\.anchorDate).max() ?? newest
         // shortcut: a Wallet purchase made before the balance was typed but delivered after it counts twice;
         // compare times if the records ever carry them.
-        let typed = accounts.filter { $0.anchorDate == newest }.compactMap(\.anchorSeen)
+        let typed = counting.filter { $0.anchorDate == since }.compactMap(\.anchorSeen)
         let seen = Set(typed.joined())
         for r in state.records where r.accountId == nil && r.excluded != true && (r.kind == "income" || r.kind == "expense") {
             guard let day = r.date, day <= date else { continue }
-            if day > newest || (day == newest && !typed.isEmpty && !seen.contains(r.id)) { sum += signed(r) }
+            if day > since || (day == since && !typed.isEmpty && !seen.contains(r.id)) { sum += signed(r) }
         }
         return sum
     }

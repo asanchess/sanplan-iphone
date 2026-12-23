@@ -60,11 +60,11 @@ public enum AskParser {
     ]
 
     static let categoryGroups: [(words: [String], category: AskCategory)] = [
-        (["еду", "еда", "еды", "питание", "питани", "продукт"], AskCategory(label: "еду", names: ["Продукты", "Кафе и рестораны", "Доставка еды", "Еда"])),
+        (["еду ", "еда ", "еды ", "питани", "продукт"], AskCategory(label: "еду", names: ["Продукты", "Кафе и рестораны", "Доставка еды", "Еда"])),
         (["кафе", "ресторан"], AskCategory(label: "кафе и рестораны", names: ["Кафе и рестораны"])),
         (["доставк"], AskCategory(label: "доставку еды", names: ["Доставка еды"])),
         (["транспорт", "такси", "проезд", "бензин"], AskCategory(label: "транспорт", names: ["Транспорт"])),
-        (["связь", "связи", "интернет", "телефон"], AskCategory(label: "связь и интернет", names: ["Связь и интернет", "Связь"])),
+        (["связь ", "связи ", "интернет", "телефон"], AskCategory(label: "связь и интернет", names: ["Связь и интернет", "Связь"])),
         (["здоровь", "лекарств", "аптек"], AskCategory(label: "здоровье", names: ["Здоровье"])),
         (["покупк", "одежд"], AskCategory(label: "покупки", names: ["Покупки"]))
     ]
@@ -74,6 +74,10 @@ public enum AskParser {
         let cleaned = lowered.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
         return String(cleaned).split(separator: " ").joined(separator: " ")
     }
+
+    /// The stem starts a word of the normalized text; a space after it asks for the whole word.
+    /// A bare substring would read «еда» in «победа» and «дела» in «сделал».
+    private static func has(_ words: String, _ stem: String) -> Bool { " \(words) ".contains(" \(stem)") }
 
     /// Cheap check used by «+» to decide whether to offer an answer at all.
     public static func looksLikeQuestion(_ text: String) -> Bool {
@@ -86,45 +90,44 @@ public enum AskParser {
         // Longest, most specific phrases first.
         let table: [(String, AskPeriod)] = [
             ("прошлом месяце", .lastMonth), ("прошлый месяц", .lastMonth), ("за прошлый месяц", .lastMonth),
-            ("прошлой неделе", .lastWeek), ("прошлую неделю", .lastWeek),
+            ("прошлого месяца", .lastMonth),
+            ("прошлой неделе", .lastWeek), ("прошлую неделю", .lastWeek), ("прошлой недели", .lastWeek),
             ("этом месяце", .thisMonth), ("этот месяц", .thisMonth), ("за месяц", .thisMonth), ("месяц", .thisMonth),
             ("этой неделе", .thisWeek), ("эту неделю", .thisWeek), ("за неделю", .thisWeek), ("неделе", .thisWeek), ("неделю", .thisWeek),
-            ("послезавтра", .tomorrow), ("завтра", .tomorrow),
+            ("завтра", .tomorrow),
             ("вчера", .yesterday), ("сегодня", .today)
         ]
-        for (phrase, period) in table where words.contains(phrase) {
-            if phrase == "послезавтра" { return nil } // not supported: say so rather than answer for tomorrow
-            return period
-        }
-        return nil
+        return table.first { has(words, $0.0) }?.1
     }
 
     public static func parse(_ text: String) -> AskQuery? {
         let words = normalize(text)
         guard !words.isEmpty else { return nil }
-        if words.contains("послезавтра") { return nil }
+        // Not supported: say so rather than answer for another day.
+        if has(words, "послезавтра") || has(words, "позавчера") { return nil }
         // «Как удалить трату», «что такое Сегодня» ask about the app, not about the person's data.
         if ["как ", "где ", "куда ", "почему ", "зачем ", "можно ли ", "что такое ", "что за ", "что значит ", "что показывает "].contains(where: { words.hasPrefix($0) }) { return nil }
         let asked = period(in: words)
 
         // «Сколько можно потратить сегодня», «сколько могу потратить».
-        if words.contains("сколько"), words.contains("можно") || words.contains("могу"), words.contains("потрат") {
+        let howMuch = has(words, "сколько ")
+        if howMuch, has(words, "можно ") || has(words, "могу "), has(words, "потрат") {
             return .canSpendToday
         }
-        // «Сколько тренировок на этой неделе».
-        if words.contains("сколько"), words.contains("трениров") || words.contains("занятий") || words.contains("занимался") {
-            return .trainings(asked ?? .thisWeek)
-        }
-        // «Сколько я потратил на еду в этом месяце».
-        let spending = words.contains("трат") || words.contains("расход")
-        if words.contains("потратил") || words.contains("потрачено") || (spending && (asked != nil || words.contains("сколько"))) {
-            let subject = categoryGroups.first { group in group.words.contains { words.contains($0) } }?.category
+        // «Сколько я потратил на еду в этом месяце». Before trainings: «потратил на тренировки» is money.
+        let spending = has(words, "трат") || has(words, "затрат") || has(words, "расход")
+        if has(words, "потратил") || has(words, "потрачено") || (spending && (asked != nil || howMuch)) {
+            let subject = categoryGroups.first { group in group.words.contains { has(words, $0) } }?.category
             return .spent(asked ?? .thisMonth, subject)
         }
+        // «Сколько тренировок на этой неделе».
+        if howMuch, has(words, "трениров") || has(words, "занятий ") || has(words, "занимался ") {
+            return .trainings(asked ?? .thisWeek)
+        }
         // «Сколько у меня денег», «сколько свободно», «сколько отложено».
-        if words.contains("сколько"), ["денег", "свободн", "отложен", "на счетах"].contains(where: { words.contains($0) }) { return .balance }
+        if howMuch, ["денег ", "свободн", "отложен", "на счетах "].contains(where: { has(words, $0) }) { return .balance }
         // «Что у меня завтра», «планы на сегодня».
-        if words.hasPrefix("что") || words.contains("планы") || words.contains("план на") || words.contains("дела") {
+        if words.hasPrefix("что") || has(words, "планы ") || has(words, "план на ") || has(words, "дела ") {
             if let asked, asked == .today || asked == .tomorrow || asked == .yesterday { return .agenda(asked) }
         }
         return nil

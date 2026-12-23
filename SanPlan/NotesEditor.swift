@@ -65,9 +65,10 @@ struct NoteEditorView: View {
             guard let item else { return }
             pickedPhoto = nil
             Task {
-                guard let data = try? await item.loadTransferable(type: Data.self),
-                      let jpeg = NotePhotos.jpeg(from: data),
-                      let id = store.savePhoto(jpeg) else { return }
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                // A camera photo takes long enough to shrink to freeze the screen.
+                let shrunk = Task.detached(priority: .userInitiated) { NotePhotos.jpeg(from: data) }
+                guard let jpeg = await shrunk.value, let id = store.savePhoto(jpeg) else { return }
                 editor.insertPhoto(id)
                 if let text = editor.currentText { store.update(noteID, text: text) }
             }
@@ -93,9 +94,10 @@ struct NoteEditorView: View {
             guard note != nil, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             store.update(noteID, text: value)
         }
-        .onChange(of: note?.text) { _, value in
-            // Sync from another device while the note is open and not being typed in.
-            if let value, value != text, !focused { text = value }
+        .onChange(of: note?.text) { old, value in
+            // Sync from another device while the note is open. In a focused editor it lands only when nothing
+            // typed here is unsaved; otherwise the local text wins.
+            if let value, value != text, !focused || text == old { text = value }
         }
         .onChange(of: note == nil) { _, gone in if gone { dismiss() } }
         .onDisappear {

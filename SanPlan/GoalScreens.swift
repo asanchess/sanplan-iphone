@@ -84,6 +84,10 @@ struct GoalsSection: View {
                 }
             }
 
+            if demo == nil {
+                ArchiveSection(items: goals.goals.filter(\.archived), title: \.title) { editorTarget = .edit($0) }
+            }
+
             PlansOutlineLink(title: "Новая цель", icon: "plus") { editorTarget = .new }
                 .disabled(demo != nil || goals.owner == .none)
             PlansOutlineLink(title: "Сферы", icon: "chart.pie") { showSpheres = true }
@@ -425,7 +429,7 @@ struct GoalEditorSheet: View {
                 ForEach(savings) { Text($0.title).tag($0.id) }
             }
         case .trainingCount:
-            Stepper("\(trainingTarget) тренировок", value: $trainingTarget, in: 1...500)
+            Stepper(ReviewFormat.plural(trainingTarget, "тренировка", "тренировки", "тренировок"), value: $trainingTarget, in: 1...500)
                 .frame(minHeight: DS.Metrics.minHitTarget)
         case .trainingWeight:
             TextField("Упражнение", text: $exercise).frame(minHeight: DS.Metrics.minHitTarget)

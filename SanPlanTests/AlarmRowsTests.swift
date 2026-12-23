@@ -73,4 +73,12 @@ final class AlarmRowsTests: XCTestCase {
         XCTAssertEqual(PlanDomain.withReminderOffsets(plan("a"), offsets: [0, 60]).reminderMinutes, 60)
         XCTAssertEqual(PlanDomain.withReminderOffsets(plan("a"), offsets: []).reminderMinutes, -1)
     }
+
+    func testEditorZoneIsTheScheduleZoneThenThePlanZone() {
+        var item = plan("a")
+        item.timeZone = "Europe/London"
+        XCTAssertEqual(AlarmRows.zone(of: item), "Europe/London")
+        item.alarmSchedule = NativeSchedule(date: "2030-01-10", time: "08:00", timeZone: "Europe/Moscow", reminderOffsets: [0])
+        XCTAssertEqual(AlarmRows.zone(of: item), "Europe/Moscow")
+    }
 }

@@ -308,6 +308,7 @@ struct PaymentRow: View {
 /// A new payment or a fix of one: its name, sum, how often and on which day.
 struct PaymentSheet: View {
     let payment: FinanceRecord?
+    let state: FinanceState
     let today: String
     let apply: FinanceApply
     let onClose: () -> Void
@@ -318,9 +319,14 @@ struct PaymentSheet: View {
     /// 0: not set.
     @State private var day: Int
     @State private var error: String?
+    /// The payment just made must not read as a taken name while the sheet closes.
+    @State private var isSaved = false
+
+    private var isTaken: Bool { payment == nil && !isSaved && FinanceBudgeting.isTitleTaken(title, kind: "obligation", in: state) }
 
     init(payment: FinanceRecord?, state: FinanceState, today: String, apply: FinanceApply, onClose: @escaping () -> Void) {
         self.payment = payment
+        self.state = state
         self.today = today
         self.apply = apply
         self.onClose = onClose
@@ -335,6 +341,9 @@ struct PaymentSheet: View {
         FinanceSheet(title: payment == nil ? "Новый платёж" : "Платёж", onClose: onClose) {
             TextField("Название, например «Аренда»", text: $title)
                 .moneyField()
+            if isTaken {
+                Text("Такой платёж уже есть").font(DS.Fonts.text(13, .medium, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
+            }
             TextField("Сумма, ₸", text: $amount)
                 .keyboardType(.numberPad)
                 .moneyField()
@@ -361,7 +370,7 @@ struct PaymentSheet: View {
                 Text(error).font(DS.Fonts.text(13, .medium, relativeTo: .caption)).foregroundColor(DS.Colors.destructive)
             }
             MoneyPrimaryButton(payment == nil ? "Добавить" : "Сохранить",
-                               isEnabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !amount.isEmpty) { save() }
+                               isEnabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !amount.isEmpty && !isTaken) { save() }
                 .accessibilityIdentifier("money-payment-save")
             if let payment {
                 MoneyTextButton("Удалить платёж", role: .destructive) {
@@ -401,7 +410,12 @@ struct PaymentSheet: View {
     }
 
     private func finish(_ failure: String?) {
-        if let failure { error = failure } else { onClose() }
+        if let failure {
+            error = failure
+        } else {
+            isSaved = true
+            onClose()
+        }
     }
 }
 

@@ -177,6 +177,10 @@ struct HabitsSection: View {
                 }
             }
 
+            if demo == nil {
+                ArchiveSection(items: habits.habits.filter(\.archived), title: \.title) { editorTarget = .edit($0) }
+            }
+
             PlansOutlineLink(title: "Новая привычка", icon: "plus") { editorTarget = .new }
                 .disabled(demo != nil)
         }
@@ -210,6 +214,43 @@ struct HabitsSection: View {
                     .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
                     .foregroundColor(accent)
                     .accessibilityLabel("Выполнено \(done) из \(total)")
+            }
+        }
+    }
+}
+
+/// Archived goals or habits: folded away, but never out of reach.
+struct ArchiveSection<Item: Identifiable>: View {
+    let items: [Item]
+    let title: (Item) -> String
+    let onOpen: (Item) -> Void
+    @State var expanded = false
+
+    var body: some View {
+        if !items.isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(spacing: 14) {
+                    ForEach(items) { item in
+                        Button { onOpen(item) } label: {
+                            Text(title(item))
+                                .font(DS.Fonts.text(16, .bold, relativeTo: .body))
+                                .foregroundColor(DS.Colors.textPrimary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                                .block(radius: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityHint("Открывает настройки")
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                Text("Архив: \(items.count)")
+                    .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .frame(minHeight: DS.Metrics.minHitTarget)
             }
         }
     }
@@ -382,7 +423,9 @@ struct HabitEditorSheet: View {
         var id: String { rawValue }
     }
 
+    @ObservedObject private var goals = GoalStore.shared
     @State private var title = ""
+    @State private var sphereId = ""
     @State private var scheduleChoice: ScheduleChoice = .everyDay
     @State private var weekdays: Set<Int> = [1, 2, 3, 4, 5]
     @State private var timesPerWeek = 3
@@ -417,6 +460,12 @@ struct HabitEditorSheet: View {
                     }
                 }
 
+                Section("Сфера") {
+                    Picker("Сфера", selection: $sphereId) {
+                        Text("Без сферы").tag("")
+                        ForEach(goals.spheres) { Text($0.title).tag($0.id) }
+                    }
+                }
                 Section("Расписание") {
                     Picker("Расписание", selection: $scheduleChoice) {
                         ForEach(ScheduleChoice.allCases) { Text($0.rawValue).tag($0) }
@@ -516,6 +565,8 @@ struct HabitEditorSheet: View {
         loaded = true
         guard let h = existing ?? draft else { return }
         title = h.title
+        // A record may carry the sphere's name instead of its id.
+        sphereId = goals.spheres.first { $0.id == h.sphere || $0.title == h.sphere }?.id ?? h.sphere ?? ""
         switch h.schedule.kind {
         case .timesPerWeek:
             scheduleChoice = .timesPerWeek
@@ -563,9 +614,11 @@ struct HabitEditorSheet: View {
             h.schedule = schedule
             h.target = target
             h.rule = rule
+            h.sphere = sphereId.isEmpty ? nil : sphereId
             habits.update(h)
         } else {
-            habits.add(Habit(id: newID, title: cleanTitle, schedule: schedule, target: target, rule: rule, createdDay: today))
+            habits.add(Habit(id: newID, title: cleanTitle, schedule: schedule, target: target, rule: rule,
+                             sphere: sphereId.isEmpty ? nil : sphereId, createdDay: today))
         }
         dismiss()
     }

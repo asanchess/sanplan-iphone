@@ -20,8 +20,21 @@ public final class InputDrafts: ObservableObject {
     private var dictationBase: [Target: String] = [:]
     /// The recogniser's last transcript, to notice when it starts over after a pause.
     private var lastSpeech: [Target: String] = [:]
+    /// The day the review line belongs to, and whether a person typed or dictated it: saved text shown in the field is no draft.
+    private var reviewDay: String?
+    private var reviewTouched = false
 
     public init() {}
+
+    /// «Итоги» opened: the line to show. A draft made for this day wins over the saved one; any other is dropped.
+    public func openReview(day: String, saved: String) -> String {
+        if reviewDay != day || !reviewTouched || review.isEmpty {
+            clear(.review)
+            review = saved
+            reviewDay = day
+        }
+        return review
+    }
 
     public func text(_ target: Target) -> String {
         switch target {
@@ -37,6 +50,8 @@ public final class InputDrafts: ObservableObject {
     public func edit(_ text: String, for target: Target) {
         dictationBase[target] = nil
         lastSpeech[target] = nil
+        // A field reporting its own text back is not typing.
+        if target == .review && text != review { reviewTouched = true }
         set(text, for: target)
     }
 
@@ -58,6 +73,7 @@ public final class InputDrafts: ObservableObject {
             dictationBase[target] = base
         }
         lastSpeech[target] = transcript
+        if target == .review { reviewTouched = true }
         set(Self.compose(base: base, speech: transcript), for: target)
     }
 
@@ -90,6 +106,7 @@ public final class InputDrafts: ObservableObject {
     /// Hands over the field's text for parsing and empties the field.
     public func take(_ target: Target) -> String {
         let value = text(target).trimmingCharacters(in: .whitespacesAndNewlines)
+        if target == .review { reviewTouched = false }
         dictationBase[target] = nil
         lastSpeech[target] = nil
         set("", for: target)
@@ -97,6 +114,7 @@ public final class InputDrafts: ObservableObject {
     }
 
     public func clear(_ target: Target) {
+        if target == .review { reviewTouched = false }
         dictationBase[target] = nil
         lastSpeech[target] = nil
         set("", for: target)

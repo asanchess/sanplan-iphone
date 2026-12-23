@@ -97,4 +97,11 @@ final class GoalFactsTests: XCTestCase {
         XCTAssertTrue(GoalEngine.sphereFacts(sphereId: "money", today: "2026-11-12", context: .empty).isEmpty)
         XCTAssertTrue(GoalEngine.sphereFacts(sphereId: "rest", today: "2026-11-12", context: ctx).isEmpty)
     }
+
+    func testRussianPluralForms() {
+        XCTAssertEqual(StreakBadge.spoken(1, .days), "Серия 1 день")
+        XCTAssertEqual(StreakBadge.spoken(22, .days), "Серия 22 дня")
+        XCTAssertEqual(StreakBadge.spoken(11, .days), "Серия 11 дней")
+        XCTAssertEqual(StreakBadge.spoken(2, .weeks), "Серия 2 недели")
+    }
 }

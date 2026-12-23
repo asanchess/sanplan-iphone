@@ -98,3 +98,18 @@ final class ShellAndTodayTests: XCTestCase {
         XCTAssertTrue(NoteFilter.lists.shows(Note(text: "Покупки\n- [ ] рис", createdAt: 0)))
     }
 }
+
+final class FrameMeterTests: XCTestCase {
+    func testALateFrameIsCountedAsLost() throws {
+        // 60 a second; the third frame comes two frames late.
+        let step = 1.0 / 60
+        let times = [0, 1, 4, 5].map { 10.01 + Double($0) * step }
+        let run = try XCTUnwrap(FrameMeter.sum(begun: 10, frames: times.map { (at: $0, next: $0 + step) }))
+        XCTAssertEqual(run.first, 10)
+        XCTAssertEqual(run.lost, 2)
+        XCTAssertEqual(run.longest, 33)
+        XCTAssertEqual(run.shown, 4)
+        XCTAssertEqual(run.rate, 36)
+        XCTAssertNil(FrameMeter.sum(begun: 10, frames: []))
+    }
+}

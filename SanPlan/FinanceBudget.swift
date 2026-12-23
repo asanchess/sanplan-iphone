@@ -528,6 +528,12 @@ public enum FinanceBudgeting {
         )
     }
 
+    /// A new envelope or payment under an existing name would overwrite that one (`commitFinance` matches by title).
+    static func isTitleTaken(_ title: String, kind: String, in state: FinanceState) -> Bool {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return state.records.contains { $0.kind == kind && $0.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name }
+    }
+
     /// The owner enters what is on the cards now; it becomes the newest balance, so the difference is neither
     /// income nor spending. A second reconciliation on the same day replaces the first.
     public static func reconcile(_ state: FinanceState, totalMinor: Int64, today: String, id: String) throws -> FinanceState {

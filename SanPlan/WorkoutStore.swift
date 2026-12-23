@@ -22,7 +22,9 @@ public final class WorkoutStore: ObservableObject {
     @Published public var training: WorkoutTrainingPlan?
     @Published public var activeSession: WorkoutSessionState?
     @Published public var errorMessage: String?
-    @Published public private(set) var history = WorkoutHistoryFile()
+    @Published public private(set) var history = WorkoutHistoryFile() { didSet { bestWeightCache = [:] } }
+    /// Records are asked for on every frame a set is dragged; each name is looked up once per history.
+    var bestWeightCache: [String: Double?] = [:]
     @Published public private(set) var undoOffer: WorkoutUndoOffer?
     /// Перенос истории в зашифрованную коллекцию `training`.
     @Published public private(set) var vaultStatus: WorkoutMigrationStatus = .idle
@@ -690,7 +692,10 @@ public final class WorkoutStore: ObservableObject {
     ) {
         guard let current = activeSession else { return }
         change(label, now: now) {
-            activeSession = try edit(current)
+            var next = try edit(current)
+            // An edit is the newest word on the session, or a copy saved earlier would replace it.
+            if next != current { next.lastNow = max(next.lastNow, now) }
+            activeSession = next
         }
     }
 
@@ -832,6 +837,9 @@ public final class WorkoutStore: ObservableObject {
             }
         }
     }
+
+    /// Lets a lock-screen button's process live until the rest alarm is really set or cancelled.
+    func waitForRestAlarm() async { await alarmWork?.value }
 
     public nonisolated static func nowMs() -> Int64 {
         Int64(Date().timeIntervalSince1970 * 1000)

@@ -109,8 +109,11 @@ public final class WorkoutLiveActivityController {
            let deadline = session.deadline, now >= deadline {
             store.dispatch(command: .tick(), now: now)
         }
-        guard let phase = store.activeSession?.phase,
-              let command = WorkoutLiveState.command(for: action, phase: phase) else { return }
-        store.dispatch(command: command, now: now)
+        if let phase = store.activeSession?.phase,
+           let command = WorkoutLiveState.command(for: action, phase: phase) {
+            store.dispatch(command: command, now: now)
+        }
+        // iOS may suspend the app as soon as the intent returns.
+        await store.waitForRestAlarm()
     }
 }

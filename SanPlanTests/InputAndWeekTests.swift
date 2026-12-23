@@ -62,7 +62,7 @@ final class InputAndWeekTests: XCTestCase {
 
         let rows = PlanWeek.trainingRows(program: program, days: days, timeZone: "Asia/Qyzylorda")
         XCTAssertEqual(rows, [
-            PlanWeek.TrainingRow(date: "2026-11-30", title: "Тренировка", exerciseCount: 2),
+            PlanWeek.TrainingRow(date: "2026-11-30", title: "Грудь и спина", exerciseCount: 2),
             PlanWeek.TrainingRow(date: "2026-12-03", title: "Ноги", exerciseCount: 1),
         ])
 
@@ -83,5 +83,16 @@ final class InputAndWeekTests: XCTestCase {
         XCTAssertEqual(PlanWeek.exercisesLabel(5), "5 упражнений")
         XCTAssertEqual(PlanWeek.exercisesLabel(11), "11 упражнений")
         XCTAssertEqual(PlanWeek.exercisesLabel(22), "22 упражнения")
+    }
+
+    func testReviewDraftBelongsToItsDayAndSavedTextIsNoDraft() {
+        let drafts = InputDrafts()
+        XCTAssertEqual(drafts.openReview(day: "2026-12-21", saved: "понедельник"), "понедельник")
+        // The field reporting its own text is not typing: the next day does not inherit it.
+        drafts.edit("понедельник", for: .review)
+        XCTAssertEqual(drafts.openReview(day: "2026-12-22", saved: ""), "")
+        drafts.edit("вторник", for: .review)
+        XCTAssertEqual(drafts.openReview(day: "2026-12-22", saved: "старое"), "вторник")
+        XCTAssertEqual(drafts.openReview(day: "2026-12-23", saved: ""), "")
     }
 }

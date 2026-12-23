@@ -8,7 +8,8 @@ struct SummaryScreen: View {
     enum Mode: Hashable { case day, week }
 
     @ObservedObject var review: ReviewStore
-    let day: String
+    /// The day the sheet was opened on: after midnight the parent passes the new one, the answers stay on theirs.
+    @State var day: String
     let sources: () -> ReviewSources
     /// Plans' `moveOpenToTomorrow`; nil hides the block.
     let moveOpen: (([String]) async -> Bool)?
@@ -56,7 +57,7 @@ struct SummaryScreen: View {
                     if mode == .day {
                         moodBlock
                         noteField
-                        if moveOpen != nil && !dayDigest.plans.open.isEmpty { moveBlock }
+                        if moveOpen != nil && (!dayDigest.plans.open.isEmpty || showsMoveResult) { moveBlock }
                         reminderBlock
                     } else {
                         spheresBlock
@@ -219,34 +220,41 @@ struct SummaryScreen: View {
         }
     }
 
+    private var showsMoveResult: Bool {
+        if case .moved = moveState { return true }
+        return false
+    }
+
     private var moveBlock: some View {
         let open = dayDigest.plans.open
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Незакрытое")
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(open.prefix(5)), id: \.id) { plan in
-                    Text("• \(plan.title)")
-                        .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .lineLimit(2)
+            if !open.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(open.prefix(5)), id: \.id) { plan in
+                        Text("• \(plan.title)")
+                            .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
+                            .foregroundColor(DS.Colors.textPrimary)
+                            .lineLimit(2)
+                    }
+                    if open.count > 5 {
+                        Text("…и ещё \(open.count - 5)")
+                            .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
+                            .foregroundColor(DS.Colors.textSecondary)
+                    }
                 }
-                if open.count > 5 {
-                    Text("…и ещё \(open.count - 5)")
-                        .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .block(radius: 18)
-            PillButton("Перенести незакрытое на завтра", icon: "arrow.right.circle", style: .secondary, isLoading: moveState == .moving) {
-                guard let moveOpen else { return }
-                moveState = .moving
-                let ids = open.map(\.id)
-                Task {
-                    let ok = await moveOpen(ids)
-                    moveState = ok ? .moved(ids.count) : .failed
-                    loadDay(sources())
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .block(radius: 18)
+                PillButton("Перенести незакрытое на завтра", icon: "arrow.right.circle", style: .secondary, isLoading: moveState == .moving) {
+                    guard let moveOpen else { return }
+                    moveState = .moving
+                    let ids = open.map(\.id)
+                    Task {
+                        let ok = await moveOpen(ids)
+                        moveState = ok ? .moved(ids.count) : .failed
+                        loadDay(sources())
+                    }
                 }
             }
             switch moveState {
@@ -401,7 +409,9 @@ struct SummaryScreen: View {
         case .day:
             guard review.saveDay(day, mood: mood, text: text) else { return }
             if dictation?.isListening(to: .review) == true { dictation?.stop() }
+            // The saved line stays in the field and is no longer a draft.
             voiceInputs?.clear(.review)
+            _ = voiceInputs?.openReview(day: day, saved: text)
         case .week:
             guard review.saveWeek(containing: day, ratings: ratings) else { return }
         }
@@ -454,10 +464,8 @@ struct SummaryScreen: View {
             mood = 4
             text = "Успел главное, вечером прогулка."
         }
-        // A draft kept in InputDrafts (typed or dictated before the screen was closed) wins over the saved line.
-        if let inputs = voiceInputs {
-            if inputs.review.isEmpty { inputs.edit(text, for: .review) } else { text = inputs.review }
-        }
+        // A draft kept in InputDrafts (typed or dictated before the screen was closed) wins over the saved line of its day.
+        if let inputs = voiceInputs { text = inputs.openReview(day: day, saved: text) }
     }
 
     private func loadDay(_ src: ReviewSources) {

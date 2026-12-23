@@ -547,4 +547,47 @@ final class WorkoutHistoryTests: XCTestCase {
         let decoded = try JSONDecoder().decode(WorkoutHistoryFile.self, from: JSONEncoder().encode(file))
         XCTAssertEqual(decoded, file)
     }
+
+    // MARK: - Edits during a rest
+
+    /// Resting after the first set of «Жим».
+    private func restingSession() throws -> WorkoutSessionState {
+        try WorkoutDomain.workoutCommand(state: try workingSession(), command: .startRest(), now: t0 + 5_000)
+    }
+
+    private func assertStarted(_ state: WorkoutSessionState, at now: Int64, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(state.phase, .working, file: file, line: line)
+        XCTAssertEqual(state.setIndex, 0, file: file, line: line)
+        XCTAssertNil(state.deadline, file: file, line: line)
+        XCTAssertEqual(state.workStartedAt, now, file: file, line: line)
+        XCTAssertNoThrow(try WorkoutDomain.validateState(state), file: file, line: line)
+    }
+
+    func testDeletingTheCurrentExerciseDuringRestStartsTheNextOne() throws {
+        let next = try WorkoutSessionEdit.removeExercise(try restingSession(), index: 0, now: t0 + 8_000)
+        XCTAssertEqual(next.exercises.map { $0.baseName }, ["Тяга"])
+        assertStarted(next, at: t0 + 8_000)
+    }
+
+    func testDeletingTheSetJustDoneDuringRestSkipsNothing() throws {
+        let next = try WorkoutSessionEdit.removeSet(try restingSession(), exercise: 0, set: 0, now: t0 + 8_000)
+        XCTAssertEqual(next.exercises[0].rests.count, 2)
+        assertStarted(next, at: t0 + 8_000)
+    }
+
+    func testReplacingTheCurrentExerciseDuringRestStartsItsFirstSet() throws {
+        let dips = SessionExercise(name: "Отжимания на брусьях", rests: [30], title: "Отжимания на брусьях")
+        let next = try WorkoutSessionEdit.replaceExercise(try restingSession(), index: 0, with: dips, now: t0 + 8_000)
+        XCTAssertEqual(next.exerciseIndex, 0)
+        assertStarted(next, at: t0 + 8_000)
+    }
+
+    func testRepsChangedByHandAreNoLongerTodaysProgression() throws {
+        var state = try workingSession()
+        state.exercises[0].progressed = true
+        let same = try WorkoutSessionEdit.updateExercise(state, index: 0, reps: 8)
+        XCTAssertEqual(same.exercises[0].progressed, true)
+        let changed = try WorkoutSessionEdit.updateExercise(state, index: 0, reps: 10)
+        XCTAssertEqual(changed.exercises[0].progressed, false)
+    }
 }

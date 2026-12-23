@@ -76,6 +76,14 @@ final class AskDomainTests: XCTestCase {
         }
     }
 
+    func testWordsAreMatchedByTheirStartNotAnywhereInside() {
+        XCTAssertEqual(AskParser.parse("Сколько я потратил на победу"), .spent(.thisMonth, nil))
+        XCTAssertNil(AskParser.parse("Я сделал сегодня зарядку"))
+        XCTAssertEqual(AskParser.parse("Сколько я потратил прошлого месяца"), .spent(.lastMonth, nil))
+        XCTAssertNil(AskParser.parse("Сколько я потратил позавчера"))
+        XCTAssertEqual(AskParser.parse("Сколько я потратил на тренировки"), .spent(.thisMonth, nil))
+    }
+
     func testBalanceComesFromTheSameCalculationAsMoney() {
         var known = data()
         known.finance = FinanceState(records: [

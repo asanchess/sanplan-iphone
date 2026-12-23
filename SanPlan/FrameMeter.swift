@@ -1,0 +1,84 @@
+import QuartzCore
+import SwiftUI
+
+/// Counts the frames of a section change on the phone itself: the cloud simulator cannot tell how smooth it is there.
+/// It sees the waits of the main thread, not of the graphics chip. Kept in memory only; the owner reads it in «Профиль».
+@MainActor
+final class FrameMeter: NSObject, ObservableObject {
+    static let shared = FrameMeter()
+
+    struct Run: Equatable {
+        /// From the touch to the first frame after it, and the longest wait for a frame beyond its time. Milliseconds.
+        let first: Int
+        let longest: Int
+        let shown: Int
+        let lost: Int
+        /// Frames a second.
+        let rate: Int
+    }
+
+    /// When a frame came and when the next one was due.
+    typealias Frame = (at: CFTimeInterval, next: CFTimeInterval)
+
+    private static let watched: CFTimeInterval = 0.6
+
+    @Published private(set) var runs: [Run] = []
+    private var link: CADisplayLink?
+    private var begun: CFTimeInterval = 0
+    private var frames: [Frame] = []
+
+    /// Call it on the touch, before anything changes.
+    func start() {
+        link?.invalidate()
+        frames = []
+        begun = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        frames.append((at: link.timestamp, next: link.targetTimestamp))
+        guard link.timestamp - begun > Self.watched else { return }
+        link.invalidate()
+        self.link = nil
+        if let run = Self.sum(begun: begun, frames: frames) { runs = runs.suffix(19) + [run] }
+    }
+
+    nonisolated static func sum(begun: CFTimeInterval, frames: [Frame]) -> Run? {
+        guard let first = frames.first, let last = frames.last, last.at > first.at else { return nil }
+        var lost = 0, longest: CFTimeInterval = 0
+        for (frame, following) in zip(frames, frames.dropFirst()) {
+            let late = following.at - frame.next, step = frame.next - frame.at
+            guard step > 0, late > step / 2 else { continue }
+            lost += Int((late / step).rounded())
+            longest = max(longest, late)
+        }
+        return Run(first: Int((max(first.at - begun, 0) * 1000).rounded()), longest: Int((longest * 1000).rounded()),
+                   shown: frames.count, lost: lost, rate: Int((Double(frames.count - 1) / (last.at - first.at)).rounded()))
+    }
+}
+
+/// Owner only: the last section changes in numbers.
+struct FrameMeterGroup: View {
+    @ObservedObject private var meter = FrameMeter.shared
+
+    private var worst: FrameMeter.Run? { meter.runs.max { ($0.lost, $0.longest) < ($1.lost, $1.longest) } }
+
+    var body: some View {
+        ProfileGroup("Плавность переходов") {
+            if let last = meter.runs.last, let worst {
+                ProfileRow("Последний переход", note: Self.words(last))
+                ProfileRow("Худший из \(meter.runs.count)", note: Self.words(worst))
+            } else {
+                ProfileRow("Пока пусто", note: "Перейдите между разделами и вернитесь сюда")
+            }
+        }
+        .accessibilityIdentifier("frame-meter")
+    }
+
+    private static func words(_ run: FrameMeter.Run) -> String {
+        "\(run.rate) кадров/с, пропущено \(run.lost) из \(run.shown + run.lost), первый кадр через \(run.first) мс, самая долгая задержка \(run.longest) мс"
+    }
+}

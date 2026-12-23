@@ -662,7 +662,7 @@ public struct PlanScreen: View {
             return
         }
         Task {
-            await store.toggleTaskCompletion(id: id, completed: !completed)
+            guard await store.toggleTaskCompletion(id: id, completed: !completed) else { return }
             UndoCenter.shared.show(completed ? "Снова открыто: \(title)" : "Сделано: \(title)") {
                 Task { await store.toggleTaskCompletion(id: id, completed: completed) }
             }
@@ -1064,9 +1064,9 @@ public struct PlanScreen: View {
         switch section {
         case .plans:
             Task {
-                await store.parseText(text)
+                let read = await store.parseText(text)
                 // Nothing was read: the words go back into the field instead of being lost.
-                if store.errorMessage != nil && inputs.plans.isEmpty {
+                if !read && inputs.plans.isEmpty {
                     inputs.edit(text, for: .plans)
                     fieldOpen = true
                 }

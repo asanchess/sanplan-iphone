@@ -41,6 +41,22 @@ final class NotePhotoAttachment: NSTextAttachment {
     }
 }
 
+/// Copy and cut give the stored text, so circles and photos survive a paste; the screen's own characters do not.
+final class NoteTextView: UITextView {
+    var storedText: (@MainActor (NSRange) -> String)?
+
+    override func copy(_ sender: Any?) {
+        guard selectedRange.length > 0, let storedText else { return super.copy(sender) }
+        UIPasteboard.general.string = storedText(selectedRange)
+    }
+
+    override func cut(_ sender: Any?) {
+        guard selectedRange.length > 0, storedText != nil else { return super.cut(sender) }
+        copy(sender)
+        deleteBackward()
+    }
+}
+
 /// The note text the iPhone way: circles that tick with a tap, dots and numbers, a big heading, and Return
 /// carries a list on. Underneath the text stays plain («- [ ] », «• », «1. », «# ») for the web and sync.
 struct NoteRichEditor: UIViewRepresentable {
@@ -55,7 +71,9 @@ struct NoteRichEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView(usingTextLayoutManager: false)
+        let view = NoteTextView(frame: .zero, textContainer: nil)
+        // Asking for the layout manager puts the view on TextKit 1, which the circles and taps are written for.
+        _ = view.layoutManager
         view.backgroundColor = .clear
         view.textContainerInset = UIEdgeInsets(top: 12, left: 8, bottom: 28, right: 8)
         view.adjustsFontForContentSizeCategory = true
@@ -72,6 +90,7 @@ struct NoteRichEditor: UIViewRepresentable {
         coordinator.textView = view
         coordinator.accent = UIColor(accent)
         controller.coordinator = coordinator
+        view.storedText = { [weak coordinator] range in coordinator?.storedText(in: range) ?? "" }
         coordinator.load(text)
         return view
     }
@@ -178,6 +197,8 @@ struct NoteRichEditor: UIViewRepresentable {
             var range: NSRange
             /// How many characters before the body on screen right now.
             var prefix: Int
+            /// Set when text stands against a photo frame on this line.
+            var photo: (before: NoteLine, beforeLength: Int, token: String, after: String)? = nil
         }
 
         private func screenLines() -> [ScreenLine] {
@@ -198,10 +219,22 @@ struct NoteRichEditor: UIViewRepresentable {
         private func read(_ range: NSRange, in storage: NSAttributedString) -> ScreenLine {
             let string = storage.string as NSString
             let text = string.substring(with: range)
+            let frame = (range.location..<NSMaxRange(range)).first {
+                string.character(at: $0) == 0xFFFC && storage.attribute(.notePhoto, at: $0, effectiveRange: nil) is String
+            }
+            if let frame, range.length > 1,
+               let id = storage.attribute(.notePhoto, at: frame, effectiveRange: nil) as? String {
+                let beforeLength = frame - range.location
+                let before = read(NSRange(location: range.location, length: beforeLength), in: storage).line
+                let after = string.substring(with: NSRange(location: frame + 1, length: NSMaxRange(range) - frame - 1))
+                    .replacingOccurrences(of: "\u{FFFC}", with: "")
+                let token = NotePhotos.token(id)
+                return ScreenLine(line: NoteLine(.plain, NoteLists.text([before]) + token + after), range: range, prefix: 0,
+                                  photo: (before: before, beforeLength: beforeLength, token: token, after: after))
+            }
             if range.length > 0, string.character(at: range.location) == 0xFFFC {
                 let rest = (text as NSString).substring(from: 1)
                 if let id = storage.attribute(.notePhoto, at: range.location, effectiveRange: nil) as? String {
-                    // Text typed right after a frame keeps the token visible rather than losing the text.
                     return ScreenLine(line: NoteLine(.plain, NotePhotos.token(id) + rest), range: range, prefix: 0)
                 }
                 if let done = storage.attribute(.noteCheck, at: range.location, effectiveRange: nil) as? Bool {
@@ -224,6 +257,27 @@ struct NoteRichEditor: UIViewRepresentable {
             let parsed = NoteLists.parseLine(clean)
             let prefix = max(0, (clean as NSString).length - (parsed.body as NSString).length)
             return ScreenLine(line: parsed, range: range, prefix: parsed.style == .plain ? 0 : prefix)
+        }
+
+        /// The selection as the note stores it. A list marker goes with its line when the selection takes it.
+        func storedText(in selection: NSRange) -> String {
+            let screen = screenLines()
+            let touched = screen.filter {
+                $0.range.location <= NSMaxRange(selection) && NSMaxRange($0.range) >= selection.location
+            }
+            let copied = touched.map { item -> NoteLine in
+                let start = item.range.location + item.prefix
+                if item.line.style == .plain, NotePhotos.id(in: item.line.body) != nil {
+                    let taken = NSIntersectionRange(selection, item.range).length > 0
+                    return NoteLine(.plain, taken ? item.line.body : "")
+                }
+                let body = item.line.body as NSString
+                let from = min(max(selection.location - start, 0), body.length)
+                let to = min(max(NSMaxRange(selection) - start, from), body.length)
+                let marked = selection.location < start || (touched.count > 1 && selection.location == start)
+                return NoteLine(marked ? item.line.style : .plain, body.substring(with: NSRange(location: from, length: to - from)))
+            }
+            return NoteLists.text(copied)
         }
 
         private func cursor(at location: Int, in lines: [ScreenLine]) -> NoteCursor {
@@ -378,15 +432,25 @@ struct NoteRichEditor: UIViewRepresentable {
             let pasted = NoteLists.parse(text)
             guard lines.indices.contains(at.line), let lastPasted = pasted.last else { return true }
             let current = lines[at.line]
-            let body = current.body as NSString
-            let cut = min(at.column, body.length)
             var merged = Array(lines[..<at.line])
-            merged.append(NoteLine(current.style, body.substring(to: cut) + pasted[0].body))
-            if pasted.count > 2 { merged.append(contentsOf: pasted[1..<(pasted.count - 1)]) }
-            merged.append(NoteLine(lastPasted.style, lastPasted.body + body.substring(from: cut)))
+            var last = at.line + pasted.count - 1
+            if current.style == .plain, NotePhotos.id(in: current.body) != nil {
+                // The token is not text to cut into: the pasted lines go above or below the picture.
+                if at.column > 0 { merged.append(current); last += 1 }
+                merged.append(contentsOf: pasted)
+                if at.column == 0 { merged.append(current) }
+            } else {
+                let body = current.body as NSString
+                let cut = min(at.column, body.length)
+                // Onto an empty line the first pasted one keeps its own circle or dot.
+                let style = current.style == .plain && current.body.isEmpty ? pasted[0].style : current.style
+                merged.append(NoteLine(style, body.substring(to: cut) + pasted[0].body))
+                if pasted.count > 2 { merged.append(contentsOf: pasted[1..<(pasted.count - 1)]) }
+                merged.append(NoteLine(lastPasted.style, lastPasted.body + body.substring(from: cut)))
+            }
             merged.append(contentsOf: lines[(at.line + 1)...])
             let next = NoteLists.renumbered(merged)
-            render(next, cursor: NoteCursor(line: at.line + pasted.count - 1, column: (lastPasted.body as NSString).length))
+            render(next, cursor: NoteCursor(line: last, column: (lastPasted.body as NSString).length))
             publish(next)
             return false
         }
@@ -394,10 +458,23 @@ struct NoteRichEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             guard !isApplying, textView.markedTextRange == nil else { return }
             let screen = screenLines()
-            let lines = screen.map(\.line)
+            var lines = screen.map(\.line)
+            var at = cursor(at: textView.selectedRange.location, in: screen)
+            // Last first, so the indices still to be split stay put.
+            for index in screen.indices.reversed() {
+                guard let mixed = screen[index].photo else { continue }
+                let split = NoteLists.separatePhoto(before: mixed.before, beforeLength: mixed.beforeLength, token: mixed.token,
+                                                    after: mixed.after, column: at.line == index ? at.column : 0)
+                lines.replaceSubrange(index...index, with: split.lines)
+                if at.line == index {
+                    at = NoteCursor(line: index + split.cursor.line, column: split.cursor.column)
+                } else if at.line > index {
+                    at.line += split.lines.count - 1
+                }
+            }
             if attributed(lines).string != textView.textStorage.string {
                 // A marker typed by hand («# », «- [ ] ») turns into a heading or a circle.
-                render(lines, cursor: cursor(at: textView.selectedRange.location, in: screen))
+                render(lines, cursor: at)
             } else {
                 restyle()
             }

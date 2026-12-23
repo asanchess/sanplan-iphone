@@ -417,6 +417,33 @@ final class StatementImportTests: XCTestCase {
         XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950 + 19_540_000)
     }
 
+    func testDeletingAStatementTakesItsBalanceAway() throws {
+        let first = try importing(Self.halykText, id: "h1", into: FinanceState())
+        func halyk(_ state: FinanceState) -> FinanceAccount? { state.ledger?.accounts.first { $0.bank == "Halyk" } }
+        XCTAssertNil(halyk(try StatementImport.deleteImport("h1", from: first))?.anchorMinor)
+
+        let december = Self.halykText
+            .replacingOccurrences(of: "between 01.11.2025 and 30.11.2025", with: "between 01.12.2025 and 31.12.2025")
+            .replacingOccurrences(of: "Closing balance: 195 400,00", with: "Closing balance: 100 000,00")
+            .replacingOccurrences(of: ".11.2025", with: ".12.2025")
+        let both = try importing(december, id: "h2", into: first)
+        let back = halyk(try StatementImport.deleteImport("h2", from: both))
+        XCTAssertEqual(back?.anchorMinor, 19_540_000)
+        XCTAssertEqual(back?.anchorDate, "2025-11-30")
+
+        // A balance typed by hand afterwards survives.
+        let id = try XCTUnwrap(halyk(both)?.id)
+        let typed = try FinanceLedger.setAnchor(id, minor: 700_000, date: "2026-01-05", in: both)
+        XCTAssertEqual(halyk(try StatementImport.deleteImport("h2", from: typed))?.anchorMinor, 700_000)
+    }
+
+    func testAStatementLoadedIntoTheCurrentStateKeepsAPaymentMadeAfterThePreview() throws {
+        let item = (statement: try BankStatementParser.parse(Self.halykText), fileName: "h.pdf")
+        let tap = FinanceRecord(id: "tap", kind: "expense", title: "Apple Pay", amountMinor: 500_000, date: "2025-12-01")
+        let loaded = try StatementImport.importBatch([item], into: FinanceState(records: [tap]), today: "2025-12-02").state
+        XCTAssertNotNil(loaded.records.first { $0.id == "tap" })
+    }
+
     func testNewerStatementOfTheSameAccountMovesTheBalance() throws {
         var state = try importing(Self.halykText, id: "h1", into: FinanceState())
         let december = Self.halykText

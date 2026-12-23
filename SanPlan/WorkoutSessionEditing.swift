@@ -66,7 +66,12 @@ public enum WorkoutSessionEdit {
     }
 
     /// Removes one set. The last set of an exercise is removed by removing the exercise.
-    public static func removeSet(_ state: WorkoutSessionState, exercise: Int, set: Int) throws -> WorkoutSessionState {
+    public static func removeSet(
+        _ state: WorkoutSessionState,
+        exercise: Int,
+        set: Int,
+        now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) throws -> WorkoutSessionState {
         var next = try editable(state)
         try check(next, exercise: exercise, set: set)
         guard next.exercises[exercise].rests.count > 1 else { throw WorkoutDomainError("Это единственный подход: удалите упражнение") }
@@ -79,10 +84,14 @@ public enum WorkoutSessionEdit {
         next.exercises[exercise].rests = rests
         next.exercises[exercise].log = entries
         if next.exerciseIndex == exercise {
-            if set < next.setIndex {
-                next.setIndex -= 1
+            if set == next.setIndex && isResting(next.phase) {
+                startFirstOpenSet(&next, now: now)
+            } else {
+                if set < next.setIndex {
+                    next.setIndex -= 1
+                }
+                next.setIndex = min(next.setIndex, rests.count - 1)
             }
-            next.setIndex = min(next.setIndex, rests.count - 1)
         }
         return finish(next, from: state)
     }
@@ -134,9 +143,8 @@ public enum WorkoutSessionEdit {
         } else if index == next.exerciseIndex {
             next.exerciseIndex = min(index, next.exercises.count - 1)
             next.setIndex = firstOpenSet(next.exercises[next.exerciseIndex])
-            if next.phase == .working || next.phase == .alerting {
-                next.phase = .working
-                next.workStartedAt = now
+            if next.phase == .working || isResting(next.phase) {
+                startFirstOpenSet(&next, now: now)
             }
         }
         return finish(next, from: state)
@@ -163,7 +171,12 @@ public enum WorkoutSessionEdit {
     }
 
     /// Swaps an exercise for another one with the same number of sets and rests. Logged sets start over.
-    public static func replaceExercise(_ state: WorkoutSessionState, index: Int, with replacement: SessionExercise) throws -> WorkoutSessionState {
+    public static func replaceExercise(
+        _ state: WorkoutSessionState,
+        index: Int,
+        with replacement: SessionExercise,
+        now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) throws -> WorkoutSessionState {
         var next = try editable(state)
         guard next.exercises.indices.contains(index) else { throw WorkoutDomainError("Упражнение не найдено") }
         var swapped = replacement
@@ -174,6 +187,11 @@ public enum WorkoutSessionEdit {
         swapped.refreshName()
         try validate(swapped)
         next.exercises[index] = swapped
+        if index == next.exerciseIndex {
+            // Its sets start over, so the current one does too.
+            next.setIndex = 0
+            if isResting(next.phase) { startFirstOpenSet(&next, now: now) }
+        }
         return finish(next, from: state)
     }
 
@@ -192,6 +210,8 @@ public enum WorkoutSessionEdit {
         var exercise = next.exercises[index]
         if let reps {
             guard WorkoutProgram.repsRange.contains(reps) else { throw WorkoutDomainError("Повторы — от 1 до 100") }
+            // Reps changed by hand are no longer today's progression, so «в план» keeps them.
+            if reps != exercise.reps { exercise.progressed = false }
             exercise.reps = reps
         }
         if let weightKg {
@@ -283,6 +303,26 @@ public enum WorkoutSessionEdit {
               state.exercises[exercise].rests.indices.contains(set) else {
             throw WorkoutDomainError("Подход не найден")
         }
+    }
+
+    /// A rest, running, paused or just rung out.
+    private static func isResting(_ phase: WorkoutPhase) -> Bool {
+        phase == .resting || phase == .paused || phase == .alerting
+    }
+
+    /// The rest belonged to a set or an exercise that is gone: the first set still to do starts now,
+    /// otherwise the end of the rest would step over it.
+    private static func startFirstOpenSet(_ state: inout WorkoutSessionState, now: Int64) {
+        // Nothing left here: on to the next exercise, as the end of the rest would.
+        if state.exercises[state.exerciseIndex].sets.allSatisfy({ $0.done }),
+           state.exerciseIndex + 1 < state.exercises.count {
+            state.exerciseIndex += 1
+        }
+        state.setIndex = firstOpenSet(state.exercises[state.exerciseIndex])
+        state.phase = .working
+        state.deadline = nil
+        state.pausedRemainingMs = nil
+        state.workStartedAt = now
     }
 
     private static func validate(_ exercise: SessionExercise) throws {

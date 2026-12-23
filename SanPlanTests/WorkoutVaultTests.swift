@@ -89,6 +89,33 @@ final class WorkoutVaultTests: XCTestCase {
         XCTAssertEqual(WorkoutVaultMigration.merged(local: merged, vault: vault), merged)
     }
 
+    /// Workouts the site saved before 21.12.2026 carry their vault id as their own id and no exercise ids.
+    /// They open on the phone, stay one copy each, and a deletion on the site still removes them here.
+    func testOldSiteRecordsOpenWithoutCopies() throws {
+        let json = #"{"id":"t-w1765000000000","title":null,"startedAt":1765000000000,"endedAt":1765003600000,"manual":false,"exercises":[{"name":"Присед","sets":[{"done":true,"weightKg":80,"reps":5},{"done":false}]},{"name":"Подтягивания","bodyweight":true,"sets":[{"done":true,"reps":8}]}]}"#
+        let site = try XCTUnwrap(JSONDecoder().decode(WorkoutVaultEntry.self, from: Data(json.utf8)).record)
+        XCTAssertEqual(site.exercises.map(\.id), ["e1", "e2"])
+        XCTAssertEqual(site.exercises.map(\.bodyweight), [false, true])
+        XCTAssertEqual(site.doneSetCount, 2)
+        XCTAssertEqual(WorkoutVaultMigration.vaultID(for: site.id), site.id, "no «t-t-…» copy on upload or delete")
+
+        // Finished on this phone, then overwritten by the site under «t-<id>»: one workout with the phone's id and Health link.
+        let uuid = "9F1C2B3A-1111-4222-8333-444455556666"
+        let overwritten = record("t-" + uuid, start: 1_000, weight: 70)
+        let vault: [String: VaultItem<WorkoutRecord>] = [
+            site.id: VaultItem(id: site.id, updatedAt: 5, data: site),
+            "t-" + uuid: VaultItem(id: "t-" + uuid, updatedAt: 6, data: overwritten),
+        ]
+        let merged = WorkoutVaultMigration.merged(local: [record(uuid, start: 1_000, healthId: "hk-1")], vault: vault)
+        XCTAssertEqual(merged.map(\.id), [site.id, uuid])
+        XCTAssertEqual(merged.last?.healthId, "hk-1")
+        XCTAssertEqual(merged.last?.exercises.first?.sets.first?.weightKg, 70)
+        XCTAssertEqual(WorkoutVaultMigration.merged(local: merged, vault: vault), merged)
+
+        let deleted: [String: VaultItem<WorkoutRecord>] = ["t-" + uuid: VaultItem(id: "t-" + uuid, updatedAt: 7, deleted: true, data: overwritten)]
+        XCTAssertEqual(WorkoutVaultMigration.merged(local: merged, vault: deleted).map(\.id), [site.id])
+    }
+
     func testMigrationUploadsConfirmsAndIsIdempotent() async throws {
         let key = SymmetricKey(size: .bits256)
         let server = MemoryVaultTransport()

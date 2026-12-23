@@ -30,8 +30,9 @@ extension MainTab {
 
 // MARK: - Bottom bar
 
-/// The glass capsule with the sections. A finger can press an icon or slide along the bar: the lit lens follows it
-/// in the colour of the section under it, and the section opens when the finger is lifted (as in iOS 26).
+/// The glass capsule with the sections. A pressed icon opens its section at the touch, not when the finger is lifted.
+/// A finger can also slide along the bar: the lit lens follows it in the colour of the section under it,
+/// and that section opens where the finger is lifted.
 /// The name of the lit section stands inside the lens and never leaves it.
 struct ArnaTabBar: View {
     @Binding var selection: MainTab
@@ -72,7 +73,9 @@ struct ArnaTabBar: View {
 
     private func open(_ tab: MainTab) {
         guard tab != selection else { return }
-        withAnimation(DS.Motion.page) { selection = tab }
+        FrameMeter.shared.start()
+        // Not `withAnimation`: it would also animate every small change inside both screens. `TabStage` moves them.
+        selection = tab
     }
 
     private var lensX: CGFloat {
@@ -116,12 +119,15 @@ struct ArnaTabBar: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .updating($finger) { value, state, _ in state = value.location }
+                .onChanged { value in
+                    if value.location == value.startLocation, let target = tab(at: value.location) { open(target) }
+                }
                 .onEnded { value in
                     if let target = tab(at: value.location) { open(target) }
                 }
         )
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: lensX)
-        .sensoryFeedback(.selection, trigger: touched) { old, new in new != nil && new != (old ?? selection) }
+        .sensoryFeedback(.selection, trigger: lit) { _, _ in touched != nil }
         .padding(.vertical, 5)
         .padding(.horizontal, 5 + Self.spill)
         .barGlass(in: Capsule())
@@ -168,6 +174,7 @@ struct ArnaPlusButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .animation(DS.Motion.quick, value: isOpen)
+        .animation(DS.Motion.quick, value: accent)
         .tourTarget("shell.capture")
         .keyboardShortcut("n", modifiers: .command)
         .accessibilityLabel(isOpen ? "Закрыть поле" : "Записать")
@@ -199,6 +206,18 @@ extension View {
     func barGlass<S: InsettableShape>(in shape: S) -> some View { modifier(BarGlass(shape: shape)) }
 }
 
+/// Moves a whole section sideways as a picture. With `.offset` every block of the section got a new place on the screen
+/// in each frame, and each of them reported it to the mascot and the tour: that work made the section change stutter.
+private struct PageSlide: GeometryEffect {
+    var x: CGFloat
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: x, y: 0)) }
+}
+
 /// Keeps a tab's screen alive once opened (no reload on return) and lets the new one rise in.
 struct TabStage<Content: View>: View {
     let isActive: Bool
@@ -215,9 +234,11 @@ struct TabStage<Content: View>: View {
 
     var body: some View {
         content
-            .opacity(isActive ? 1 : 0)
-            .offset(x: isActive || reduceMotion ? 0 : side * 28)
-            .animation(isActive ? DS.Motion.page : DS.Motion.leave, value: isActive)
+            // Only these two move; nothing inside the section is animated along.
+            .animation(isActive ? DS.Motion.appear : DS.Motion.leave) { $0.opacity(isActive ? 1 : 0) }
+            .animation(isActive ? DS.Motion.page : DS.Motion.leave) {
+                $0.modifier(PageSlide(x: isActive || reduceMotion ? 0 : side * 28).ignoredByLayout())
+            }
             // A section nobody sees does not squeeze itself for the keyboard of the open one.
             .ignoresSafeArea(.keyboard, edges: isActive ? [] : .bottom)
             .allowsHitTesting(isActive)

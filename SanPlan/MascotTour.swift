@@ -386,22 +386,26 @@ private struct TourScrollHost: ViewModifier {
 
 @MainActor
 private struct TourTargetModifier: ViewModifier {
+    /// Kept outside the view state, as in `MascotLedge`: a scroll must not redraw the element in every frame.
+    private final class Box {
+        var frame: CGRect = .zero
+    }
     let id: String
     @ObservedObject private var center = TourCenter.shared
     @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.tourScrollProxy) private var scrollProxy
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var owner = UUID()
-    @State private var frame: CGRect = .zero
+    @State private var box = Box()
 
     func body(content: Content) -> some View {
         content
             .id(id)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
-                frame = new
+                box.frame = new
                 publish(new, active: tabIsActive)
             }
-            .onChange(of: tabIsActive) { _, active in publish(frame, active: active) }
+            .onChange(of: tabIsActive) { _, active in publish(box.frame, active: active) }
             .onDisappear { TourFrames.shared.remove(id, owner: owner) }
             .onChange(of: center.scrollRequest) { _, request in
                 guard let request, request.id == id, tabIsActive, let scrollProxy else { return }

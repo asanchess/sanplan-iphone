@@ -90,7 +90,7 @@ public struct HTTPVaultTransport: VaultTransport {
     private struct AdoptBody: Encodable { let key: String }
     private struct AdoptResponse: Decodable { let key: String? }
     private struct StampsResponse: Decodable { let stamps: [String: Int] }
-    private struct ListResponse: Decodable { let records: [VaultRemoteRecord]; let stamp: Int? }
+    private struct ListResponse: Decodable { let records: [VaultRemoteRecord]; let stamp: Int?; let more: Bool? }
     private struct PutResponse: Decodable { let revision: Int }
     private struct ConflictResponse: Decodable { let current: VaultRemoteRecord? }
 
@@ -129,12 +129,20 @@ public struct HTTPVaultTransport: VaultTransport {
         return try JSONDecoder().decode(StampsResponse.self, from: data).stamps
     }
 
+    /// Asked in pages: a whole collection can be over Vercel's 4.5 MB answer limit (and `APIClient.maxResponseBytes`).
     public func list(_ collection: String, since: Int?) async throws -> VaultListing {
-        let query = since.map { ["since": String($0)] }
-        let (status, data) = try await client.send(method: "GET", path: "/api/vault/\(collection)", query: query)
-        try Self.check(status, data)
-        let value = try JSONDecoder().decode(ListResponse.self, from: data)
-        return VaultListing(records: value.records, stamp: value.stamp)
+        var records: [VaultRemoteRecord] = []
+        var query = ["page": "1"]
+        if let since { query["since"] = String(since) }
+        while true {
+            let (status, data) = try await client.send(method: "GET", path: "/api/vault/\(collection)", query: query)
+            try Self.check(status, data)
+            let value = try JSONDecoder().decode(ListResponse.self, from: data)
+            records += value.records
+            guard value.more == true, let last = value.records.last else { return VaultListing(records: records, stamp: value.stamp) }
+            query["since"] = String(last.seq ?? 0)
+            query["after"] = last.id
+        }
     }
 
     public func put(_ collection: String, record: VaultRemoteRecord) async throws -> VaultPutResult {
