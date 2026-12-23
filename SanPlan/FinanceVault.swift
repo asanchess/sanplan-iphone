@@ -245,6 +245,9 @@ public enum FinanceBackupConstants {
     public static let minBoxLength = 28
     /// 20 000 operations with their statements fit with room to spare.
     public static let maxPlaintextLength = 32_000_000
+    /// The whole file: the box in base64 (a third longer, «/» escaped by JSON) and the header.
+    /// It was 1.5 million, so a year of money was saved into a copy that could not be opened again.
+    static let maxFileLength = 45_000_000
     /// New and distinct: never the vault recovery info string.
     static let hkdfInfo = "A-san finance backup v1"
     static let aadString = "A-san|finance-backup|v2|account-key|HKDF-SHA256"
@@ -308,7 +311,7 @@ extension FinanceVault {
 
     /// Tells an old password file from a new account-key file without opening it.
     public static func backupKind(of jsonString: String) throws -> FinanceBackupKind {
-        guard jsonString.count <= 1_500_000, let data = jsonString.data(using: .utf8) else {
+        guard jsonString.utf8.count <= FinanceBackupConstants.maxFileLength, let data = jsonString.data(using: .utf8) else {
             throw FinanceVaultError.invalidEnvelope("Некорректный файл финансов.")
         }
         let probe: BackupProbe
@@ -323,7 +326,7 @@ extension FinanceVault {
     }
 
     public static func readAccountBackup(from jsonString: String) throws -> FinanceAccountBackup {
-        guard jsonString.count <= 1_500_000, let data = jsonString.data(using: .utf8) else {
+        guard jsonString.utf8.count <= FinanceBackupConstants.maxFileLength, let data = jsonString.data(using: .utf8) else {
             throw FinanceVaultError.invalidEnvelope("Некорректный файл финансов.")
         }
         let backup: FinanceAccountBackup

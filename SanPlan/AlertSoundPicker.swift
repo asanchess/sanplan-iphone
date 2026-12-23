@@ -14,10 +14,12 @@ import UniformTypeIdentifiers
 @MainActor
 final class AlertSoundPreview: ObservableObject {
     private var player: AVAudioPlayer?
+    private var holdsSession = false
 
     /// Играет выбранную ступень громкости; нет варианта — полный файл.
     func play(_ choice: AlertSoundChoice, percent: Int = 100) {
-        stop()
+        player?.stop()
+        player = nil
         guard let name = AlertSoundLibrary.playableName(choice, percent: percent) else {
             if case .system = choice { AudioServicesPlaySystemSound(1005) }
             return
@@ -29,13 +31,18 @@ final class AlertSoundPreview: ObservableObject {
     private func play(_ url: URL) {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        holdsSession = true
         player = try? AVAudioPlayer(contentsOf: url)
         player?.play()
     }
 
+    /// Also gives the sound back: music another app was playing goes on after the list is closed.
     func stop() {
         player?.stop()
         player = nil
+        guard holdsSession else { return }
+        holdsSession = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
 

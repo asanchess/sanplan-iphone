@@ -19,6 +19,8 @@ struct FinanceSwipeRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @State private var offset: CGFloat = 0
+    /// Where the row stood when the finger came down: worked out anew on every move, an open row jumped shut.
+    @State private var start: CGFloat?
 
     private let buttonWidth: CGFloat = 76
     private var revealWidth: CGFloat { buttonWidth * CGFloat(actions.count) }
@@ -69,10 +71,12 @@ struct FinanceSwipeRow<Content: View>: View {
     private var swipe: HorizontalSwipe {
         HorizontalSwipe(
             onChanged: { dx in
-                let base: CGFloat = offset <= -revealWidth ? -revealWidth : 0
-                offset = min(0, max(-revealWidth - 24, base + dx))
+                let from = start ?? offset
+                start = from
+                offset = min(0, max(-revealWidth - 24, from + dx))
             },
             onEnded: { dx, predicted in
+                start = nil
                 let wasOpen = offset <= -revealWidth / 2 && dx < 0 || (offset < 0 && predicted < -80)
                 withAnimation(DS.Motion.quick) { offset = wasOpen ? -revealWidth : 0 }
                 if wasOpen { UIImpactFeedbackGenerator(style: .light).impactOccurred() }

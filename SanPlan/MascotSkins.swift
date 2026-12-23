@@ -73,8 +73,8 @@ enum MascotArcs {
     }
 
     /// Total counted weeks (Mon–Sun, finished weeks only, as in «Прогресс»), looking back at most `maxWeeks`.
-    @MainActor
-    static func countedWeeks(plans: PlanStore, records: [WorkoutRecord], today: String, maxWeeks: Int = 104) -> Int {
+    /// The days are taken out of the data once: asked for day by day, two years of them held up the screen.
+    static func countedWeeks(plans: [PlanItem], records: [WorkoutRecord], today: String, maxWeeks: Int = 104) -> Int {
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
         calendar.timeZone = WorkoutSummary.zone
@@ -84,19 +84,17 @@ enum MascotArcs {
         formatter.dateFormat = "yyyy-MM-dd"
         guard let now = formatter.date(from: today),
               let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return 0 }
+        let trainingDays = WorkoutSummary.counted(records).map { WorkoutSummary.dayKey($0.startedAt) }
+        let closedDays = Set(PlanDomain.visibleItems(plans)
+            .filter { $0.kind == "task" && $0.completed == true && $0.alarmDeleted != true }
+            .compactMap(\.date))
         var counted = 0
         for back in 1...max(maxWeeks, 1) {
             guard let start = calendar.date(byAdding: .day, value: -7 * back, to: weekStart) else { continue }
             let from = formatter.string(from: start)
             let to = PlanDomain.addDays(dateStr: from, days: 6)
-            let trainings = WorkoutSummary.period(records, from: from, to: to).completed
-            var closedDays = 0
-            var day = from
-            while day <= to {
-                if plans.daySummary(for: day).done > 0 { closedDays += 1 }
-                day = PlanDomain.addDays(dateStr: day, days: 1)
-            }
-            if trainings >= 3 || closedDays >= 5 { counted += 1 }
+            let inWeek = { (day: String) in day >= from && day <= to }
+            if trainingDays.filter(inWeek).count >= 3 || closedDays.filter(inWeek).count >= 5 { counted += 1 }
         }
         return counted
     }

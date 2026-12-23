@@ -80,7 +80,7 @@ struct MascotEventWatcher: View {
             .task(id: "\(day)|\(plans.plans.isEmpty)|\(workouts.records.isEmpty)") {
                 try? await Task.sleep(for: .seconds(4))
                 guard !Task.isCancelled, !ScreenshotRoute.demoData, !plans.plans.isEmpty || !workouts.records.isEmpty else { return }
-                MascotWardrobe.shared.update(countedWeeks: MascotArcs.countedWeeks(plans: plans, records: workouts.records, today: day))
+                MascotWardrobe.shared.update(countedWeeks: MascotArcs.countedWeeks(plans: plans.plans, records: workouts.records, today: day))
             }
             .onChange(of: plans.daySummary(for: day)) { old, new in
                 react(MascotReactions.plan(old: old, new: new))

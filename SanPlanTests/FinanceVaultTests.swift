@@ -154,6 +154,20 @@ final class FinanceVaultTests: XCTestCase {
         XCTAssertEqual(opened, state)
     }
 
+    /// Years of operations: the file is well over a megabyte and must open again.
+    func testBigAccountBackupOpensAgain() throws {
+        let key = SymmetricKey(size: .bits256)
+        var state = emptyFinance()
+        state.records = (0..<9_000).map {
+            FinanceRecord(id: "record-number-\($0)", kind: "expense", title: "Покупка в магазине у дома \($0)",
+                          amountMinor: 250_000, date: "2026-05-01", category: "Кафе и рестораны")
+        }
+        let text = try json(try FinanceVault.sealAccountBackup(state: state, accountKey: key))
+        XCTAssertGreaterThan(text.utf8.count, 1_500_000)
+        XCTAssertEqual(try FinanceVault.backupKind(of: text), .accountKey)
+        XCTAssertEqual(try FinanceVault.openAccountBackup(try FinanceVault.readAccountBackup(from: text), accountKey: key).records.count, 9_000)
+    }
+
     func testAccountBackupUsesFreshSaltAndNonce() throws {
         let key = SymmetricKey(size: .bits256)
         let first = try FinanceVault.sealAccountBackup(state: sampleState(), accountKey: key)

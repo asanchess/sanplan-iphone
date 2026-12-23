@@ -90,6 +90,25 @@ final class MascotBehaviorTests: XCTestCase {
         XCTAssertEqual(ledges.lastFrame.minY, 60, "the last place is kept, so the hero does not fall at once")
     }
 
+    /// A week counts with five days of closed plans or three workouts; the running week does not count yet.
+    func testCountedWeeks() throws {
+        func task(_ day: String) -> PlanItem { PlanItem(id: day, kind: "task", title: day, date: day, completed: true) }
+        let iso = ISO8601DateFormatter()
+        func workout(_ day: String) throws -> WorkoutRecord {
+            let start = Int64(try XCTUnwrap(iso.date(from: day + "T07:00:00Z")).timeIntervalSince1970 * 1000)
+            return WorkoutRecord(id: day, startedAt: start, endedAt: start + 3_600_000, title: "Спина",
+                                 exercises: [WorkoutRecordExercise(name: "Тяга", sets: [WorkoutRecordSet(done: true, weightKg: 50, reps: 8)])])
+        }
+        // Thursday 12 November 2026: the week before it is 2–8 November.
+        let fiveDays = (2...6).map { task("2026-11-0\($0)") }
+        let fourDays = (26...29).map { task("2026-10-\($0)") }
+        let thisWeek = (9...12).map { task(String(format: "2026-11-%02d", $0)) } + [task("2026-11-15")]
+        let threeWorkouts = try ["2026-10-19", "2026-10-21", "2026-10-25"].map(workout)
+        XCTAssertEqual(MascotArcs.countedWeeks(plans: fiveDays, records: [], today: "2026-11-12"), 1)
+        XCTAssertEqual(MascotArcs.countedWeeks(plans: fourDays + thisWeek, records: [], today: "2026-11-12"), 0)
+        XCTAssertEqual(MascotArcs.countedWeeks(plans: fiveDays + fourDays + thisWeek, records: threeWorkouts, today: "2026-11-12"), 2)
+    }
+
     func testOnlyOneNewWeekIsCelebrated() {
         let suite = "mascot-week-tests"
         let defaults = UserDefaults(suiteName: suite)!

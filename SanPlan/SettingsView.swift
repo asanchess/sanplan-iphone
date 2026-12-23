@@ -230,7 +230,7 @@ public struct SettingsView: View {
     private func countArcWeeks() {
         guard let plans, !ScreenshotRoute.demoData else { return }
         let today = PlanDomain.today(timeZone: plans.timeZone)
-        wardrobe.update(countedWeeks: MascotArcs.countedWeeks(plans: plans, records: workouts.records, today: today))
+        wardrobe.update(countedWeeks: MascotArcs.countedWeeks(plans: plans.plans, records: workouts.records, today: today))
     }
 
     private func openScreenshotRoute() {
