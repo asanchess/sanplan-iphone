@@ -9,7 +9,7 @@ enum TrainingDemoData {
         ("Жим гантелей под углом", 3, 10, 22),
         ("Разводка гантелей", 3, 12, 12),
         ("Французский жим", 3, 10, 25),
-        ("Разгибания на блоке", 3, 12, 20),
+        ("Разгибание на блоке", 3, 12, 20),
     ]
 
     /// «Грудь + трицепс» today, «Спина» and «Ноги» on two other days.
@@ -19,7 +19,9 @@ enum TrainingDemoData {
             weekday: today,
             exercises: exercises.enumerated().map { index, item in
                 WorkoutExercisePlan(name: item.name, sets: item.sets, reps: item.reps, restSeconds: 90,
-                                    id: "demo-chest-\(index)", restAfterExercise: 120, weightKg: item.weight)
+                                    id: "demo-chest-\(index)", restAfterExercise: 120, weightKg: item.weight,
+                                    // The two triceps exercises share a set.
+                                    groupId: index > 2 ? "demo-pair" : nil)
             },
             title: "Грудь + трицепс"
         )

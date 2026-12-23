@@ -812,7 +812,7 @@ public final class WorkoutStore: ObservableObject {
         switch session.phase {
         case .resting:
             guard let deadline = session.deadline, session.exercises.indices.contains(session.exerciseIndex) else { return .cancel }
-            return .schedule(Date(timeIntervalSince1970: Double(deadline) / 1000.0), session.exercises[session.exerciseIndex].name)
+            return .schedule(Date(timeIntervalSince1970: Double(deadline) / 1000.0), session.title(at: session.exerciseIndex))
         case .alerting:
             return .keep
         default:

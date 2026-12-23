@@ -17,7 +17,8 @@ extension WorkoutStore {
                 restSeconds: defaults.restBetweenSets,
                 id: exercise.exerciseId ?? UUID().uuidString,
                 restAfterExercise: defaults.restBetweenExercises,
-                bodyweight: exercise.bodyweight ? true : nil
+                bodyweight: exercise.bodyweight ? true : nil,
+                groupId: exercise.groupId
             )
         }
         guard !exercises.isEmpty else { return nil }

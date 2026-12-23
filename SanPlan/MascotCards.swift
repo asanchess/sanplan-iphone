@@ -360,8 +360,7 @@ private struct MascotIconRow: View {
                     .padding(3)
                     .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(DS.Colors.textPrimary, lineWidth: 2))
             } else {
-                Image(systemName: icon.symbol)
-                    .font(.system(size: 19, weight: .regular))
+                IconGlyph(symbol: icon.symbol, size: 19)
                     .foregroundColor(DS.Colors.textPrimary)
                     .frame(width: 44, height: 44)
                     .background(DS.Colors.surfaceRaised, in: shape)
@@ -549,7 +548,7 @@ private struct MascotRecordTile: View {
         case .habit: IconTile(icon: TitleIcon.symbol(record.title) ?? "repeat", color: record.type.accent, size: size, owner: .habit(record.id))
         case .goal: IconTile(icon: TitleIcon.symbol(record.title) ?? "target", color: record.type.accent, size: size, owner: .goal(record.id))
         case .note: IconTile(icon: TitleIcon.symbol(record.title) ?? "doc.text", color: record.type.accent, size: size, owner: .note(record.id))
-        case .exercise: IconTile(icon: ExerciseLook.symbol(record.title), color: ExerciseLook.color(record.title), size: size)
+        case .exercise: ExerciseTile(name: record.title, size: size)
         }
     }
 }
@@ -908,7 +907,7 @@ private struct MascotExerciseCard: View {
         MascotCardShell(chat: chat, item: item, tag: "В программу", second: MascotCardButton(title: "Отмена") { chat.close(item.id) },
                         main: MascotCardButton(title: "Добавить в \(HabitText.weekdayShort[new.weekday - 1])") { Task { await chat.save(item.id) } }) {
             MascotHead(title: new.exercise, note: MascotText.muscles(new.main, new.also)) {
-                IconTile(icon: ExerciseLook.symbol(new.exercise), color: ExerciseLook.color(new.exercise), size: 54)
+                ExerciseTile(name: new.exercise, size: 54)
             }
             VStack(alignment: .leading, spacing: 8) {
                 MascotCaption("День")
@@ -1094,7 +1093,7 @@ private struct MascotSwapCard: View {
 
     private func row(_ option: MascotCard.Swap.Option) -> some View {
         HStack(spacing: 12) {
-            IconTile(icon: ExerciseLook.symbol(option.name), color: ExerciseLook.color(option.name), size: 44)
+            ExerciseTile(name: option.name, size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.name).font(DS.Fonts.text(16, .semibold)).foregroundColor(DS.Colors.textPrimary)
                 MascotCaption(MascotText.capital(option.muscles.joined(separator: ", ")) + " · " + option.needs.joined(separator: ", "))

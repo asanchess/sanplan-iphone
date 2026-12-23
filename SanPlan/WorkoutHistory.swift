@@ -22,6 +22,8 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
     public var targetReps: Int?
     public var perSide: Bool
     public var sets: [WorkoutRecordSet]
+    /// Neighbours with the same id were done in one set, so «Повторить» joins them again.
+    public var groupId: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -30,8 +32,10 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         bodyweight: Bool = false,
         targetReps: Int? = nil,
         perSide: Bool = false,
-        sets: [WorkoutRecordSet]
+        sets: [WorkoutRecordSet],
+        groupId: String? = nil
     ) {
+        self.groupId = groupId
         self.id = id
         self.exerciseId = exerciseId
         self.name = name
@@ -41,7 +45,7 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         self.sets = sets
     }
 
-    private enum CodingKeys: String, CodingKey { case id, exerciseId, name, bodyweight, targetReps, perSide, sets }
+    private enum CodingKeys: String, CodingKey { case id, exerciseId, name, bodyweight, targetReps, perSide, sets, groupId }
 
     /// Workouts the site saved before 21.12.2026 have no `id`, `bodyweight` or `perSide`; they still open,
     /// with ids by position («e1», «e2»…, as the site writes them now).
@@ -54,6 +58,7 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)
         perSide = try c.decodeIfPresent(Bool.self, forKey: .perSide) ?? false
         sets = try c.decode([WorkoutRecordSet].self, forKey: .sets)
+        groupId = try c.decodeIfPresent(String.self, forKey: .groupId)
     }
 
     public var doneSets: [WorkoutRecordSet] { sets.filter { $0.done } }
@@ -155,7 +160,8 @@ public enum WorkoutHistory {
                 bodyweight: exercise.bodyweight ?? false,
                 targetReps: exercise.reps,
                 perSide: exercise.perSide ?? false,
-                sets: exercise.sets.map { WorkoutRecordSet(done: $0.done, weightKg: $0.weightKg, reps: $0.reps) }
+                sets: exercise.sets.map { WorkoutRecordSet(done: $0.done, weightKg: $0.weightKg, reps: $0.reps) },
+                groupId: exercise.groupId
             )
         }
         guard exercises.contains(where: { !$0.doneSets.isEmpty }) else { return nil }
@@ -327,7 +333,8 @@ public enum WorkoutHistory {
                 restAfterExercise: rests[rests.count - 1],
                 weightKg: exercise.planWeightKg,
                 bodyweight: exercise.bodyweight,
-                weightStepKg: exercise.weightStepKg
+                weightStepKg: exercise.weightStepKg,
+                groupId: exercise.groupId
             )
         }
         let changed = exercises.count != day.exercises.count
@@ -347,6 +354,7 @@ public enum WorkoutHistory {
             && (a.sets == 1 || a.restSeconds == b.restSeconds)
             && afterA == afterB
             && a.weightKg == b.weightKg
+            && a.groupId == b.groupId
             && (a.bodyweight ?? false) == (b.bodyweight ?? false)
             && (a.weightStepKg ?? WorkoutSessionEdit.defaultStepKg) == (b.weightStepKg ?? WorkoutSessionEdit.defaultStepKg)
     }

@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// The weekly program builder: weekday chips on top, the chosen day's exercises as cards with steppers.
+/// One training day in full: its name, weekday and exercises as cards with steppers. A new day comes with all seven weekdays to choose from.
 struct WorkoutBuilderView: View {
     @ObservedObject var store: WorkoutStore
-    /// Shown as «Готово» once the program has at least one training day.
-    var onDone: (() -> Void)?
+    /// Opened by a day's own pencil: only that day, without the row of weekdays.
+    private let isOneDay: Bool
+    /// «Готово», once the program has at least one training day.
+    private let onDone: () -> Void
 
-    @State private var weekday: Int = WorkoutProgram.weekday(of: Date())
+    @State private var weekday: Int
     @State private var showLibrary = false
     @State private var renaming: RenameTarget?
     @State private var renameText = ""
@@ -20,6 +22,16 @@ struct WorkoutBuilderView: View {
     @Environment(\.sectionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dayKey) private var dayKey
+
+    /// `day` is the day to edit; nil starts a new one on the nearest free weekday.
+    init(store: WorkoutStore, day: Int?, onDone: @escaping () -> Void) {
+        self.store = store
+        self.onDone = onDone
+        isOneDay = day != nil
+        let today = WorkoutProgram.weekday(of: Date())
+        let free = (0..<7).map { (today - 1 + $0) % 7 + 1 }.first { WorkoutProgram.day(store.program, weekday: $0) == nil }
+        _weekday = State(initialValue: day ?? free ?? today)
+    }
 
     /// 1 = Monday … 7 = Sunday for a "yyyy-MM-dd" key.
     private static func weekday(of key: String) -> Int {
@@ -47,7 +59,7 @@ struct WorkoutBuilderView: View {
                     ErrorBanner(message: error) { store.errorMessage = nil }
                 }
 
-                dayChips
+                if !isOneDay { dayChips }
 
                 if let day {
                     dayTitleField(day)
@@ -66,13 +78,18 @@ struct WorkoutBuilderView: View {
                 PillButton("Добавить упражнение", icon: "plus", style: day == nil ? .primary : .secondary) {
                     showLibrary = true
                 }
-
-                if let onDone, !store.program.days.isEmpty {
-                    PillButton("Готово", icon: "checkmark") { onDone() }
-                }
             }
             .padding(.horizontal, DS.Metrics.screenGutter)
             .padding(.vertical, DS.Metrics.spacing16)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !store.program.days.isEmpty {
+                PillButton("Готово", icon: "checkmark", action: onDone)
+                    .padding(.horizontal, DS.Metrics.screenGutter)
+                    .padding(.vertical, DS.Metrics.spacing8)
+                    .frame(maxWidth: .infinity)
+                    .background(DS.Colors.canvas)
+            }
         }
         .sensoryFeedback(.selection, trigger: weekday)
         .onAppear { titleDraft = day?.title ?? "" }
@@ -81,6 +98,8 @@ struct WorkoutBuilderView: View {
             expanded = []
         }
         .onChange(of: dayKey) { old, new in
+            // The day under the pencil is the one being edited, whatever the date.
+            guard !isOneDay else { return }
             weekday = DayTurn.follow(weekday: weekday, oldToday: Self.weekday(of: old), newToday: Self.weekday(of: new))
         }
         .sheet(isPresented: $showLibrary) {
@@ -95,6 +114,7 @@ struct WorkoutBuilderView: View {
             Button("Сохранить") {
                 if let target = renaming {
                     let name = renameText
+                    IconStore.shared.carry(from: .exercise(target.name), to: .exercise(name))
                     store.updateProgram(label: "Упражнение переименовано") { try WorkoutProgram.updateExercise($0, weekday: weekday, id: target.id) { $0.name = name } }
                 }
                 renaming = nil
@@ -136,26 +156,120 @@ struct WorkoutBuilderView: View {
     }
 
     private func dayTitleField(_ day: WorkoutDayPlan) -> some View {
-        VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
-            Text(Self.fullNames[day.weekday - 1])
-                .font(DS.Fonts.text(12, .semibold, relativeTo: .caption))
-                .foregroundColor(DS.Colors.textSecondary)
-            TextField("Название дня, например «Ноги»", text: $titleDraft)
-                .font(DS.Fonts.text(20, .semibold, relativeTo: .title3))
-                .foregroundColor(DS.Colors.textPrimary)
-                .submitLabel(.done)
-                .onChange(of: titleDraft) { _, text in
-                    // Each typed letter is too small a change to offer «Отменить».
-                    store.updateProgram(label: nil) { WorkoutProgram.setDayTitle($0, weekday: weekday, title: text) }
+        VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
+            HStack {
+                TrainingKicker(text: "Название тренировки")
+                Spacer(minLength: DS.Metrics.spacing8)
+                weekdayMenu
+            }
+            HStack(spacing: DS.Metrics.spacing8) {
+                // Without a name of its own the day is called by its muscle groups: that name shows as the hint.
+                TextField(WorkoutDayNames.title(own: nil, exercises: day.exercises.map(\.name)), text: $titleDraft)
+                    .font(DS.Fonts.text(20, .semibold, relativeTo: .title3))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .submitLabel(.done)
+                    .accessibilityLabel("Название тренировки")
+                    .accessibilityIdentifier("workout-day-title")
+                if titleDraft.isEmpty {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                } else {
+                    Button { titleDraft = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 17))
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Стереть название")
                 }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, titleDraft.isEmpty ? 14 : 2)
+            .frame(minHeight: 50)
+            .pill()
+            .onChange(of: titleDraft) { _, text in
+                // Each typed letter is too small a change to offer «Отменить».
+                store.updateProgram(label: nil) { WorkoutProgram.setDayTitle($0, weekday: weekday, title: text) }
+            }
         }
     }
 
-    // MARK: - Exercises: folded, numbered, dragged into place
+    /// «Четверг ▾»: the training goes to another weekday, or away.
+    private var weekdayMenu: some View {
+        Menu {
+            Section("Перенести на другой день") {
+                ForEach(1...7, id: \.self) { value in
+                    if value != weekday {
+                        let other = WorkoutProgram.day(store.program, weekday: value)
+                        Button(other.map { "\(Self.fullNames[value - 1]): поменять с «\(WorkoutDayNames.title($0))»" } ?? Self.fullNames[value - 1]) {
+                            let from = weekday
+                            store.updateProgram(label: "Тренировка перенесена") { WorkoutProgram.moveDay($0, from: from, to: value) }
+                            weekday = value
+                        }
+                    }
+                }
+            }
+            Button(role: .destructive) {
+                let gone = weekday
+                store.updateProgram(label: "День убран") { plan in
+                    var next = plan
+                    next.days.removeAll { $0.weekday == gone }
+                    return next
+                }
+                onDone()
+            } label: { Label("Убрать этот день", systemImage: "trash") }
+        } label: {
+            HStack(spacing: 5) {
+                Text(Self.fullNames[weekday - 1])
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .bold))
+            }
+            .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+            .foregroundColor(accent)
+            .frame(minHeight: DS.Metrics.minHitTarget)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("День недели: \(Self.fullNames[weekday - 1])")
+        .accessibilityHint("Перенести тренировку или убрать день")
+    }
+
+    // MARK: - Exercises: folded, dragged into place, joined into one set
+
+    /// Between two cards: room for the «В одном подходе» button.
+    private static let gap: CGFloat = 32
+
+    /// On the seam above a card: joins it with the one before into one set, or parts them.
+    private func joinButton(_ exercises: [WorkoutExercisePlan], at index: Int) -> some View {
+        let above = exercises[index - 1]
+        let isJoined = WorkoutGroups.round(exercises, at: index).contains(index - 1)
+        return Button {
+            guard let id = above.id else { return }
+            store.updateProgram(label: isJoined ? "Упражнения разделены" : "Теперь в одном подходе") {
+                try WorkoutProgram.setJoined($0, weekday: weekday, id: id, !isJoined)
+            }
+        } label: {
+            Label(isJoined ? "В одном подходе" : "Объединить", systemImage: "link")
+                .font(DS.Fonts.text(12, .bold, relativeTo: .caption))
+                .foregroundColor(isJoined ? TrainingPalette.onAccent : DS.Colors.textSecondary)
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background {
+                    if isJoined { Plate(color: accent, shape: Capsule(), glow: 4) }
+                }
+                .frame(minWidth: 120, minHeight: DS.Metrics.minHitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(isJoined ? "Разделить: \(above.name) и \(exercises[index].name)" : "Делать в одном подходе: \(above.name) и \(exercises[index].name)")
+        .accessibilityIdentifier("workout-join-\(index)")
+    }
 
     private func exerciseList(_ day: WorkoutDayPlan) -> some View {
         let ids = day.exercises.compactMap(\.id)
-        return VStack(spacing: DS.Metrics.spacing12) {
+        return VStack(spacing: Self.gap) {
             ForEach(Array(day.exercises.enumerated()), id: \.element.id) { offset, exercise in
                 if let id = exercise.id {
                     exerciseCard(exercise, id: id, number: offset + 1, isFirst: offset == 0, isLast: offset == day.exercises.count - 1)
@@ -168,6 +282,11 @@ struct WorkoutBuilderView: View {
                         .offset(y: shift(of: id, ids: ids))
                         // The card under the finger follows it exactly; only the others glide.
                         .transaction(value: dragID == id ? dragY : 0) { $0.animation = nil }
+                        .overlay(alignment: .top) {
+                            if offset > 0, dragID == nil {
+                                joinButton(day.exercises, at: offset).offset(y: -(Self.gap + DS.Metrics.minHitTarget) / 2)
+                            }
+                        }
                         .zIndex(dragID == id ? 1 : 0)
                 }
             }
@@ -187,7 +306,7 @@ struct WorkoutBuilderView: View {
         guard let dragID, let from = ids.firstIndex(of: dragID), let to = dropIndex(ids),
               let index = ids.firstIndex(of: id) else { return 0 }
         if id == dragID { return dragY }
-        let pitch = (cardFrames[dragID]?.height ?? 0) + DS.Metrics.spacing12
+        let pitch = (cardFrames[dragID]?.height ?? 0) + Self.gap
         if from < index && index <= to { return -pitch }
         if to <= index && index < from { return pitch }
         return 0
@@ -246,21 +365,15 @@ struct WorkoutBuilderView: View {
                     .accessibilityElement()
                     .accessibilityLabel("Переместить: \(exercise.name)")
                     .accessibilityAction(named: "Выше") {
-                        store.updateProgram { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: -1) }
+                        step(id, by: -1)
                     }
                     .accessibilityAction(named: "Ниже") {
-                        store.updateProgram { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: 1) }
+                        step(id, by: 1)
                     }
-                Text("\(number)")
-                    .font(DS.Fonts.text(15, .heavy, relativeTo: .subheadline))
-                    .foregroundColor(accent)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(TrainingPalette.badge))
-                    .contentTransition(.numericText())
-                    .accessibilityHidden(true)
+                IconPickButton(owner: .exercise(exercise.name), auto: ExerciseLook.look(exercise.name), size: 36)
                 HStack(spacing: DS.Metrics.spacing8) {
                     // Folded: the number, the name and the chevron only (owner, 19.11); the target is read aloud.
-                    Text(exercise.name)
+                    Text("\(number). \(exercise.name)")
                         .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
                         .foregroundColor(DS.Colors.textPrimary)
                         .multilineTextAlignment(.leading)
@@ -287,12 +400,12 @@ struct WorkoutBuilderView: View {
                         Label("Дублировать", systemImage: "plus.square.on.square")
                     }
                     if !isFirst {
-                        Button { store.updateProgram { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: -1) } } label: {
+                        Button { step(id, by: -1) } label: {
                             Label("Выше", systemImage: "arrow.up")
                         }
                     }
                     if !isLast {
-                        Button { store.updateProgram { try WorkoutProgram.moveExercise($0, weekday: weekday, id: id, by: 1) } } label: {
+                        Button { step(id, by: 1) } label: {
                             Label("Ниже", systemImage: "arrow.down")
                         }
                     }
@@ -318,6 +431,14 @@ struct WorkoutBuilderView: View {
         }
     }
 
+    /// «Выше» and «Ниже»: over a whole shared set at once.
+    private func step(_ id: String, by offset: Int) {
+        store.updateProgram(label: "Упражнение перемещено") { plan in
+            guard let exercises = WorkoutProgram.day(plan, weekday: weekday)?.exercises, let index = exercises.firstIndex(where: { $0.id == id }) else { return plan }
+            return try WorkoutProgram.moveExercise(plan, weekday: weekday, id: id, by: WorkoutGroups.step(exercises, from: index, by: offset))
+        }
+    }
+
     private func toggle(_ id: String) {
         guard dragID == nil else { return }
         withAnimation(DS.Motion.quick) {
@@ -327,6 +448,12 @@ struct WorkoutBuilderView: View {
 
     @ViewBuilder
     private func exerciseDetails(_ exercise: WorkoutExercisePlan, id: String) -> some View {
+            if exercise.groupId != nil {
+                Text("Число подходов и отдых общие у упражнений в одном подходе, повторы и вес свои.")
+                    .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ValueStepperRow(
                 title: "Подходы",
                 value: "\(exercise.sets)",

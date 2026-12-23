@@ -54,14 +54,16 @@ public enum WorkoutSessionEdit {
         var next = try editable(state)
         guard next.exercises.indices.contains(exercise) else { throw WorkoutDomainError("Упражнение не найдено") }
         guard next.exercises[exercise].rests.count < 100 else { throw WorkoutDomainError("Не больше 100 подходов") }
-        var entries = next.exercises[exercise].sets
-        var rests = next.exercises[exercise].rests
-        // The new set takes the rest between sets; the last rest (before the next exercise) stays last.
-        let between = rests.count > 1 ? rests[rests.count - 2] : rests[rests.count - 1]
-        rests.insert(between, at: rests.count - 1)
-        entries.append(SetLog())
-        next.exercises[exercise].rests = rests
-        next.exercises[exercise].log = entries
+        for index in WorkoutGroups.round(next.exercises, at: exercise) {
+            var entries = next.exercises[index].sets
+            var rests = next.exercises[index].rests
+            // The new set takes the rest between sets; the last rest (before the next exercise) stays last.
+            let between = rests.count > 1 ? rests[rests.count - 2] : rests[rests.count - 1]
+            rests.insert(between, at: rests.count - 1)
+            entries.append(SetLog())
+            next.exercises[index].rests = rests
+            next.exercises[index].log = entries
+        }
         return finish(next, from: state)
     }
 
@@ -75,22 +77,25 @@ public enum WorkoutSessionEdit {
         var next = try editable(state)
         try check(next, exercise: exercise, set: set)
         guard next.exercises[exercise].rests.count > 1 else { throw WorkoutDomainError("Это единственный подход: удалите упражнение") }
-        var entries = next.exercises[exercise].sets
-        var rests = next.exercises[exercise].rests
-        let lastRest = rests[rests.count - 1]
-        entries.remove(at: set)
-        rests.remove(at: set)
-        rests[rests.count - 1] = lastRest
-        next.exercises[exercise].rests = rests
-        next.exercises[exercise].log = entries
-        if next.exerciseIndex == exercise {
+        let round = WorkoutGroups.round(next.exercises, at: exercise)
+        for index in round {
+            var entries = next.exercises[index].sets
+            var rests = next.exercises[index].rests
+            let lastRest = rests[rests.count - 1]
+            entries.remove(at: set)
+            rests.remove(at: set)
+            rests[rests.count - 1] = lastRest
+            next.exercises[index].rests = rests
+            next.exercises[index].log = entries
+        }
+        if round.contains(next.exerciseIndex) {
             if set == next.setIndex && isResting(next.phase) {
                 startFirstOpenSet(&next, now: now)
             } else {
                 if set < next.setIndex {
                     next.setIndex -= 1
                 }
-                next.setIndex = min(next.setIndex, rests.count - 1)
+                next.setIndex = min(next.setIndex, next.exercises[exercise].rests.count - 1)
             }
         }
         return finish(next, from: state)
@@ -103,11 +108,14 @@ public enum WorkoutSessionEdit {
         try check(next, exercise: exercise, set: from)
         try check(next, exercise: exercise, set: to)
         guard from != to else { return state }
-        var entries = next.exercises[exercise].sets
-        let moved = entries.remove(at: from)
-        entries.insert(moved, at: to)
-        next.exercises[exercise].log = entries
-        if next.exerciseIndex == exercise {
+        let round = WorkoutGroups.round(next.exercises, at: exercise)
+        for index in round {
+            var entries = next.exercises[index].sets
+            let moved = entries.remove(at: from)
+            entries.insert(moved, at: to)
+            next.exercises[index].log = entries
+        }
+        if round.contains(next.exerciseIndex) {
             let current = next.setIndex
             if current == from {
                 next.setIndex = to
@@ -137,12 +145,14 @@ public enum WorkoutSessionEdit {
         var next = try editable(state)
         guard next.exercises.indices.contains(index) else { throw WorkoutDomainError("Упражнение не найдено") }
         guard next.exercises.count > 1 else { throw WorkoutDomainError("В тренировке должно остаться хотя бы одно упражнение") }
+        // The others of its set carry on with it, rest and all.
+        let isShared = next.round.count > 1
         next.exercises.remove(at: index)
         if index < next.exerciseIndex {
             next.exerciseIndex -= 1
-        } else if index == next.exerciseIndex {
+        } else if index == next.exerciseIndex, !isShared {
             next.exerciseIndex = min(index, next.exercises.count - 1)
-            next.setIndex = firstOpenSet(next.exercises[next.exerciseIndex])
+            next.setIndex = firstOpenSet(next, at: next.exerciseIndex)
             if next.phase == .working || isResting(next.phase) {
                 startFirstOpenSet(&next, now: now)
             }
@@ -184,10 +194,11 @@ public enum WorkoutSessionEdit {
         swapped.reps = replacement.reps ?? next.exercises[index].reps
         swapped.perSide = replacement.perSide ?? next.exercises[index].perSide
         swapped.log = nil
+        swapped.groupId = next.exercises[index].groupId
         swapped.refreshName()
         try validate(swapped)
         next.exercises[index] = swapped
-        if index == next.exerciseIndex {
+        if index == next.exerciseIndex, next.round.count == 1 {
             // Its sets start over, so the current one does too.
             next.setIndex = 0
             if isResting(next.phase) { startFirstOpenSet(&next, now: now) }
@@ -224,6 +235,7 @@ public enum WorkoutSessionEdit {
             guard (1...WorkoutDomain.maxRestSeconds).contains(restSeconds) else { throw WorkoutDomainError("Отдых вне допустимых границ") }
             for i in exercise.rests.indices.dropLast() { exercise.rests[i] = restSeconds }
             if exercise.rests.count == 1 { exercise.rests[0] = restSeconds }
+            for i in WorkoutGroups.round(next.exercises, at: index) { next.exercises[i].rests = exercise.rests }
         }
         if let bodyweight { exercise.bodyweight = bodyweight }
         if let weightStepKg {
@@ -254,6 +266,11 @@ public enum WorkoutSessionEdit {
     /// The first set not done yet, or the last set when all are done.
     public static func firstOpenSet(_ exercise: SessionExercise) -> Int {
         exercise.sets.firstIndex(where: { !$0.done }) ?? max(0, exercise.rests.count - 1)
+    }
+
+    /// The same for everything done in one set with the exercise at `index`.
+    public static func firstOpenSet(_ state: WorkoutSessionState, at index: Int) -> Int {
+        WorkoutGroups.round(state.exercises, at: index).map { firstOpenSet(state.exercises[$0]) }.min() ?? 0
     }
 
     /// A new exercise for the running workout, from the library or typed by hand.
@@ -314,11 +331,11 @@ public enum WorkoutSessionEdit {
     /// otherwise the end of the rest would step over it.
     private static func startFirstOpenSet(_ state: inout WorkoutSessionState, now: Int64) {
         // Nothing left here: on to the next exercise, as the end of the rest would.
-        if state.exercises[state.exerciseIndex].sets.allSatisfy({ $0.done }),
-           state.exerciseIndex + 1 < state.exercises.count {
-            state.exerciseIndex += 1
+        let round = state.round
+        if round.allSatisfy({ state.exercises[$0].sets.allSatisfy(\.done) }), round.upperBound < state.exercises.count {
+            state.exerciseIndex = round.upperBound
         }
-        state.setIndex = firstOpenSet(state.exercises[state.exerciseIndex])
+        state.setIndex = firstOpenSet(state, at: state.exerciseIndex)
         state.phase = .working
         state.deadline = nil
         state.pausedRemainingMs = nil
@@ -337,6 +354,9 @@ public enum WorkoutSessionEdit {
     private static func finish(_ edited: WorkoutSessionState, from original: WorkoutSessionState) -> WorkoutSessionState {
         var next = edited
         next.revision = original.revision + 1
+        next.exercises = WorkoutGroups.tidy(next.exercises)
+        // A shared set is counted from its first exercise.
+        next.exerciseIndex = next.round.lowerBound
         let exercise = next.exercises[next.exerciseIndex]
         next.setIndex = min(max(next.setIndex, 0), exercise.rests.count - 1)
         return next

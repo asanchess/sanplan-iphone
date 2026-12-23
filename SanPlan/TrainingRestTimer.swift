@@ -172,7 +172,7 @@ struct WorkoutTimerCard: View {
             return "Подход \(session.setIndex + 1) из \(exercise.rests.count)"
         }
         guard next.exercise == session.exerciseIndex else {
-            return "Далее: \(session.exercises[next.exercise].baseName)"
+            return "Далее: \(WorkoutGroups.round(session.exercises, at: next.exercise).map { session.exercises[$0].baseName }.joined(separator: " + "))"
         }
         return "Подход \(next.set + 1) из \(exercise.rests.count)"
     }

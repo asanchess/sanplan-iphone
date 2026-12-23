@@ -58,7 +58,7 @@ public enum TourPlan {
         TourStep("workout.hero", .workout, target: "workout.hero", key: true,
                  "«Начать тренировку» — поведу по подходам и посчитаю отдых."),
         TourStep("workout.plan", .workout, target: "workout.plan",
-                 "«Изменить» — упражнения, подходы и вес.")
+                 "Карандаш — название, упражнения, подходы и вес этого дня.")
     ]
 
     static let general: [TourStep] = [

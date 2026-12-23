@@ -48,15 +48,18 @@ struct ActiveWorkoutView: View {
 
                 CurrentSetCard(store: store, session: session)
 
-                ExerciseSetsCard(
-                    store: store,
-                    session: session,
-                    index: session.exerciseIndex,
-                    onEditSet: { editingSet = WorkoutSetRef(exercise: session.exerciseIndex, set: $0) },
-                    onEditTarget: { editingExercise = WorkoutIndexRef(index: session.exerciseIndex) },
-                    onReplace: { replacingExercise = WorkoutIndexRef(index: session.exerciseIndex) },
-                    showsName: false
-                )
+                ForEach(session.round, id: \.self) { index in
+                    ExerciseSetsCard(
+                        store: store,
+                        session: session,
+                        index: index,
+                        onEditSet: { editingSet = WorkoutSetRef(exercise: index, set: $0) },
+                        onEditTarget: { editingExercise = WorkoutIndexRef(index: index) },
+                        onReplace: { replacingExercise = WorkoutIndexRef(index: index) },
+                        showsName: session.round.count > 1,
+                        startsExpanded: session.round.count == 1
+                    )
+                }
 
                 allExercisesPanel
             }
@@ -187,7 +190,7 @@ struct ActiveWorkoutView: View {
 
             if showsAllExercises {
                 ForEach(session.exercises.indices, id: \.self) { index in
-                    if index != session.exerciseIndex {
+                    if !session.round.contains(index) {
                         ExerciseSetsCard(
                             store: store,
                             session: session,
@@ -222,20 +225,40 @@ struct ActiveWorkoutView: View {
 
 /// The exercise at hand, large: its name, last time, the progression hint and the weight and reps of the current set.
 /// Today's target before the set, what was done during the rest after it. The steppers correct it.
+/// Exercises done in one set stand here together, in their order.
 struct CurrentSetCard: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
-    var body: some View {
-        let index = session.exerciseIndex
-        let set = session.setIndex
-        let exercise = session.exercises[index]
+    private var setTitle: String {
         let after = session.phase == .resting || session.phase == .paused || session.phase == .alerting
-        VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
+        return after ? "Подход \(session.setIndex + 1): сколько сделали" : "Подход \(session.setIndex + 1): цель"
+    }
+
+    var body: some View {
+        let round = session.round
+        VStack(alignment: .leading, spacing: 14) {
+            if round.count > 1 { TrainingKicker(text: setTitle) }
+            ForEach(round, id: \.self) { index in
+                if index > round.lowerBound {
+                    Rectangle().fill(DS.Colors.hairline).frame(height: 1)
+                }
+                exerciseBlock(index, number: round.count > 1 ? index - round.lowerBound + 1 : nil)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .block(radius: DS.Metrics.cardRadius)
+    }
+
+    /// `number` is its turn within the set; nil when the exercise has the set to itself.
+    private func exerciseBlock(_ index: Int, number: Int?) -> some View {
+        let exercise = session.exercises[index]
+        return VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
             HStack(spacing: 12) {
                 ExerciseTile(name: exercise.baseName, size: 42)
-                Text(exercise.name)
-                    .font(DS.Fonts.text(22, .heavy, relativeTo: .title2))
+                Text(number.map { "\($0). \(exercise.baseName)" } ?? exercise.name)
+                    .font(DS.Fonts.text(number == nil ? 22 : 19, .heavy, relativeTo: .title2))
                     .foregroundColor(DS.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -249,13 +272,12 @@ struct CurrentSetCard: View {
                     .font(DS.Fonts.text(14, .semibold, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.positive)
             }
-            TrainingKicker(text: after ? "Подход \(set + 1): сколько сделали" : "Подход \(set + 1): цель")
-                .padding(.top, DS.Metrics.spacing4)
-            SetValueSteppers(store: store, exercise: index, set: set)
+            if number == nil {
+                TrainingKicker(text: setTitle)
+                    .padding(.top, DS.Metrics.spacing4)
+            }
+            SetValueSteppers(store: store, exercise: index, set: session.setIndex)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .block(radius: DS.Metrics.cardRadius)
     }
 
     private func lastTimeText(_ exercise: SessionExercise) -> String? {
@@ -549,7 +571,7 @@ struct ExerciseSetsCard: View {
     private var isExpanded: Bool { expandedOverride ?? startsExpanded }
 
     var body: some View {
-        let isCurrent = isRunning && index == session.exerciseIndex
+        let isCurrent = isRunning && session.round.contains(index)
         VStack(alignment: .leading, spacing: DS.Metrics.spacing4) {
             HStack(alignment: .center, spacing: DS.Metrics.spacing12) {
                 // The exercise at hand has its picture in the card above; here its number in the workout is enough.
@@ -651,7 +673,7 @@ struct ExerciseSetsCard: View {
             if isRunning {
                 Button {
                     store.editSession("Переход к упражнению") {
-                        try WorkoutSessionEdit.jump($0, exercise: index, set: WorkoutSessionEdit.firstOpenSet($0.exercises[index]), now: WorkoutStore.nowMs())
+                        try WorkoutSessionEdit.jump($0, exercise: index, set: WorkoutSessionEdit.firstOpenSet($0, at: index), now: WorkoutStore.nowMs())
                     }
                 } label: { Label("Перейти сюда", systemImage: "arrow.right.circle") }
             }
@@ -662,12 +684,12 @@ struct ExerciseSetsCard: View {
             }
             if index > 0 {
                 Button {
-                    store.editSession("Упражнение перемещено") { try WorkoutSessionEdit.moveExercise($0, from: index, to: index - 1) }
+                    store.editSession("Упражнение перемещено") { try WorkoutSessionEdit.moveExercise($0, from: index, to: index + WorkoutGroups.step($0.exercises, from: index, by: -1)) }
                 } label: { Label("Выше", systemImage: "arrow.up") }
             }
             if index < session.exercises.count - 1 {
                 Button {
-                    store.editSession("Упражнение перемещено") { try WorkoutSessionEdit.moveExercise($0, from: index, to: index + 1) }
+                    store.editSession("Упражнение перемещено") { try WorkoutSessionEdit.moveExercise($0, from: index, to: index + WorkoutGroups.step($0.exercises, from: index, by: 1)) }
                 } label: { Label("Ниже", systemImage: "arrow.down") }
             }
             if session.exercises.count > 1 {

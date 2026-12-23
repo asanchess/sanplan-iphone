@@ -358,6 +358,27 @@ struct FillBar: View {
     }
 }
 
+/// A picture of the catalogue without its tile: a system symbol or one of the app's own drawings.
+struct IconGlyph: View {
+    let symbol: String
+    /// As a font size; the drawings fill their box, so theirs is larger.
+    let size: CGFloat
+    var weight: Font.Weight = .regular
+    /// In the colour of the text; false keeps the shading of the drawing.
+    var isPlain = true
+
+    var body: some View {
+        if symbol.hasPrefix(ExerciseLook.prefix) {
+            Image(symbol)
+                .renderingMode(isPlain ? .template : .original)
+                .resizable()
+                .frame(width: size * 1.44, height: size * 1.44)
+        } else {
+            Image(systemName: symbol).font(.system(size: size, weight: weight))
+        }
+    }
+}
+
 /// The coloured square with an icon in front of a row: ink on the colour reads in both themes.
 struct IconTile: View {
     let icon: String
@@ -370,9 +391,8 @@ struct IconTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
         let chosen = icons.choice(owner)
-        Image(systemName: chosen?.symbol ?? icon)
+        IconGlyph(symbol: chosen?.symbol ?? icon, size: size * 0.5, weight: .semibold, isPlain: false)
             .symbolRenderingMode(.hierarchical)
-            .font(.system(size: size * 0.5, weight: .semibold))
             .foregroundColor(DS.Colors.ink)
             // Pressed into the tile: a hair of light under each line.
             .shadow(color: .white.opacity(0.4), radius: 0, y: 0.75)

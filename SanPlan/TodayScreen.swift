@@ -163,7 +163,7 @@ public struct TodayScreen: View {
         let showWorkout = sections.isOn(.workout)
         let showPlans = sections.isOn(.plans)
         let session = showWorkout ? activeSession : nil
-        let name = session.map { $0.exercises.indices.contains($0.exerciseIndex) ? $0.exercises[$0.exerciseIndex].name : "" } ?? ""
+        let name = session.map { $0.exercises.indices.contains($0.exerciseIndex) ? $0.title(at: $0.exerciseIndex) : "" } ?? ""
         let line = showWorkout
             ? TodayWorkoutSummary.make(active: session != nil, currentName: name, days: workouts.training?.days ?? [], weekday: weekday)
             : nil

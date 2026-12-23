@@ -24,6 +24,8 @@ enum IconOwner: Hashable {
     case plan(String), habit(String), goal(String), note(String), account(String), envelope(String)
     /// Spending categories have no id: the name is one.
     case category(String)
+    /// Exercises go by the name too: one picture in every day, in the workout and in the mascot's cards.
+    case exercise(String)
 
     static let prefix = "icon-"
 
@@ -42,6 +44,8 @@ enum IconOwner: Hashable {
         case .account(let id): return ("a", id)
         case .envelope(let id): return ("e", id)
         case .category(let name): return ("c", name)
+        case .exercise(let name):
+            return ("x", name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "ё", with: "е"))
         }
     }
 }
@@ -82,6 +86,12 @@ final class IconStore: ObservableObject {
     func choice(_ owner: IconOwner?) -> IconChoice? {
         guard !chosen.isEmpty, let owner else { return nil }
         return chosen[owner.recordID]
+    }
+
+    /// A renamed exercise keeps its picture; the old name keeps its own, for the other days that use it.
+    func carry(from old: IconOwner, to new: IconOwner) {
+        guard let choice = choice(old), self.choice(new) == nil else { return }
+        choose(choice, for: new)
     }
 
     /// Nil gives the choice back to the app.

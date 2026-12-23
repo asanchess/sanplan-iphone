@@ -634,7 +634,7 @@ final class ARNAUITests: XCTestCase {
     private func assertWorkoutVisible(file: StaticString = #filePath, line: UInt = #line) {
         let shown = waitUntil(10) {
             self.button("Добавить упражнение").exists
-                || self.exactButton("Изменить").exists
+                || self.button("Изменить: ").exists
                 || self.app.buttons["workout-finish"].exists
                 || self.text("Тренировка завершена").exists
         }

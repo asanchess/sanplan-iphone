@@ -17,17 +17,22 @@ final class IconTests: XCTestCase {
         XCTAssertEqual(Set(symbols).count, symbols.count, "The same picture twice")
         XCTAssertGreaterThanOrEqual(symbols.count, 80)
         for entry in IconCatalog.entries {
-            XCTAssertNotNil(UIImage(systemName: entry.symbol), entry.symbol)
+            XCTAssertNotNil(UIImage(systemName: entry.symbol) ?? UIImage(named: entry.symbol), entry.symbol)
             XCTAssertFalse(entry.name.isEmpty, entry.symbol)
         }
     }
 
     func testEveryExerciseHasItsPicture() {
-        for name in ExerciseLibrary.allExercises {
-            XCTAssertNotNil(UIImage(systemName: ExerciseLook.symbol(name)), name)
-        }
-        XCTAssertEqual(ExerciseLook.symbol("Скакалка"), "figure.jumprope")
-        XCTAssertEqual(ExerciseLook.symbol("Жим лёжа"), "figure.strengthtraining.traditional")
+        let drawings = ExerciseLibrary.allExercises.map(ExerciseLook.symbol)
+        XCTAssertTrue(drawings.allSatisfy { $0.hasPrefix(ExerciseLook.prefix) })
+        XCTAssertEqual(Set(drawings).count, drawings.count, "Two exercises with one drawing")
+        XCTAssertEqual(ExerciseLook.symbol("Сгибание ног в тренажёре"), "ex-leg-curl")
+        XCTAssertEqual(ExerciseLook.symbol("Концентрированный подъём"), "ex-concentration-curl")
+        // One's own names are read by their words.
+        XCTAssertEqual(ExerciseLook.symbol("Скакалка"), "ex-jump-rope")
+        XCTAssertEqual(ExerciseLook.symbol("Жим лёжа"), "ex-bench-press")
+        XCTAssertEqual(ExerciseLook.symbol("Жим гантелей под углом"), "ex-incline-dumbbell")
+        XCTAssertEqual(ExerciseLook.symbol("Моё упражнение"), "dumbbell")
         // One's own name finds its group by a word in it.
         XCTAssertEqual(ExerciseLook.color("Мой присед"), DS.Colors.lilac)
     }
@@ -40,7 +45,23 @@ final class IconTests: XCTestCase {
         for symbol in symbols { XCTAssertNotNil(IconCatalog.entry(symbol), symbol) }
     }
 
+    func testRenamedExerciseKeepsItsPicture() {
+        let store = IconStore()
+        store.attach(collection: settings())
+        let own = IconChoice(symbol: "ex-plank", tint: .yellow)
+        store.choose(own, for: .exercise("Жим лёжа"))
+        XCTAssertEqual(store.choice(.exercise(" жим лежа ")), own, "One exercise however it is typed")
+        store.carry(from: .exercise("Жим лёжа"), to: .exercise("Мой жим"))
+        XCTAssertEqual(store.choice(.exercise("Мой жим")), own)
+        XCTAssertEqual(store.choice(.exercise("Жим лёжа")), own, "Other days still use the old name")
+
+        store.choose(IconChoice(symbol: "ex-squat", tint: .blue), for: .exercise("Присед"))
+        store.carry(from: .exercise("Жим лёжа"), to: .exercise("Присед"))
+        XCTAssertEqual(store.choice(.exercise("Присед"))?.symbol, "ex-squat", "A picture picked earlier stays")
+    }
+
     func testSearchFindsByNameAndByMeaning() {
+        XCTAssertTrue(IconCatalog.find("жим шт").contains { $0.symbol == "ex-bench-press" })
         XCTAssertTrue(IconCatalog.find("вод").contains { $0.symbol == "drop" })
         XCTAssertTrue(IconCatalog.find("созвон").contains { $0.symbol == "phone" })
         XCTAssertTrue(IconCatalog.find("  МАШ ").contains { $0.symbol == "car" })
@@ -49,7 +70,7 @@ final class IconTests: XCTestCase {
     }
 
     func testRecordIdsAreValidAndDifferent() {
-        let owners: [IconOwner] = [.plan("1"), .habit("1"), .goal("1"), .note("1"), .account("1"), .envelope("1"), .category("Кафе и рестораны")]
+        let owners: [IconOwner] = [.plan("1"), .habit("1"), .goal("1"), .note("1"), .account("1"), .envelope("1"), .category("Кафе и рестораны"), .exercise("1")]
         XCTAssertEqual(Set(owners.map(\.recordID)).count, owners.count)
         for owner in owners {
             XCTAssertTrue(VaultCollection<SettingsPayload>.isValidID(owner.recordID), owner.recordID)

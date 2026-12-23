@@ -148,13 +148,22 @@ struct IconPickerSheet: View {
         .pill()
     }
 
+    /// An exercise sees the exercises first. The chips of accounts and envelopes draw system symbols only.
+    private var themes: [IconCatalog.Theme] {
+        switch owner {
+        case .exercise: return IconCatalog.exercises + IconCatalog.themes
+        case .account, .envelope, .category: return IconCatalog.themes
+        default: return IconCatalog.themes + IconCatalog.exercises
+        }
+    }
+
     @ViewBuilder
     private var pictures: some View {
-        let found = IconCatalog.find(query)
+        let found = IconCatalog.find(query, in: themes.flatMap(\.entries))
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ForEach(IconCatalog.themes) { theme in
+                    ForEach(themes) { theme in
                         BlockTitle(theme.title)
                         grid(theme.entries)
                     }
@@ -192,8 +201,7 @@ struct IconPickerSheet: View {
             IconTile(icon: entry.symbol, color: choice?.tint.color ?? auto.color, size: 50)
         } else {
             let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
-            Image(systemName: entry.symbol)
-                .font(.system(size: 22, weight: .regular))
+            IconGlyph(symbol: entry.symbol, size: 22)
                 .foregroundColor((tint ?? entry.tint).color)
                 .frame(width: 50, height: 50)
                 .background(DS.Colors.surfaceRaised, in: shape)

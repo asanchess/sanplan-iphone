@@ -33,7 +33,7 @@ public enum WorkoutLiveState {
             ? session.pausedRemainingMs.map { Int(($0 + 999) / 1000) }
             : nil
         return WorkoutActivityAttributes.ContentState(
-            exerciseName: exercise.name,
+            exerciseName: session.title(at: session.exerciseIndex),
             setNumber: session.setIndex + 1,
             setTotal: exercise.rests.count,
             phase: phase,

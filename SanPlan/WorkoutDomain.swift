@@ -30,6 +30,8 @@ public struct WorkoutExercisePlan: Codable, Equatable, Hashable {
     public var bodyweight: Bool?
     /// How much the progression hint adds once every set reached its reps. Nil uses 2.5 kg.
     public var weightStepKg: Double?
+    /// Neighbours with the same id are done in one set. See `WorkoutGroups`.
+    public var groupId: String?
 
     public init(
         name: String,
@@ -43,8 +45,10 @@ public struct WorkoutExercisePlan: Codable, Equatable, Hashable {
         restAfterExercise: Int? = nil,
         weightKg: Double? = nil,
         bodyweight: Bool? = nil,
-        weightStepKg: Double? = nil
+        weightStepKg: Double? = nil,
+        groupId: String? = nil
     ) {
+        self.groupId = groupId
         self.weightKg = weightKg
         self.bodyweight = bodyweight
         self.weightStepKg = weightStepKg
@@ -113,6 +117,8 @@ public struct SessionExercise: Codable, Equatable, Hashable {
     public var lastTime: [SetLog]?
     /// True when today's weight or reps were raised from last time.
     public var progressed: Bool?
+    /// Neighbours with the same id are done in one set. See `WorkoutGroups`.
+    public var groupId: String?
 
     public init(
         name: String,
@@ -127,8 +133,10 @@ public struct SessionExercise: Codable, Equatable, Hashable {
         weightStepKg: Double? = nil,
         log: [SetLog]? = nil,
         lastTime: [SetLog]? = nil,
-        progressed: Bool? = nil
+        progressed: Bool? = nil,
+        groupId: String? = nil
     ) {
+        self.groupId = groupId
         self.name = name
         self.rests = rests
         self.exerciseId = exerciseId
@@ -441,7 +449,7 @@ public enum WorkoutDomain {
             throw WorkoutDomainError("Invalid workout day")
         }
         var result: [SessionExercise] = []
-        for exercise in day.exercises {
+        for exercise in WorkoutGroups.settled(day.exercises) {
             let name = exercise.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let sets = exercise.sets
             let reps = exercise.reps
@@ -477,7 +485,8 @@ public enum WorkoutDomain {
                 weightKg: exercise.weightKg,
                 planWeightKg: exercise.weightKg,
                 bodyweight: exercise.bodyweight,
-                weightStepKg: exercise.weightStepKg
+                weightStepKg: exercise.weightStepKg,
+                groupId: exercise.groupId
             ))
         }
         return result
@@ -619,7 +628,7 @@ public enum WorkoutDomain {
                 throw WorkoutDomainError("startRest command is not valid during a rest")
             }
             if newPhase == .complete { break }
-            newExercises[restExerciseIndex].markDone(restSetIndex, at: now)
+            for index in WorkoutGroups.round(newExercises, at: restExerciseIndex) { newExercises[index].markDone(restSetIndex, at: now) }
             let restSeconds = state.exercises[restExerciseIndex].rests[restSetIndex]
             newExerciseIndex = restExerciseIndex
             newSetIndex = restSetIndex
@@ -642,8 +651,10 @@ public enum WorkoutDomain {
             } else {
                 rests.removeLast(rests.count - count)
             }
-            newExercises[state.exerciseIndex].log = Array(newExercises[state.exerciseIndex].sets.prefix(rests.count))
-            newExercises[state.exerciseIndex].rests = rests
+            for index in state.round {
+                newExercises[index].log = Array(newExercises[index].sets.prefix(rests.count))
+                newExercises[index].rests = rests
+            }
 
         case "pause":
             if state.phase != .resting {
@@ -747,9 +758,9 @@ public enum WorkoutDomain {
                 return state
             }
             if state.phase == .preparing || state.phase == .working {
-                newExercises[state.exerciseIndex].markDone(state.setIndex, at: now)
+                for index in state.round { newExercises[index].markDone(state.setIndex, at: now) }
             } else if state.phase == .alerting, let next = nextSet(state) {
-                newExercises[next.exercise].markDone(next.set, at: now)
+                for index in WorkoutGroups.round(newExercises, at: next.exercise) { newExercises[index].markDone(next.set, at: now) }
                 newExerciseIndex = next.exercise
                 newSetIndex = next.set
             }
@@ -845,13 +856,11 @@ public enum WorkoutDomain {
     }
 
     static func nextSet(_ state: WorkoutSessionState) -> (exercise: Int, set: Int)? {
+        let round = state.round
         if state.setIndex + 1 < state.exercises[state.exerciseIndex].rests.count {
-            return (state.exerciseIndex, state.setIndex + 1)
+            return (round.lowerBound, state.setIndex + 1)
         }
-        if state.exerciseIndex + 1 < state.exercises.count {
-            return (state.exerciseIndex + 1, 0)
-        }
-        return nil
+        return round.upperBound < state.exercises.count ? (round.upperBound, 0) : nil
     }
 
     /// Seconds since the current set began, for the set stopwatch. Nil outside a set or for sessions saved before 2.1.

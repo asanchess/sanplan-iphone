@@ -285,7 +285,8 @@ extension MascotStores {
                         // A new id: the history of the old exercise is not the history of this one.
                         next = try WorkoutProgram.updateExercise(next, weekday: day.weekday, id: id) {
                             $0 = WorkoutExercisePlan(name: option.name, sets: $0.sets, reps: $0.reps, perSide: $0.perSide, restSeconds: $0.restSeconds,
-                                                     id: UUID().uuidString, restAfterExercise: $0.restAfterExercise, bodyweight: bodyweight)
+                                                     id: UUID().uuidString, restAfterExercise: $0.restAfterExercise, bodyweight: bodyweight,
+                                                     groupId: $0.groupId)
                         }
                     }
                 }

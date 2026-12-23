@@ -26,7 +26,7 @@ public enum WorkoutProgress {
     public static func setsFraction(_ session: WorkoutSessionState) -> Double {
         let total = session.exercises.reduce(0) { $0 + $1.rests.count }
         guard total > 0 else { return 0 }
-        let done = session.exercises.prefix(session.exerciseIndex).reduce(0) { $0 + $1.rests.count } + session.setIndex
+        let done = session.exercises.prefix(session.exerciseIndex).reduce(0) { $0 + $1.rests.count } + session.setIndex * session.round.count
         return min(1, max(0, Double(done) / Double(total)))
     }
 

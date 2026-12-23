@@ -62,17 +62,41 @@ public enum ExerciseLibrary {
 }
 
 /// The picture of an exercise: the movement gives the drawing, the muscle group gives the colour.
+/// The drawings are the app's own, `ex-…` in the asset catalogue; `IconTile` tells them from system symbols by that prefix.
 enum ExerciseLook {
-    /// The first row whose word is in the name; the names are one's own, so the words are stems.
-    private static let drawings: [(words: [String], symbol: String)] = [
-        (["скакалк"], "figure.jumprope"),
-        (["планк", "скручив", "пресс", "жук", "велосипед", "ролик", "подъем ног"], "figure.core.training"),
-        (["бег", "дорожк"], "figure.run"),
-        (["гребл", "гребн"], "figure.rower"),
-        (["растяж", "разминк", "заминк", "йог"], "figure.flexibility"),
-        (["берпи", "прыжк", "трастер", "альпинист"], "figure.highintensity.intervaltraining"),
-        (["присед", "выпад", "зашаг", "мост", "носк", " ног"], "figure.strengthtraining.functional"),
-        (["гантел", "молотк", "махи", "гир", "разведен"], "dumbbell"),
+    static let prefix = "ex-"
+
+    /// The first row all of whose words are in the name; the names are one's own, so the words are stems.
+    private static let drawings: [(words: [String], picture: String)] = [
+        (["скакалк"], "jump-rope"), (["берпи"], "burpee"), (["трастер"], "thruster"), (["альпинист"], "mountain-climber"),
+        (["прыж"], "box-jump"), ([" гир"], "kettlebell-swing"), (["дорожк"], "treadmill"), ([" бег"], "treadmill"),
+        (["велотрен"], "stationary-bike"), (["гребл"], "cable-row"), (["гребн"], "cable-row"),
+        // Core
+        (["планк", "боков"], "side-plank"), (["планк"], "plank"), (["русск"], "russian-twist"), (["велосипед"], "bicycle-crunch"),
+        (["ролик"], "ab-wheel"), (["жук"], "dead-bug"), (["обратн", "скруч"], "reverse-crunch"), (["скруч"], "crunch"),
+        (["подъем", " ног"], "hanging-leg-raise"), (["пресс"], "crunch"),
+        // Legs
+        (["фронтальн"], "front-squat"), (["болгар"], "split-squat"), (["сплит"], "split-squat"), (["присед", "штанг"], "back-squat"),
+        (["присед"], "squat"), ([" жим", " ног"], "leg-press"), (["выпад"], "lunge"), (["румын"], "romanian-deadlift"),
+        (["разгибан", " ног"], "leg-extension"), (["сгибан", " ног"], "leg-curl"), ([" мост"], "glute-bridge"), (["ягод"], "glute-bridge"),
+        (["носк"], "calf-raise"), ([" икр"], "calf-raise"), (["зашаг"], "step-up"),
+        // Arms
+        (["молот"], "hammer-curl"), (["концентрир"], "concentration-curl"), (["французск"], "french-press"), ([" жим", "узк"], "close-grip-bench"),
+        (["запяст"], "wrist-curl"), (["обратн", "отжим"], "bench-dips"), (["бицепс", "штанг"], "barbell-curl"), (["бицепс"], "dumbbell-curl"),
+        (["трицепс"], "triceps-pushdown"), (["разгибан", "блок"], "triceps-pushdown"),
+        // Shoulders
+        (["шраг"], "shrug"), (["face"], "face-pull"), (["тяга", " лиц"], "face-pull"), (["подбород"], "upright-row"),
+        ([" мах", "накл"], "rear-delt-raise"), ([" мах"], "lateral-raise"), ([" жим", "стоя"], "overhead-press"),
+        ([" жим", "сидя"], "seated-press"), ([" жим", "плеч"], "seated-press"),
+        // Back
+        (["гиперэкст"], "back-extension"), (["пуловер"], "pullover"), (["станов"], "deadlift"), (["подтяг"], "pull-up"),
+        (["т-гриф"], "t-bar-row"), (["тяга", "верхн"], "lat-pulldown"), (["тяга", "блок", "груд"], "lat-pulldown"), (["тяга", "блок"], "cable-row"),
+        (["тяга", "гантел"], "dumbbell-row"), (["тяга"], "barbell-row"),
+        // Chest
+        (["кроссовер"], "cable-crossover"), (["сведен"], "cable-crossover"), (["развод"], "dumbbell-fly"), (["разведен"], "dumbbell-fly"),
+        (["брус"], "dips"), (["отжим"], "push-up"), ([" жим", "накл", "гантел"], "incline-dumbbell"), ([" жим", "угл", "гантел"], "incline-dumbbell"),
+        ([" жим", "накл"], "incline-barbell"), ([" жим", "угл"], "incline-barbell"), ([" жим", "гантел"], "dumbbell-bench"),
+        ([" жим", "тренаж"], "machine-chest-press"), ([" жим"], "bench-press"),
     ]
     private static let colours: [(words: [String], group: String)] = [
         (["планк", "скручив", "пресс"], "core"),
@@ -93,19 +117,25 @@ enum ExerciseLook {
 
     static func symbol(_ name: String) -> String {
         let key = plain(name)
-        return drawings.first { $0.words.contains { key.contains($0) } }?.symbol ?? "figure.strengthtraining.traditional"
+        if let row = drawings.first(where: { $0.words.allSatisfy { key.contains($0) } }) { return prefix + row.picture }
+        return key.contains("растяж") || key.contains("разминк") || key.contains("йог") ? "figure.yoga" : "dumbbell"
     }
 
-    static func color(_ name: String) -> Color {
+    static func tint(_ name: String) -> IconTint {
         switch group(name) {
-        case "back": return DS.Colors.plans
-        case "legs": return DS.Colors.lilac
-        case "shoulders": return DS.Colors.notes
-        case "arms": return DS.Colors.rose
-        case "core": return DS.Colors.money
-        default: return DS.Colors.workout
+        case "back": return .blue
+        case "legs": return .violet
+        case "shoulders": return .yellow
+        case "arms": return .rose
+        case "core": return .green
+        default: return .red
         }
     }
+
+    static func color(_ name: String) -> Color { tint(name).color }
+
+    /// What an exercise wears until the person has picked something else.
+    static func look(_ name: String) -> MoneyIcon.Look { (symbol(name), color(name)) }
 
     /// The space in front lets « ног» match a whole word only.
     private static func plain(_ name: String) -> String { " " + name.lowercased().replacingOccurrences(of: "ё", with: "е") }
@@ -170,5 +200,5 @@ struct ExerciseTile: View {
     let name: String
     var size: CGFloat = 34
 
-    var body: some View { IconTile(icon: ExerciseLook.symbol(name), color: ExerciseLook.color(name), size: size) }
+    var body: some View { IconTile(icon: ExerciseLook.symbol(name), color: ExerciseLook.color(name), size: size, owner: .exercise(name)) }
 }

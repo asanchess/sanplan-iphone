@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// «Тренировка»: the switcher «Тренировка / История» under the header. Before the start the plan of the day is folded
-/// («5 упражнений · ~50 мин») and opens on tap; a workout in progress or its summary takes the place of the plan.
+/// («5 упражнений · ~50 мин») and opens on tap, and each day has a pencil of its own; a workout in progress or its summary takes the place of the plan.
 public struct WorkoutScreen: View {
     @Binding var showSettings: Bool
     @ObservedObject private var store: WorkoutStore
@@ -11,10 +11,13 @@ public struct WorkoutScreen: View {
     @Environment(\.dayKey) private var dayKey
 
     @State private var isEditingPlan: Bool = false
+    /// The day under the pencil; nil in the editor means a new one.
+    @State private var editedDay: Int?
     @State private var section: Part = WorkoutScreen.initialSection
     @State private var historyPeriod: WorkoutHistoryView.Period = .week
     @State private var openRecordId: String? = nil
-    @State private var isPlanExpanded = false
+    /// Weekdays whose exercises are unfolded.
+    @State private var openDays: Set<Int> = []
     @State private var isDemoApplied = false
 
     enum Part: String, CaseIterable, Identifiable {
@@ -146,8 +149,12 @@ public struct WorkoutScreen: View {
             savedPlanOverview(training: store.program)
         } else {
             // Building from scratch stays in the builder after the first exercise, until «Готово».
-            WorkoutBuilderView(store: store, onDone: { isEditingPlan = false })
-                .onAppear { isEditingPlan = true }
+            WorkoutBuilderView(store: store, day: editedDay) {
+                editedDay = nil
+                // The last day has been taken away: the empty program is built in the same editor.
+                isEditingPlan = store.program.days.isEmpty
+            }
+            .onAppear { isEditingPlan = true }
         }
     }
 
@@ -207,15 +214,13 @@ public struct WorkoutScreen: View {
                         .tourTarget("workout.hero")
                 }
 
-                planSection(featured?.day)
-                    .tourTarget("workout.plan")
-
-                if !others.isEmpty {
-                    VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                        TrainingKicker(text: "Другие дни")
-                        ForEach(others, id: \.weekday) { day in
-                            otherDayRow(day)
-                        }
+                VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
+                    if !others.isEmpty { TrainingKicker(text: "Другие дни") }
+                    ForEach(others, id: \.weekday) { day in
+                        otherDayRow(day)
+                    }
+                    if training.days.count < 7 {
+                        AddTile(title: "Добавить день") { edit(nil) }
                     }
                 }
             }
@@ -229,13 +234,19 @@ public struct WorkoutScreen: View {
     /// The day's card: the loaded bar, what the day holds, its exercises as pictures (a tap opens the plan) and the start.
     private func heroCard(_ day: WorkoutDayPlan, label: String) -> some View {
         let sets = day.exercises.reduce(0) { $0 + max($1.sets, 1) }
+        let isOpen = openDays.contains(day.weekday)
         return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                TrainingKicker(text: label, color: accent)
-                Text(WorkoutDayNames.title(day))
-                    .font(DS.Fonts.display(28, relativeTo: .title))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    TrainingKicker(text: label, color: accent)
+                    Text(WorkoutDayNames.title(day))
+                        .font(DS.Fonts.display(28, relativeTo: .title))
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                editButton(day)
+                    .tourTarget("workout.plan")
             }
             TrainingBarbell(load: 1)
                 .frame(height: 64)
@@ -247,19 +258,23 @@ public struct WorkoutScreen: View {
                 dayFact("~\(TrainingWords.estimatedMinutes(day))", "минут")
             }
             Button {
-                withAnimation(DS.Motion.quick) { isPlanExpanded.toggle() }
+                toggle(day)
             } label: {
                 HStack(spacing: 6) {
-                    ForEach(Array(day.exercises.prefix(6).enumerated()), id: \.offset) { item in
-                        ExerciseTile(name: item.element.name)
-                    }
-                    if day.exercises.count > 6 {
-                        Text("+\(day.exercises.count - 6)")
-                            .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                            .foregroundColor(DS.Colors.textSecondary)
+                    if isOpen {
+                        TrainingKicker(text: "Упражнения")
+                    } else {
+                        ForEach(Array(day.exercises.prefix(6).enumerated()), id: \.offset) { item in
+                            ExerciseTile(name: item.element.name)
+                        }
+                        if day.exercises.count > 6 {
+                            Text("+\(day.exercises.count - 6)")
+                                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+                                .foregroundColor(DS.Colors.textSecondary)
+                        }
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: isPlanExpanded ? "chevron.up" : "chevron.down")
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(DS.Colors.textSecondary)
                 }
@@ -267,7 +282,8 @@ public struct WorkoutScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isPlanExpanded ? "Свернуть упражнения" : "Показать упражнения")
+            .accessibilityLabel(isOpen ? "Свернуть упражнения" : "Показать упражнения")
+            if isOpen { exerciseList(day) }
             TrainingMainButton(title: "Начать тренировку", icon: "play.fill") {
                 store.startWorkout(day: day)
             }
@@ -297,53 +313,112 @@ public struct WorkoutScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// «ПЛАН» with «Изменить» and «История»; the exercises of the day once the plan is opened.
-    private func planSection(_ day: WorkoutDayPlan?) -> some View {
-        VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-            HStack(spacing: DS.Metrics.spacing16) {
-                TrainingKicker(text: "План")
-                Spacer()
-                Button("Изменить") {
-                    isEditingPlan = true
-                }
-                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
+    private func toggle(_ day: WorkoutDayPlan) {
+        withAnimation(DS.Motion.quick) { openDays.formSymmetricDifference([day.weekday]) }
+    }
+
+    /// Opens the editor on that day alone; nil starts a new day.
+    private func edit(_ weekday: Int?) {
+        editedDay = weekday
+        isEditingPlan = true
+    }
+
+    private func editButton(_ day: WorkoutDayPlan) -> some View {
+        Button { edit(day.weekday) } label: {
+            Image(systemName: "pencil")
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(accent)
-                .frame(minHeight: DS.Metrics.minHitTarget)
-                Button("История") {
-                    withAnimation(DS.Motion.quick) { section = .history }
-                }
-                .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
-                .foregroundColor(accent)
-                .frame(minHeight: DS.Metrics.minHitTarget)
-            }
-            if let day, isPlanExpanded {
-                ForEach(Array(day.exercises.enumerated()), id: \.offset) { item in
-                    exerciseRow(item.element)
+                .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                .background(DS.Colors.surfaceRaised, in: Circle())
+                .overlay(Circle().strokeBorder(Color.litEdge, lineWidth: 1))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Изменить: \(WorkoutDayNames.title(day)), \(WorkoutFormat.weekdayNames[day.weekday - 1])")
+        .accessibilityIdentifier("workout-edit-\(day.weekday)")
+    }
+
+    /// The exercises of a day under its title; those done in one set stand together behind a bar.
+    private func exerciseList(_ day: WorkoutDayPlan) -> some View {
+        VStack(spacing: 0) {
+            ForEach(WorkoutGroups.rounds(day.exercises), id: \.lowerBound) { round in
+                if round.count > 1 {
+                    sharedSet(day, round)
+                } else {
+                    exerciseRow(day.exercises[round.lowerBound])
                 }
             }
         }
     }
 
-    private func exerciseRow(_ exercise: WorkoutExercisePlan) -> some View {
-        HStack(spacing: 14) {
+    private func sharedSet(_ day: WorkoutDayPlan, _ round: Range<Int>) -> some View {
+        let sets = max(day.exercises[round.lowerBound].sets, 1)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("В одном подходе · \(sets) \(TrainingWords.plural(sets, "круг", "круга", "кругов"))")
+                .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
+                .foregroundColor(accent)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+            ForEach(round, id: \.self) { index in
+                exerciseRow(day.exercises[index], isShared: true)
+            }
+        }
+        .padding(.leading, 13)
+        .overlay(alignment: .leading) {
+            Capsule().fill(accent).frame(width: 3).padding(.vertical, 6)
+        }
+    }
+
+    /// `isShared`: the number of sets already stands above the group.
+    private func exerciseRow(_ exercise: WorkoutExercisePlan, isShared: Bool = false) -> some View {
+        HStack(spacing: 12) {
             ExerciseTile(name: exercise.name, size: 36)
             Text(exercise.name)
                 .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(2)
             Spacer(minLength: DS.Metrics.spacing8)
-            Text("\(exercise.sets) × \(exercise.reps)")
+            Text(isShared ? "× \(exercise.reps)" : "\(exercise.sets) × \(exercise.reps)")
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
         }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .block(radius: 18)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .overlay(alignment: .top) {
+            Rectangle().fill(DS.Colors.hairline).frame(height: 1)
+        }
         .accessibilityElement(children: .combine)
     }
 
     private func otherDayRow(_ day: WorkoutDayPlan) -> some View {
-        HStack(spacing: 14) {
+        let isOpen = openDays.contains(day.weekday)
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button { toggle(day) } label: { otherDayTitle(day, isOpen: isOpen) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(isOpen ? "Свернуть упражнения" : "Показать упражнения")
+                    .accessibilityIdentifier("workout-day-\(day.weekday)")
+                editButton(day)
+                Button {
+                    store.startWorkout(day: day)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(TrainingPalette.onAccent)
+                        .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
+                        .plate(accent, in: Circle(), glow: 5)
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Начать: \(WorkoutDayNames.title(day)), \(WorkoutFormat.weekdayNames[day.weekday - 1])")
+            }
+            if isOpen { exerciseList(day) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .block(radius: 18)
+    }
+
+    private func otherDayTitle(_ day: WorkoutDayPlan, isOpen: Bool) -> some View {
+        HStack(spacing: 12) {
             Text(TrainingWords.shortWeekdays[day.weekday - 1])
                 .font(DS.Fonts.text(13, .heavy, relativeTo: .caption))
                 .foregroundColor(accent)
@@ -351,29 +426,25 @@ public struct WorkoutScreen: View {
                 .background(Capsule().fill(TrainingPalette.badge))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(WorkoutDayNames.title(day))
-                    .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
-                    .foregroundColor(DS.Colors.textPrimary)
+                HStack(spacing: 6) {
+                    Text(WorkoutDayNames.title(day))
+                        .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .multilineTextAlignment(.leading)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                }
                 Text(TrainingWords.daySummary(day))
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            Spacer(minLength: DS.Metrics.spacing8)
-            Button {
-                store.startWorkout(day: day)
-            } label: {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(TrainingPalette.onAccent)
-                    .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)
-                    .plate(accent, in: Circle(), glow: 5)
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Начать: \(WorkoutDayNames.title(day)), \(WorkoutFormat.weekdayNames[day.weekday - 1])")
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .block(radius: 18)
+        .frame(minHeight: DS.Metrics.minHitTarget)
+        .contentShape(Rectangle())
     }
 }

@@ -103,6 +103,7 @@ public enum WorkoutProgram {
         exercise.restAfterExercise = exercise.restAfterExercise.map { clamp($0, restRange) }
         exercise.restAfterSets = nil
         next.days[dayIndex].exercises[exerciseIndex] = exercise
+        WorkoutGroups.share(&next.days[dayIndex].exercises, from: exerciseIndex)
         return next
     }
 
@@ -116,11 +117,30 @@ public enum WorkoutProgram {
         let (dayIndex, exerciseIndex) = try locate(next, weekday: weekday, id: id)
         var copy = next.days[dayIndex].exercises[exerciseIndex]
         copy.id = newId
-        next.days[dayIndex].exercises.insert(copy, at: exerciseIndex + 1)
+        // After the whole set when it is shared: a copy is not one more exercise of that set.
+        copy.groupId = nil
+        next.days[dayIndex].exercises.insert(copy, at: WorkoutGroups.round(next.days[dayIndex].exercises, at: exerciseIndex).upperBound)
         return next
     }
 
-    /// Moves an exercise up (negative) or down (positive) within its day.
+    /// Joins an exercise with the next one into one set, or parts them there. The sets and rests come from the upper one.
+    public static func setJoined(_ plan: WorkoutTrainingPlan, weekday: Int, id: String, _ joined: Bool) throws -> WorkoutTrainingPlan {
+        var next = plan
+        let (dayIndex, exerciseIndex) = try locate(next, weekday: weekday, id: id)
+        var exercises = next.days[dayIndex].exercises
+        guard exerciseIndex + 1 < exercises.count else { return plan }
+        let round = WorkoutGroups.round(exercises, at: exerciseIndex)
+        let below = WorkoutGroups.round(exercises, at: exerciseIndex + 1)
+        guard round.contains(exerciseIndex + 1) != joined else { return plan }
+        let group = joined ? exercises[exerciseIndex].groupId ?? UUID().uuidString : UUID().uuidString
+        for index in (joined ? round.lowerBound : exerciseIndex + 1)..<below.upperBound { exercises[index].groupId = group }
+        if joined { WorkoutGroups.share(&exercises, from: exerciseIndex) }
+        next.days[dayIndex].exercises = WorkoutGroups.tidy(exercises)
+        return next
+    }
+
+    /// Moves an exercise up (negative) or down (positive) within its day. Between two that share a set it joins them;
+    /// away from its own group it leaves it.
     public static func moveExercise(_ plan: WorkoutTrainingPlan, weekday: Int, id: String, by offset: Int) throws -> WorkoutTrainingPlan {
         var next = plan
         let (dayIndex, exerciseIndex) = try locate(next, weekday: weekday, id: id)
@@ -128,6 +148,11 @@ public enum WorkoutProgram {
         guard next.days[dayIndex].exercises.indices.contains(target) else { return plan }
         let exercise = next.days[dayIndex].exercises.remove(at: exerciseIndex)
         next.days[dayIndex].exercises.insert(exercise, at: target)
+        var exercises = next.days[dayIndex].exercises
+        if target > 0, target + 1 < exercises.count, let group = exercises[target - 1].groupId, exercises[target + 1].groupId == group {
+            exercises[target].groupId = group
+        }
+        next.days[dayIndex].exercises = WorkoutGroups.settled(exercises)
         return next
     }
 
@@ -136,6 +161,7 @@ public enum WorkoutProgram {
         var next = plan
         let (dayIndex, exerciseIndex) = try locate(next, weekday: weekday, id: id)
         next.days[dayIndex].exercises.remove(at: exerciseIndex)
+        next.days[dayIndex].exercises = WorkoutGroups.tidy(next.days[dayIndex].exercises)
         if next.days[dayIndex].exercises.isEmpty {
             next.days.remove(at: dayIndex)
         }
@@ -147,6 +173,17 @@ public enum WorkoutProgram {
         guard let index = next.days.firstIndex(where: { $0.weekday == weekday }) else { return plan }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         next.days[index].title = trimmed.isEmpty ? nil : String(trimmed.prefix(40))
+        return next
+    }
+
+    /// The training of one weekday goes to another one; a training already there takes its place.
+    public static func moveDay(_ plan: WorkoutTrainingPlan, from: Int, to: Int) -> WorkoutTrainingPlan {
+        guard (1...7).contains(to) else { return plan }
+        var next = plan
+        for index in next.days.indices {
+            if next.days[index].weekday == from { next.days[index].weekday = to } else if next.days[index].weekday == to { next.days[index].weekday = from }
+        }
+        next.days.sort { $0.weekday < $1.weekday }
         return next
     }
 
@@ -177,6 +214,7 @@ public enum WorkoutProgram {
             if exercise.id == nil { exercise.id = UUID().uuidString }
             clean.exercises[i] = exercise
         }
+        clean.exercises = WorkoutGroups.settled(clean.exercises)
         var next = plan
         if let index = next.days.firstIndex(where: { $0.weekday == day.weekday }) {
             next.days[index] = clean

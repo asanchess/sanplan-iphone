@@ -181,17 +181,26 @@ enum IconCatalog {
         ]),
     ]
 
-    static let entries: [Entry] = themes.flatMap(\.entries)
+    /// The app's own drawings of exercises, by muscle group.
+    static let exercises: [Theme] = ExerciseLibrary.groups.map { group in
+        var entries = group.exercises.map { Entry(ExerciseLook.symbol($0), $0, ExerciseLook.tint($0)) }
+        if group.id == "cardio" {
+            entries += [Entry(ExerciseLook.prefix + "treadmill", "Беговая дорожка", .red), Entry(ExerciseLook.prefix + "stationary-bike", "Велотренажёр", .red)]
+        }
+        return Theme(title: group.title, entries: entries)
+    }
+
+    static let entries: [Entry] = (themes + exercises).flatMap(\.entries)
     private static let bySymbol = Dictionary(entries.map { ($0.symbol, $0) }, uniquingKeysWith: { first, _ in first })
 
     static func entry(_ symbol: String) -> Entry? { bySymbol[symbol] }
 
     /// By the beginning of any word of the name, or by a word that the app itself knows («созвон» finds the phone).
-    static func find(_ query: String) -> [Entry] {
+    static func find(_ query: String, in entries: [Entry] = IconCatalog.entries) -> [Entry] {
         let typed = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return entries }
         return entries.filter { entry in
-            entry.name.lowercased().split(separator: " ").contains { $0.hasPrefix(typed) }
+            entry.name.lowercased().split(separator: " ").contains { $0.hasPrefix(typed) } || entry.name.lowercased().hasPrefix(typed)
                 || entry.stems.contains { $0.hasPrefix(typed) || typed.hasPrefix($0) }
         }
     }
