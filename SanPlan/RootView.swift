@@ -257,12 +257,13 @@ public struct RootView: View {
     private func runSections() async {
         // All five sections are built by then.
         try? await Task.sleep(for: .seconds(8))
+        RedrawCount.start()
         for round in 1...3 {
             for tab in MainTab.ordered where tab != selectedTab {
                 FrameMeter.shared.start(touched: Date())
                 selectedTab = tab
                 try? await Task.sleep(for: .seconds(1.6))
-                if let run = FrameMeter.shared.runs.last { fputs("\(round) \(tab) \(run)\n", stderr) }
+                if let run = FrameMeter.shared.runs.last { fputs("\(round) \(tab) \(run)\n  drawn \(RedrawCount.take())\n", stderr) }
             }
         }
     }

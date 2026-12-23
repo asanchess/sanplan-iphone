@@ -87,3 +87,35 @@ struct FrameMeterGroup: View {
         "\(run.rate) кадров/с, пропущено \(run.lost) из \(run.shown + run.lost), первый кадр через \(run.first) мс, самая долгая задержка \(run.longest) мс, работа \(run.busy) мс"
     }
 }
+
+#if DEBUG
+/// Cloud measurement (`--screenshot-sections-run`): which layers were drawn anew. Unlike the times, the count does not
+/// depend on how busy the cloud Mac is.
+enum RedrawCount {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var drawn: [String: Int] = [:]
+
+    static func start() {
+        guard let old = class_getInstanceMethod(CALayer.self, #selector(CALayer.display)),
+              let new = class_getInstanceMethod(CALayer.self, #selector(CALayer.countedDisplay)) else { return }
+        method_exchangeImplementations(old, new)
+    }
+
+    fileprivate static func add(_ name: String) { lock.withLock { drawn[name, default: 0] += 1 } }
+
+    static func take() -> String {
+        lock.withLock {
+            defer { drawn = [:] }
+            let kinds = drawn.sorted { $0.value > $1.value }.prefix(14).map { "\($0.key) x\($0.value)" }
+            return "\(drawn.values.reduce(0, +)): " + kinds.joined(separator: ", ")
+        }
+    }
+}
+
+private extension CALayer {
+    @objc func countedDisplay() {
+        RedrawCount.add("\(type(of: self)) \(Int(bounds.width))x\(Int(bounds.height))")
+        countedDisplay() // the original: the two are swapped
+    }
+}
+#endif

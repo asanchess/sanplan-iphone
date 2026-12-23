@@ -21,7 +21,7 @@ jobs:
   sections:
     if: ${{ inputs.only == 'sections' }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Take Xcode 26 on the older Mac
@@ -37,14 +37,16 @@ jobs:
           xcodebuild -project SanPlan.xcodeproj -scheme SanPlan -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO ARCHS="$(uname -m)" SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule build > artifacts/build.log 2>&1 || { grep -E "error:" artifacts/build.log | sort -u | head -40; exit 1; }
           simulator=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(v["udid"] for k,vs in d["devices"].items() if "iOS-26" in k for v in vs if v["name"].startswith("iPhone")))')
           xcrun simctl boot "$simulator"; xcrun simctl bootstatus "$simulator" -b
+          sleep 60 # a fresh simulator is busy with itself
           xcrun simctl install "$simulator" build/simulator/Build/Products/Debug-iphonesimulator/SanPlan.app
           xcrun simctl ui "$simulator" appearance dark
           run() {
             pid=$(xcrun simctl launch --terminate-running-process --stderr="$PWD/artifacts/$1.txt" "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-sections-run "${@:2}" | sed 's/.*: //')
-            sleep 11
-            sample "$pid" 25 1 -file "artifacts/$1-sample.txt" > /dev/null 2>&1 || true
-            sleep 3
-            echo "== $1"; grep -E '^[0-9] ' "artifacts/$1.txt" || true
+            # From the first section change on: how long the start takes depends on the machine.
+            for _ in $(seq 60); do grep -q '^1 ' "artifacts/$1.txt" 2>/dev/null && break; sleep 1; done
+            sample "$pid" 20 1 -file "artifacts/$1-sample.txt" > /dev/null 2>&1 || true
+            sleep 12
+            echo "== $1"; grep -E '^([0-9]|  drawn) ' "artifacts/$1.txt" || true
           }
           run warm; run all; run no-pet --no-pet
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
