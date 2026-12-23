@@ -321,9 +321,6 @@ public struct RootView: View {
     private var mainTabsView: some View {
         ZStack {
             DS.Colors.canvas.ignoresSafeArea()
-            #if DEBUG
-            if ScreenshotRoute.runsSections { EnvironmentProbe() }
-            #endif
             ForEach(sections.visibleTabs) { tab in
                 if mounted.contains(tab) || tab == selectedTab {
                     TabStage(isActive: tab == selectedTab, side: side(of: tab), keyboard: keyboardVisible) {

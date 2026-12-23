@@ -106,23 +106,31 @@ enum RedrawCount {
     fileprivate static func add(_ name: String) { lock.withLock { drawn[name, default: 0] += 1 } }
     fileprivate static func ask() { lock.withLock { asked += 1 } }
     nonisolated(unsafe) private static var asked = 0
-    nonisolated(unsafe) private static var values: Set<Substring> = []
+    nonisolated(unsafe) private static var traced = false
+    nonisolated(unsafe) private static var values: [String: Set<Substring>] = [:]
 
-    /// What changed in the values the sections get from above: any change there draws all their edges and glows anew.
-    static func environment(_ text: String) {
+    /// Who asked for the first block of a section to be drawn anew in this change.
+    fileprivate static func trace() {
+        guard lock.withLock({ defer { traced = true }; return !traced }) else { return }
+        let names = Thread.callStackSymbols.dropFirst(2).prefix(60).compactMap { $0.split(separator: " ").dropFirst(3).first }
+        fputs("  values asked by: \(names.joined(separator: " < "))\n", stderr)
+    }
+
+    /// What changed in the values a section gets from above: any change there draws all its edges anew.
+    static func environment(_ section: String, _ text: String) {
         let new = Set(text.replacingOccurrences(of: ", EnvironmentPropertyKey", with: "\nEnvironmentPropertyKey").split(separator: "\n"))
         lock.withLock {
-            let gone = values.subtracting(new).map { "-\($0.prefix(200))" }
-            let change = gone + new.subtracting(values).map { "+\($0.prefix(200))" }
-            fputs("  values \(change.count): \(change.prefix(12).joined(separator: " | "))\n", stderr)
-            values = new
+            let last = values[section] ?? []
+            let change = last.subtracting(new).map { "-\($0.prefix(200))" } + new.subtracting(last).map { "+\($0.prefix(200))" }
+            fputs("  values of \(section), \(change.count) new: \(last.isEmpty ? "" : change.prefix(12).joined(separator: " | "))\n", stderr)
+            values[section] = new
         }
     }
 
     static func take() -> String {
         lock.withLock {
-            defer { drawn = [:]; asked = 0 }
-            let kinds = drawn.sorted { $0.value > $1.value }.prefix(14).map { "\($0.key) x\($0.value)" }
+            defer { drawn = [:]; asked = 0; traced = false }
+            let kinds = drawn.sorted { $0.value > $1.value }.prefix(30).map { "\($0.key) x\($0.value)" }
             return "\(drawn.values.reduce(0, +)) asked \(asked): " + kinds.joined(separator: ", ")
         }
     }
@@ -136,6 +144,7 @@ private extension CALayer {
 
     @objc func countedRequest() {
         RedrawCount.ask()
+        if bounds.width > 100, "\(type(of: self))" == "PaintShapeLayer" { RedrawCount.trace() }
         countedRequest()
     }
 }
@@ -144,7 +153,7 @@ struct EnvironmentProbe: View {
     @Environment(\.self) private var values
 
     var body: some View {
-        let _ = RedrawCount.environment(values.description)
+        let _ = RedrawCount.environment(values.sectionTab.map { "\($0)" } ?? "no section", values.description)
         Color.clear.frame(width: 0, height: 0)
     }
 }

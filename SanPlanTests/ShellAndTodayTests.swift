@@ -20,6 +20,19 @@ final class ShellAndTodayTests: XCTestCase {
         XCTAssertEqual(ArnaTabBar.bottomPadding(safeArea: 0), 8, "a phone with a button")
     }
 
+    func testTheGlowOfASectionIsPaintedOnceAndFadesOut() throws {
+        func glow() -> UIImage { SectionGlow.picture(DS.Colors.plans.vivid, [0.5, 0.14, 0], radius: 40, down: true) }
+        XCTAssertTrue(glow() === glow(), "a section change must not paint it again")
+        let picture = try XCTUnwrap(glow().cgImage)
+        XCTAssertEqual([picture.width, picture.height], [80, 40])
+        let context = try XCTUnwrap(CGContext(data: nil, width: 80, height: 40, bitsPerComponent: 8, bytesPerRow: 80,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue))
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: 80, height: 40))
+        let alpha = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        XCTAssertEqual(Double(alpha[40]), 127, accuracy: 12, "half the colour at the upper edge")
+        XCTAssertEqual(alpha[39 * 80], 0, "nothing in the lower corner")
+    }
+
     func testTimeLeftIsSaidInHoursAndMinutes() {
         XCTAssertEqual(TodayFormat.until(660, now: 620), "через 40 мин")
         XCTAssertEqual(TodayFormat.until(660, now: 530), "через 2 ч 10 мин")

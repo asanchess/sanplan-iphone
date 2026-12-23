@@ -87,15 +87,16 @@ struct ArnaTabBar: View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
                 let on = tab == lit
-                // Two still pictures that fade into each other, here and in the lens. A colour on its way to another one
-                // was drawn anew in every frame, and the main thread waited each time for the last frame to be shown.
+                // Two still pictures that fade into each other and are moved as one, here and in the lens. A colour on its
+                // way to another one, and a shape between two pixels, were drawn anew in every frame, and the main thread
+                // waited each time for the last frame to be shown.
                 ZStack {
                     Image(systemName: tab.barIcon).foregroundColor(DS.Colors.textPrimary.opacity(0.85)).opacity(on ? 0 : 1)
                     Image(systemName: tab.barIcon).foregroundColor(tab.accent).opacity(on ? 1 : 0)
                 }
                     .font(.system(size: 20, weight: .medium))
                     .frame(height: 24)
-                    .offset(y: on ? -7 : 0)
+                    .movedAsPicture(y: on ? -7 : 0)
                     .frame(maxWidth: .infinity)
                     .frame(height: Self.height)
                     // Over the cell, not in it: the name takes the width of the lens and does not push the icons apart.
@@ -146,7 +147,7 @@ struct ArnaTabBar: View {
     private var lens: some View {
         ZStack { ForEach(tabs) { tab in Self.lens(tab.accent).opacity(tab == lit ? 1 : 0) } }
             .frame(width: cell + 2 * Self.spill, height: Self.height)
-            .offset(x: lensX - Self.spill)
+            .movedAsPicture(x: lensX - Self.spill)
             // Not before the bar has been measured.
             .opacity(width > 0 ? 1 : 0)
             .accessibilityHidden(true)
@@ -214,16 +215,24 @@ extension View {
     func barGlass<S: InsettableShape>(in shape: S) -> some View { modifier(BarGlass(shape: shape)) }
 }
 
-/// Moves a whole section sideways as a picture. With `.offset` every block of the section got a new place on the screen
-/// in each frame, and each of them reported it to the mascot and the tour: that work made the section change stutter.
+/// Moves a view as a picture. With `.offset` every block of a section got a new place on the screen in each frame,
+/// and each of them reported it to the mascot and the tour: that work made the section change stutter.
 private struct PageSlide: GeometryEffect {
-    var x: CGFloat
-    var animatableData: CGFloat {
-        get { x }
-        set { x = newValue }
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(x, y) }
+        set { (x, y) = (newValue.first, newValue.second) }
     }
 
-    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: x, y: 0)) }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: x, y: y)) }
+}
+
+private extension View {
+    /// Drawn once where it stands and only moved after that.
+    func movedAsPicture(x: CGFloat = 0, y: CGFloat = 0) -> some View {
+        compositingGroup().modifier(PageSlide(x: x, y: y).ignoredByLayout())
+    }
 }
 
 /// Keeps a tab's screen alive once opened (no reload on return) and lets the new one rise in.

@@ -462,11 +462,48 @@ struct SectionBackdrop: View {
     var body: some View {
         DS.Colors.canvas
             // No height of its own: as the strip under the clock it would lie over the first 210 pt of the screen.
-            .overlay(RadialGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.14), accent.vivid.opacity(0)], center: .top, startRadius: 0, endRadius: 210))
-            .overlay(RadialGradient(colors: [accent.vivid.opacity(floor ? 0.16 : 0), accent.vivid.opacity(0)], center: .bottom, startRadius: 0, endRadius: 320))
+            .overlay(alignment: .top) { Image(uiImage: SectionGlow.picture(accent.vivid, [0.5, 0.14, 0], radius: 210, down: true)) }
+            .overlay(alignment: .bottom) {
+                if floor { Image(uiImage: SectionGlow.picture(accent.vivid, [0.16, 0], radius: 320, down: false)) }
+            }
+            .clipped()
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            #if DEBUG
+            .background { if ScreenshotRoute.runsSections { EnvironmentProbe() } }
+            #endif
+    }
+}
+
+/// Half a round glow, painted once for each colour. As a gradient over the whole screen it was painted on the main thread
+/// for all five sections at one section change, which took more time than everything else in the change together.
+@MainActor
+enum SectionGlow {
+    private struct Kind: Hashable {
+        let color: UIColor
+        let opacity: [CGFloat]
+        let radius: CGFloat
+        let down: Bool
+    }
+    private static var ready: [Kind: UIImage] = [:]
+
+    /// `opacity` from the centre to the edge, in even steps; `down`: the light falls from the upper edge.
+    static func picture(_ color: Color, _ opacity: [CGFloat], radius: CGFloat, down: Bool) -> UIImage {
+        let kind = Kind(color: UIColor(color), opacity: opacity, radius: radius, down: down)
+        if let picture = ready[kind] { return picture }
+        let format = UIGraphicsImageRendererFormat()
+        // Nothing but a soft light: more pixels would not show.
+        format.scale = 1
+        format.preferredRange = .standard
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: radius * 2, height: radius), format: format).image { context in
+            let colors = opacity.map { kind.color.withAlphaComponent($0).cgColor }
+            guard let light = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: nil) else { return }
+            let center = CGPoint(x: radius, y: down ? 0 : radius)
+            context.cgContext.drawRadialGradient(light, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
+        }
+        ready[kind] = picture
+        return picture
     }
 }
 
