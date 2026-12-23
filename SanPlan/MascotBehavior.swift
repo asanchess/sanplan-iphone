@@ -33,23 +33,35 @@ final class MascotLedges: ObservableObject {
 
     /// Bumped only when the block under the mascot moves: scrolling redraws nothing else.
     @Published private(set) var tick = 0
-    private(set) var frames: [UUID: CGRect] = [:]
+    /// Every section keeps its blocks while another one is open: a section change does not touch them.
+    private var blocks: [MainTab: [UUID: CGRect]] = [:]
+    private var moved: [MainTab: Date] = [:]
+    /// The section on the screen, and since when.
+    private(set) var tab = MainTab.today
+    private var shownAt = Date.distantPast
+    var frames: [UUID: CGRect] { blocks[tab] ?? [:] }
+    var movedAt: Date { moved[tab] ?? .distantPast }
     /// The block under the mascot, and where it was last seen: a block that goes away does not drop the mascot at once.
     private(set) var watched: UUID?
     private(set) var lastFrame: CGRect = .zero
-    private(set) var movedAt = Date.distantPast
 
     /// Buttons came or went under the mascot (a set began, the rest ended): the place is chosen anew.
     func stir() { tick &+= 1 }
 
-    /// Nothing has moved for a moment: the scroll is over.
-    var quiet: Bool { Date().timeIntervalSince(movedAt) > 0.3 }
+    /// Nothing has moved for a moment: the scroll is over, the section has slid in.
+    var quiet: Bool { Date().timeIntervalSince(movedAt) > 0.3 && Date().timeIntervalSince(shownAt) > 0.4 }
 
-    func set(_ id: UUID, _ frame: CGRect?) {
-        guard frames[id] != frame else { return }
-        frames[id] = frame
-        movedAt = Date()
-        guard id == watched else { return }
+    func show(_ new: MainTab) {
+        guard new != tab else { return }
+        tab = new
+        shownAt = Date()
+    }
+
+    func set(_ id: UUID, in tab: MainTab, _ frame: CGRect?) {
+        guard blocks[tab]?[id] != frame else { return }
+        blocks[tab, default: [:]][id] = frame
+        moved[tab] = Date()
+        guard id == watched, tab == self.tab else { return }
         if let frame { lastFrame = frame }
         tick &+= 1
     }
@@ -60,38 +72,40 @@ final class MascotLedges: ObservableObject {
     }
 }
 
-/// Reports a block's frame while its tab is on screen. The frame is kept outside the view state, so a scroll
+/// Reports a block's frame to its section. The frame is kept outside the view state, so a scroll
 /// does not redraw the blocks.
 struct MascotLedge: ViewModifier {
     private final class Box {
         let id = UUID()
+        var tab: MainTab?
         var frame: CGRect?
         /// A section on its way out still reports frames after `onDisappear`: the mascot stood in the air on them.
         var gone = false
 
         deinit {
             // Every redraw makes a spare box that never had a frame.
-            guard frame != nil, !gone else { return }
-            Task { @MainActor [id] in MascotLedges.shared.set(id, nil) }
+            guard let tab, frame != nil, !gone else { return }
+            Task { @MainActor [id] in MascotLedges.shared.set(id, in: tab, nil) }
         }
     }
     @State private var box = Box()
-    @Environment(\.tabIsActive) private var tabIsActive
+    /// Not `tabIsActive`: it would redraw every block of both sections in the first frame of a section change.
+    @Environment(\.sectionTab) private var tab
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
+                box.tab = tab
                 box.frame = new
-                if tabIsActive, !box.gone { MascotLedges.shared.set(box.id, new) }
+                if let tab, !box.gone { MascotLedges.shared.set(box.id, in: tab, new) }
             }
-            .onChange(of: tabIsActive) { _, active in MascotLedges.shared.set(box.id, active && !box.gone ? box.frame : nil) }
             .onAppear {
                 box.gone = false
-                if tabIsActive, let frame = box.frame { MascotLedges.shared.set(box.id, frame) }
+                if let tab, let frame = box.frame { MascotLedges.shared.set(box.id, in: tab, frame) }
             }
             .onDisappear {
                 box.gone = true
-                MascotLedges.shared.set(box.id, nil)
+                if let tab { MascotLedges.shared.set(box.id, in: tab, nil) }
             }
     }
 }

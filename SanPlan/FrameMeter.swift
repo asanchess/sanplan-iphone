@@ -15,6 +15,8 @@ final class FrameMeter: NSObject, ObservableObject {
         let lost: Int
         /// Frames a second.
         let rate: Int
+        /// How long the main thread really worked meanwhile. Little work and few lost frames, and still not smooth: the graphics chip is late.
+        let busy: Int
     }
 
     /// When a frame came and when the next one was due.
@@ -25,13 +27,15 @@ final class FrameMeter: NSObject, ObservableObject {
     @Published private(set) var runs: [Run] = []
     private var link: CADisplayLink?
     private var begun: CFTimeInterval = 0
+    private var worked: UInt64 = 0
     private var frames: [Frame] = []
 
-    /// Call it on the touch, before anything changes.
-    func start() {
+    /// Call it before anything changes. `touched` is when the finger landed: the system may hand the touch over later.
+    func start(touched: Date) {
         link?.invalidate()
         frames = []
-        begun = CACurrentMediaTime()
+        begun = CACurrentMediaTime() - max(Date().timeIntervalSince(touched), 0)
+        worked = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let link = CADisplayLink(target: self, selector: #selector(tick))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
@@ -43,10 +47,11 @@ final class FrameMeter: NSObject, ObservableObject {
         guard link.timestamp - begun > Self.watched else { return }
         link.invalidate()
         self.link = nil
-        if let run = Self.sum(begun: begun, frames: frames) { runs = runs.suffix(19) + [run] }
+        let busy = Int((clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - worked) / 1_000_000)
+        if let run = Self.sum(begun: begun, frames: frames, busy: busy) { runs = runs.suffix(19) + [run] }
     }
 
-    nonisolated static func sum(begun: CFTimeInterval, frames: [Frame]) -> Run? {
+    nonisolated static func sum(begun: CFTimeInterval, frames: [Frame], busy: Int = 0) -> Run? {
         guard let first = frames.first, let last = frames.last, last.at > first.at else { return nil }
         var lost = 0, longest: CFTimeInterval = 0
         for (frame, following) in zip(frames, frames.dropFirst()) {
@@ -56,7 +61,7 @@ final class FrameMeter: NSObject, ObservableObject {
             longest = max(longest, late)
         }
         return Run(first: Int((max(first.at - begun, 0) * 1000).rounded()), longest: Int((longest * 1000).rounded()),
-                   shown: frames.count, lost: lost, rate: Int((Double(frames.count - 1) / (last.at - first.at)).rounded()))
+                   shown: frames.count, lost: lost, rate: Int((Double(frames.count - 1) / (last.at - first.at)).rounded()), busy: busy)
     }
 }
 
@@ -79,6 +84,6 @@ struct FrameMeterGroup: View {
     }
 
     private static func words(_ run: FrameMeter.Run) -> String {
-        "\(run.rate) кадров/с, пропущено \(run.lost) из \(run.shown + run.lost), первый кадр через \(run.first) мс, самая долгая задержка \(run.longest) мс"
+        "\(run.rate) кадров/с, пропущено \(run.lost) из \(run.shown + run.lost), первый кадр через \(run.first) мс, самая долгая задержка \(run.longest) мс, работа \(run.busy) мс"
     }
 }

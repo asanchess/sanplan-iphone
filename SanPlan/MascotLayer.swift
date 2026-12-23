@@ -120,13 +120,31 @@ private enum PetEffect {
     }
 }
 
-/// The drawn part of the picture. The empty sides of a large hero must not take the taps meant for the buttons beside it.
-private struct PetBody: Shape {
-    let sitting: Bool
+/// The finger on the hero: a tap or a drag. It is the same view all the time, while the picture starts a new timeline
+/// for every move: a touch that lived in the picture was lost with it, and the hero stayed deaf, still held by a finger
+/// that was long gone. Everything beside the hero belongs to the section under it.
+private struct PetTouch: UIViewRepresentable {
+    /// Where the hero is at this very moment.
+    let hero: @MainActor () -> CGRect
+    let tapped: @MainActor () -> Void
+    let dragged: @MainActor (UIPanGestureRecognizer) -> Void
 
-    func path(in rect: CGRect) -> Path {
-        let top = rect.height * (sitting ? 0.42 : 0.18)
-        return Path(CGRect(x: rect.minX + rect.width * 0.2, y: rect.minY + top, width: rect.width * 0.6, height: rect.height - top))
+    func makeUIView(context: Context) -> Pad {
+        let pad = Pad()
+        pad.addGestureRecognizer(UITapGestureRecognizer(target: pad, action: #selector(Pad.tap)))
+        let pan = UIPanGestureRecognizer(target: pad, action: #selector(Pad.pan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pad.addGestureRecognizer(pan)
+        return pad
+    }
+
+    func updateUIView(_ pad: Pad, context: Context) { pad.owner = self }
+
+    final class Pad: UIView {
+        var owner: PetTouch?
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { owner?.hero().contains(point) ?? false }
+        @objc func tap() { owner?.tapped() }
+        @objc func pan(_ pan: UIPanGestureRecognizer) { owner?.dragged(pan) }
     }
 }
 
@@ -159,7 +177,6 @@ struct PetLayer: View {
     private var size: CGSize { CGSize(width: 64 * factor, height: 84 * factor) }
     /// The hidden picture: drawn at the same scale as the standing hero.
     private var peek: CGSize { CGSize(width: size.height * 224 / 688, height: size.height * 336 / 688) }
-    private static let space = "mascot-layer"
     /// UI tests tap buttons near the bottom: the walking hero would be in the way there.
     private static let offForTests = ProcessInfo.processInfo.arguments.contains("--no-pet")
 
@@ -178,9 +195,9 @@ struct PetLayer: View {
     @State private var peeks = true
     /// The screen as it was when the finger took the hero: under the finger it would hide its own landing place.
     @State private var grabGround: MascotGround?
-    /// The last look: drawing the whole screen takes the main thread for a few frames, so it is not repeated
-    /// while nothing has moved.
-    @State private var seen: (ground: MascotGround, at: Date, dark: Bool)?
+    /// The last look at each section: drawing the whole screen takes the main thread for a few frames, so it is not
+    /// repeated while nothing has moved.
+    @State private var seen: [MainTab: (ground: MascotGround, at: Date, dark: Bool)] = [:]
     @State private var generation = 0
     @State private var effect: PetEffect?
     @State private var effectStart = Date()
@@ -257,12 +274,14 @@ struct PetLayer: View {
         ZStack(alignment: .topLeading) {
             let _ = PetTrace.state("shown \(heroShown) covered \(covered) tour \(tour.isActive) asking \(asking) keyboard \(keyboardUp) edge \(hiddenRaw) scene \(scenePhase)")
             if heroShown {
-                if hiddenEdge == nil || move != nil { walker(isNight: night) }
+                if hiddenEdge == nil || move != nil {
+                    walker(isNight: night)
+                    PetTouch(hero: drawnPart, tapped: tapped, dragged: dragged)
+                }
                 if let edge = hiddenEdge { peekView(edge) }
             }
         }
         .frame(width: area.width, height: area.height, alignment: .topLeading)
-        .coordinateSpace(NamedCoordinateSpace.named(Self.space))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { layerFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
         .fullScreenCover(isPresented: $asking, onDismiss: {
@@ -278,7 +297,8 @@ struct PetLayer: View {
         }
         .onChange(of: tick) { _, _ in wander() }
         .onChange(of: ledges.tick) { _, _ in ledgeMoved() }
-        .onChange(of: tab) { _, _ in
+        .onChange(of: tab, initial: true) { _, new in
+            ledges.show(new)
             // The question was about the other screen.
             asking = false
             settling += 1
@@ -312,7 +332,16 @@ struct PetLayer: View {
             // The new screen rises in, the list slows down: look around when all of it has stopped.
             repeat { try? await Task.sleep(for: .milliseconds(450)) } while !ledges.quiet && !Task.isCancelled
             guard !Task.isCancelled, free, move == nil else { return }
-            if !onBlock { settle() }
+            if !onBlock {
+                // A new section, not seen yet: the look would hold up the fingers right after its change.
+                // Down to the bar first, and a look around when nobody is in a hurry.
+                if remembered == nil {
+                    land()
+                    repeat { try? await Task.sleep(for: .seconds(1.6)) } while !ledges.quiet && !Task.isCancelled
+                    guard !Task.isCancelled, free, move == nil else { return }
+                }
+                settle()
+            }
             if let event = owed {
                 owed = nil
                 react(event)
@@ -365,6 +394,14 @@ struct PetLayer: View {
             }
         }
         .id(fast)
+        .allowsHitTesting(false)
+    }
+
+    /// The drawn part of the picture. The empty sides of a large hero must not take the taps meant for the buttons beside it.
+    private func drawnPart() -> CGRect {
+        let corner = position(at: Date())
+        let top = size.height * (pose == .rest && move == nil ? 0.42 : 0.18)
+        return CGRect(x: corner.x + size.width * 0.2, y: corner.y + top, width: size.width * 0.6, height: size.height - top)
     }
 
     private func hero(date: Date) -> some View {
@@ -389,9 +426,6 @@ struct PetLayer: View {
             .rotationEffect(.degrees(phase * 4 + (drawn.isFrame && effect != .wave ? 0 : fx.angle)), anchor: .bottom)
             .offset(y: -abs(phase) * 3 - fx.lift)
             .scaleEffect(x: flip ? -1 : 1, y: breathe, anchor: .bottom)
-            .contentShape(PetBody(sitting: pose == .rest && move == nil))
-            .gesture(drag)
-            .onTapGesture { tapped() }
             .accessibilityElement()
             .accessibilityLabel("Маскот")
             .accessibilityHint("Нажмите — объяснит экран или ответит на вопрос. Перетащите к краю, чтобы спрятать")
@@ -458,7 +492,6 @@ struct PetLayer: View {
     /// Opens «Объяснить этот экран?» with the field for a question (MascotAskSheet); the hero moves onto its edge.
     private func tapped() {
         if hiddenEdge != nil { recall(); return }
-        guard grab == nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         // It waits where it was tapped.
         if let move, move.walking { stop(at: move) }
@@ -522,47 +555,45 @@ struct PetLayer: View {
 
     // MARK: Drag
 
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: NamedCoordinateSpace.named(Self.space))
-            .onChanged { value in
-                let offset: CGSize
-                if let current = grab {
-                    offset = current
-                } else {
-                    let now = position(at: Date())
-                    generation += 1
-                    move = nil
-                    hiddenRaw = "" // grabbing mid-hide takes it back out
-                    grabGround = ground()
-                    if tall { pose = .think }
-                    offset = CGSize(width: value.startLocation.x - now.x, height: value.startLocation.y - now.y)
-                    grab = offset
-                }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    place = .point(CGPoint(
-                        x: MascotEdge.held(value.location.x - offset.width, size: size.width, width: width),
-                        y: min(max(value.location.y - offset.height, -size.height / 2), floorY - size.height / 2)
-                    ))
-                }
+    private func dragged(_ pan: UIPanGestureRecognizer) {
+        let finger = pan.location(in: pan.view)
+        if pan.state == .began {
+            let now = position(at: Date())
+            generation += 1
+            move = nil
+            hiddenRaw = "" // grabbing mid-hide takes it back out
+            grabGround = ground()
+            if tall { pose = .think }
+            grab = CGSize(width: finger.x - now.x, height: finger.y - now.y)
+        }
+        // Taken away meanwhile (the keyboard, the tour): the finger holds nothing.
+        guard let offset = grab else { return }
+        guard pan.state != .began, pan.state != .changed else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                place = .point(CGPoint(
+                    x: MascotEdge.held(finger.x - offset.width, size: size.width, width: width),
+                    y: min(max(finger.y - offset.height, -size.height / 2), floorY - size.height / 2)
+                ))
             }
-            .onEnded { value in
-                guard let offset = grab else { return }
-                grab = nil
-                let predicted = CGPoint(
-                    x: value.predictedEndLocation.x - offset.width + size.width / 2,
-                    y: value.predictedEndLocation.y - offset.height + size.height / 2
-                )
-                let bounds = CGRect(x: size.width * 0.15, y: topY, width: max(width - size.width * 0.3, 1),
-                                    height: max(floorY - 8 - topY, 1))
-                if let edge = MascotEdge.pick(predicted: predicted, bounds: bounds) {
-                    hide(edge)
-                } else {
-                    settle(on: grabGround)
-                }
-                grabGround = nil
-            }
+            return
+        }
+        // Let go, or the system took the touch away.
+        grab = nil
+        let speed = pan.state == .ended ? pan.velocity(in: pan.view) : .zero
+        let predicted = CGPoint(
+            x: finger.x + speed.x / 4 - offset.width + size.width / 2,
+            y: finger.y + speed.y / 4 - offset.height + size.height / 2
+        )
+        let bounds = CGRect(x: size.width * 0.15, y: topY, width: max(width - size.width * 0.3, 1),
+                            height: max(floorY - 8 - topY, 1))
+        if let edge = MascotEdge.pick(predicted: predicted, bounds: bounds) {
+            hide(edge)
+        } else {
+            settle(on: grabGround)
+        }
+        grabGround = nil
     }
 
     /// One movement: it goes on behind the side from under the finger, and at once looks out from there.
@@ -595,12 +626,18 @@ struct PetLayer: View {
 
     // MARK: Places
 
+    /// The last look at this section, while it is still true. A minute at most: a text can change in its place.
+    private var remembered: MascotGround? {
+        guard let last = seen[ledges.tab], last.dark == (colorScheme == .dark), last.at > ledges.movedAt,
+              Date().timeIntervalSince(last.at) < 60 else { return nil }
+        return last.ground
+    }
+
     private func ground() -> MascotGround? {
+        if let remembered { return remembered }
         let dark = colorScheme == .dark
-        // A minute at most: a text can change in its place.
-        if let seen, seen.dark == dark, seen.at > ledges.movedAt, Date().timeIntervalSince(seen.at) < 60 { return seen.ground }
         guard let new = MascotGround.look(dark: dark) else { return nil }
-        seen = (new, Date(), dark)
+        seen[ledges.tab] = (new, Date(), dark)
         return new
     }
 
@@ -639,6 +676,12 @@ struct PetLayer: View {
         } else {
             hop(to: MascotSpot(ledge: nil, x: 0, busy: 0, tall: false))
         }
+    }
+
+    /// Straight down to the bar.
+    private func land() {
+        let x = min(max(position(at: Date()).x - bar.minX, 0), bar.width - size.width)
+        hop(to: MascotSpot(ledge: nil, x: x, busy: 0, tall: false))
     }
 
     private func hop(to spot: MascotSpot) {

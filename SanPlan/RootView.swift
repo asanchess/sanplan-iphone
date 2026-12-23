@@ -154,6 +154,9 @@ public struct RootView: View {
             RecentlyDeleted.shared.register(model.plans)
             seedScreenshotWorkout()
             openPendingAlarmText()
+            #if DEBUG
+            if ScreenshotRoute.runsSections { await runSections() }
+            #endif
             if !isScreenshotSignedInMode {
                 await authService.loadStatus()
                 await model.launched()
@@ -250,6 +253,20 @@ public struct RootView: View {
     }
 
     #if DEBUG
+    /// Cloud measurement: every section three times over; the meter's numbers go to the log.
+    private func runSections() async {
+        // All five sections are built by then.
+        try? await Task.sleep(for: .seconds(8))
+        for round in 1...3 {
+            for tab in MainTab.ordered where tab != selectedTab {
+                FrameMeter.shared.start(touched: Date())
+                selectedTab = tab
+                try? await Task.sleep(for: .seconds(1.6))
+                if let run = FrameMeter.shared.runs.last { fputs("\(round) \(tab) \(run)\n", stderr) }
+            }
+        }
+    }
+
     /// Debug screenshots only: a few weeks of made-up workouts for the history screen.
     private func seedScreenshotHistory(now: Int64) {
         // Fixed ids, so a later run replaces them instead of adding more; workouts left by UI tests stay beside them.
@@ -308,6 +325,7 @@ public struct RootView: View {
                     TabStage(isActive: tab == selectedTab, side: side(of: tab)) {
                         StableScreen(inputs: inputs(for: tab)) { screen(for: tab) }.equatable()
                     }
+                        .environment(\.sectionTab, tab)
                         .environment(\.sectionAccent, tab.accent)
                         .environment(\.shellBarInset, keyboardVisible && tab == selectedTab ? 0 : tabBarHeight)
                         .environment(\.dayKey, model.today)

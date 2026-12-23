@@ -71,7 +71,7 @@ final class MascotBehaviorTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let pages = TwoPages()
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: TwoPagesView(pages: pages))
+        window.rootViewController = UIHostingController(rootView: TwoPagesView(pages: pages).environment(\.sectionTab, MascotLedges.shared.tab))
         window.isHidden = false
         defer { window.isHidden = true }
         func seen(_ height: CGFloat) -> Bool { MascotLedges.shared.frames.values.contains { abs($0.height - height) < 0.5 } }
@@ -125,15 +125,28 @@ final class MascotBehaviorTests: XCTestCase {
     func testRidesOnlyWithItsOwnBlock() {
         let ledges = MascotLedges()
         let mine = UUID(), other = UUID()
-        ledges.set(mine, CGRect(x: 0, y: 100, width: 300, height: 80))
+        ledges.set(mine, in: .today, CGRect(x: 0, y: 100, width: 300, height: 80))
         ledges.watch(mine)
-        ledges.set(other, CGRect(x: 0, y: 300, width: 300, height: 80))
+        ledges.set(other, in: .today, CGRect(x: 0, y: 300, width: 300, height: 80))
         XCTAssertEqual(ledges.tick, 0, "another block moving redraws nothing")
-        ledges.set(mine, CGRect(x: 0, y: 60, width: 300, height: 80))
+        ledges.set(mine, in: .today, CGRect(x: 0, y: 60, width: 300, height: 80))
         XCTAssertEqual(ledges.tick, 1)
-        ledges.set(mine, nil)
+        ledges.set(mine, in: .today, nil)
         XCTAssertEqual(ledges.tick, 2)
         XCTAssertEqual(ledges.lastFrame.minY, 60, "the last place is kept, so the hero does not fall at once")
+    }
+
+    func testStandsOnlyOnTheOpenSection() {
+        let ledges = MascotLedges()
+        let day = UUID(), sum = UUID()
+        ledges.set(day, in: .today, CGRect(x: 0, y: 100, width: 300, height: 80))
+        ledges.set(sum, in: .money, CGRect(x: 0, y: 200, width: 300, height: 80))
+        XCTAssertEqual(Array(ledges.frames.keys), [day])
+        ledges.show(.money)
+        XCTAssertEqual(Array(ledges.frames.keys), [sum])
+        XCTAssertFalse(ledges.quiet, "the section is still sliding in")
+        ledges.show(.today)
+        XCTAssertEqual(Array(ledges.frames.keys), [day], "its blocks are where they were")
     }
 
     /// A week counts with five days of closed plans or three workouts; the running week does not count yet.

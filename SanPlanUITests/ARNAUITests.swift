@@ -510,7 +510,7 @@ final class ARNAUITests: XCTestCase {
         let pet = app.descendants(matching: .any)["pet"]
         XCTAssertTrue(pet.waitForExistence(timeout: 15), "No mascot")
         // It finds its place first.
-        Thread.sleep(forTimeInterval: 2)
+        Thread.sleep(forTimeInterval: 4)
         pet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)))
         // The way behind the side, as the finger lets go.
@@ -529,6 +529,30 @@ final class ARNAUITests: XCTestCase {
         add(picture)
         call.tap()
         XCTAssertTrue(waitUntil(5) { !call.exists && pet.exists }, "The tap did not bring it back")
+    }
+
+    /// The first tap opens the window even when a finger has just slipped over the hero, waving and hopping to its place
+    /// at that moment. What lies beside the hero takes its own taps.
+    @MainActor
+    func test19_MascotAnswersTheFirstTap() {
+        launch(tab: 0, extra: ["--screenshot-demo-data"], pet: true)
+        let pet = app.descendants(matching: .any)["pet"]
+        XCTAssertTrue(pet.waitForExistence(timeout: 15), "No mascot")
+        func finger() -> XCUICoordinate { pet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)) }
+        // Short pulls with no pause between them fall on the starts and ends of its moves.
+        for _ in 1...4 { finger().press(forDuration: 0.01, thenDragTo: finger().withOffset(CGVector(dx: 0, dy: -24))) }
+        XCTAssertTrue(waitUntil(5) { pet.exists }, "The hero went away")
+        // It stands again, where it was put.
+        Thread.sleep(forTimeInterval: 4)
+        finger().tap()
+        let no = app.buttons["pet-help-no"]
+        XCTAssertTrue(no.waitForExistence(timeout: 5), "The first tap was lost")
+        no.tap()
+        XCTAssertTrue(waitUntil(5) { !no.exists && pet.exists }, "The window did not close")
+        openTab("Планы")
+        assertPlansVisible()
+        exactButton("Профиль и настройки").tap()
+        XCTAssertTrue(exactButton("Закрыть профиль").waitForExistence(timeout: 5), "The hero took a tap meant for the screen")
     }
 
     /// A request becomes a card; nothing is saved before «Создать», and «Отменить» takes it back.

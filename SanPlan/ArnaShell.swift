@@ -71,9 +71,9 @@ struct ArnaTabBar: View {
         (bar - 2 * (5 + spill)) / CGFloat(max(tabs, 1)) + 2 * spill - 10
     }
 
-    private func open(_ tab: MainTab) {
+    private func open(_ tab: MainTab, touched: Date = Date()) {
         guard tab != selection else { return }
-        FrameMeter.shared.start()
+        FrameMeter.shared.start(touched: touched)
         // Not `withAnimation`: it would also animate every small change inside both screens. `TabStage` moves them.
         selection = tab
     }
@@ -120,10 +120,10 @@ struct ArnaTabBar: View {
             DragGesture(minimumDistance: 0)
                 .updating($finger) { value, state, _ in state = value.location }
                 .onChanged { value in
-                    if value.location == value.startLocation, let target = tab(at: value.location) { open(target) }
+                    if value.location == value.startLocation, let target = tab(at: value.location) { open(target, touched: value.time) }
                 }
                 .onEnded { value in
-                    if let target = tab(at: value.location) { open(target) }
+                    if let target = tab(at: value.location) { open(target, touched: value.time) }
                 }
         )
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: lensX)
@@ -233,7 +233,7 @@ struct TabStage<Content: View>: View {
     }
 
     var body: some View {
-        content
+        page
             // Only these two move; nothing inside the section is animated along.
             .animation(isActive ? DS.Motion.appear : DS.Motion.leave) { $0.opacity(isActive ? 1 : 0) }
             .animation(isActive ? DS.Motion.page : DS.Motion.leave) {
@@ -246,9 +246,17 @@ struct TabStage<Content: View>: View {
             .environment(\.tabIsActive, isActive)
             .zIndex(isActive ? 1 : 0)
     }
+
+    /// The whole section as one picture to fade and slide. Without the group every text, icon and edge in it got
+    /// its own new opacity and place in each frame; a scroll moves one layer, and it never stuttered.
+    @ViewBuilder
+    private var page: some View {
+        if ScreenshotRoute.looseSections { content } else { content.compositingGroup() }
+    }
 }
 
 private struct TabIsActiveKey: EnvironmentKey { static let defaultValue = true }
+private struct SectionTabKey: EnvironmentKey { static let defaultValue: MainTab? = nil }
 private struct ShellBarInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 
 extension EnvironmentValues {
@@ -257,6 +265,12 @@ extension EnvironmentValues {
     var shellBarInset: CGFloat {
         get { self[ShellBarInsetKey.self] }
         set { self[ShellBarInsetKey.self] = newValue }
+    }
+
+    /// The section a view belongs to; nil outside the five sections.
+    var sectionTab: MainTab? {
+        get { self[SectionTabKey.self] }
+        set { self[SectionTabKey.self] = newValue }
     }
 
     /// False for a tab kept alive in the background: its «+» and shortcuts must not answer.

@@ -16,6 +16,7 @@ struct MascotCardView: View {
         content
             .environment(\.sectionAccent, accent)
             // Off the mascot's own list of places to sit on: the one who walks the screen is not here now.
+            .environment(\.sectionTab, nil)
             .environment(\.tabIsActive, false)
             .disabled(item.isSaving || chat.isWaiting)
             .opacity(chat.isWaiting ? 0.6 : 1)

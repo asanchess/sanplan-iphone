@@ -48,6 +48,24 @@ public enum ScreenshotRoute {
         #endif
     }
 
+    /// `--screenshot-sections-run`: the sections change on their own and the frame meter writes to the log.
+    public static var runsSections: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--screenshot-sections-run")
+        #else
+        return false
+        #endif
+    }
+
+    /// `--screenshot-sections-loose`: sections change as in build 8, to compare the numbers of the two.
+    public static let looseSections: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--screenshot-sections-loose")
+        #else
+        return false
+        #endif
+    }()
+
     /// `--screenshot-ask <question>`: the mascot's sheet asks it on its own, for the cloud pictures.
     public static var question: String? {
         #if DEBUG
