@@ -73,19 +73,21 @@ public struct WorkoutScreen: View {
                         .padding(.vertical, DS.Metrics.spacing8)
                         .tourTarget("workout.sections")
 
-                    Group {
-                        switch section {
-                        case .history:
-                            WorkoutHistoryView(store: store, period: $historyPeriod, openRecordId: $openRecordId)
-                        case .plan:
-                            planContent
+                    ZStack(alignment: .bottom) {
+                        Group {
+                            switch section {
+                            case .history:
+                                WorkoutHistoryView(store: store, period: $historyPeriod, openRecordId: $openRecordId)
+                            case .plan:
+                                planContent
+                            }
                         }
+                        .transition(DS.Motion.swap)
+
+                        if !hasPinnedButton { WorkoutUndoToast(store: store) }
                     }
-                    .transition(DS.Motion.swap)
                 }
                 .animation(DS.Motion.page, value: section)
-
-                WorkoutUndoToast(store: store)
             }
             .shellRoot()
             .toolbar(.hidden, for: .navigationBar)
@@ -139,6 +141,13 @@ public struct WorkoutScreen: View {
     }
 
     // MARK: - Plan
+
+    /// A running workout and the open plan keep their main button at the bottom, with «Отменить» right above it.
+    private var hasPinnedButton: Bool {
+        guard section == .plan else { return false }
+        if let session = store.activeSession { return session.phase != .complete }
+        return isEditingPlan && !store.program.days.isEmpty
+    }
 
     @ViewBuilder
     private var planContent: some View {

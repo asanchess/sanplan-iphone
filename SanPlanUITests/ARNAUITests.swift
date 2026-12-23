@@ -586,6 +586,10 @@ final class ARNAUITests: XCTestCase {
         XCTAssertTrue(join.label.hasPrefix("Делать в одном подходе"), "Two exercises stand apart at first: \(join.label)")
         join.tap()
         XCTAssertTrue(waitUntil(5) { join.label.hasPrefix("Разделить") }, "The exercises were not joined")
+        exactButton("Отменить").tap()
+        XCTAssertTrue(waitUntil(5) { join.label.hasPrefix("Делать в одном подходе") }, "«Отменить» did not part them")
+        join.tap()
+        XCTAssertTrue(waitUntil(5) { join.label.hasPrefix("Разделить") }, "The exercises were not joined again")
         keep("training-editor")
 
         app.buttons.matching(identifier: "icon-pick").firstMatch.tap()
@@ -603,6 +607,11 @@ final class ARNAUITests: XCTestCase {
         if startNow.waitForExistence(timeout: 3), startNow.isHittable { startNow.tap() }
         XCTAssertTrue(text("Рабочий подход").waitForExistence(timeout: 15), "Working set did not start")
         XCTAssertTrue(text("1. Жим лёжа").exists && text("2. Жим гантелей под углом").exists, "Both exercises should be on the screen")
+        // «Отменить» of the start is still there: it covers neither the main button nor the weight and reps of either exercise.
+        let moreReps = app.buttons.matching(NSPredicate(format: "label == 'Больше: Повторы'"))
+        XCTAssertTrue(exactButton("Отменить").exists, "Nothing offers to take the start back")
+        XCTAssertTrue(waitUntil(5) { moreReps.count > 1 && moreReps.element(boundBy: 1).isHittable }, "The second exercise is cut off")
+        XCTAssertTrue(button("Подход сделан, отдых").isHittable, "The main button is covered")
         keep("training-shared-set")
         button("Подход сделан, отдых").tap()
         XCTAssertTrue(waitUntil(20) {
@@ -610,6 +619,8 @@ final class ARNAUITests: XCTestCase {
             return self.text("Отдых").exists
         }, "One tap should finish the whole set and start the rest")
         dismissSystemAlertIfPresent(timeout: 8)
+        XCTAssertTrue(moreReps.element(boundBy: 1).isHittable, "The second exercise is cut off during the rest")
+        keep("training-shared-rest")
         button("Пропустить отдых").tap()
         XCTAssertTrue(text("1. Жим лёжа").waitForExistence(timeout: 5) && text("2. Жим гантелей под углом").exists, "The next round should hold both again")
         finishWorkoutEarly()

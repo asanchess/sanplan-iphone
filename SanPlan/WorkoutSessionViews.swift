@@ -33,7 +33,7 @@ struct ActiveWorkoutView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 topBar
 
                 if let warning = store.restAlarm.warningMessage {
@@ -69,12 +69,15 @@ struct ActiveWorkoutView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if session.phase != .complete {
-                WorkoutPrimaryButtons(store: store, session: session)
-                    .tourTarget("workout.sessionPrimary")
-                    .padding(.horizontal, DS.Metrics.screenGutter)
-                    .padding(.vertical, DS.Metrics.spacing8)
-                    .frame(maxWidth: .infinity)
-                    .background(DS.Colors.canvas)
+                VStack(spacing: 0) {
+                    WorkoutUndoToast(store: store)
+                    WorkoutPrimaryButtons(store: store, session: session)
+                        .tourTarget("workout.sessionPrimary")
+                        .padding(.horizontal, DS.Metrics.screenGutter)
+                        .padding(.vertical, DS.Metrics.spacing8)
+                        .frame(maxWidth: .infinity)
+                        .background(DS.Colors.canvas)
+                }
             }
         }
         .sensoryFeedback(trigger: session.phase) { old, new in
@@ -237,8 +240,8 @@ struct CurrentSetCard: View {
 
     var body: some View {
         let round = session.round
-        VStack(alignment: .leading, spacing: 14) {
-            if round.count > 1 { TrainingKicker(text: setTitle) }
+        VStack(alignment: .leading, spacing: 12) {
+            TrainingKicker(text: setTitle)
             ForEach(round, id: \.self) { index in
                 if index > round.lowerBound {
                     Rectangle().fill(DS.Colors.hairline).frame(height: 1)
@@ -254,29 +257,34 @@ struct CurrentSetCard: View {
     /// `number` is its turn within the set; nil when the exercise has the set to itself.
     private func exerciseBlock(_ index: Int, number: Int?) -> some View {
         let exercise = session.exercises[index]
-        return VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 ExerciseTile(name: exercise.baseName, size: 42)
-                Text(number.map { "\($0). \(exercise.baseName)" } ?? exercise.name)
-                    .font(DS.Fonts.text(number == nil ? 22 : 19, .heavy, relativeTo: .title2))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let last = lastTimeText(exercise) {
-                Text("В прошлый раз: \(last)")
-                    .font(DS.Fonts.text(16, .medium, relativeTo: .subheadline))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-            if exercise.progressed == true {
-                Label(progressionText(exercise), systemImage: "arrow.up.right")
-                    .font(DS.Fonts.text(14, .semibold, relativeTo: .footnote))
-                    .foregroundColor(DS.Colors.positive)
-            }
-            if number == nil {
-                TrainingKicker(text: setTitle)
-                    .padding(.top, DS.Metrics.spacing4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(number.map { "\($0). \(exercise.baseName)" } ?? exercise.baseName)
+                        .font(DS.Fonts.text(number == nil ? 20 : 17, .heavy, relativeTo: .title3))
+                        .foregroundColor(DS.Colors.textPrimary)
+                    hints(exercise, short: number != nil)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
             SetValueSteppers(store: store, exercise: index, set: session.setIndex)
+        }
+    }
+
+    /// Last time and the raised target; `short` keeps one line, so that a shared set fits above the main button.
+    @ViewBuilder
+    private func hints(_ exercise: SessionExercise, short: Bool) -> some View {
+        let progressed = exercise.progressed == true
+        if let last = lastTimeText(exercise), !short || !progressed {
+            Text("В прошлый раз: \(last)")
+                .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
+                .foregroundColor(DS.Colors.textSecondary)
+        }
+        if progressed {
+            Label(progressionText(exercise), systemImage: "arrow.up.right")
+                .font(DS.Fonts.text(13, .semibold, relativeTo: .footnote))
+                .foregroundColor(DS.Colors.positive)
         }
     }
 
@@ -287,14 +295,14 @@ struct CurrentSetCard: View {
 
     private func progressionText(_ exercise: SessionExercise) -> String {
         if exercise.bodyweight == true && (exercise.weightKg ?? 0) == 0 {
-            return "В прошлый раз все подходы сделаны: попробуйте +1 повтор"
+            return "Все подходы сделаны: ещё +1 повтор"
         }
         let step = exercise.weightStepKg ?? WorkoutSessionEdit.defaultStepKg
-        return "В прошлый раз все подходы сделаны: +\(WorkoutFormat.kilograms(step))"
+        return "Все подходы сделаны: +\(WorkoutFormat.kilograms(step))"
     }
 }
 
-/// «Вес» and «Повторы» steppers for one logged set. Weight moves by the exercise's step.
+/// «Вес» and «Повторы» of one logged set, side by side; one under the other when the text is large. Weight moves by the exercise's step.
 struct SetValueSteppers: View {
     @ObservedObject var store: WorkoutStore
     let exercise: Int
@@ -305,43 +313,51 @@ struct SetValueSteppers: View {
            session.exercises.indices.contains(exercise),
            session.exercises[exercise].rests.indices.contains(set) {
             let item = session.exercises[exercise]
-            let entry = item.sets[set]
-            let suggested = item.suggestedValues(for: set)
-            let weight = entry.weightKg ?? suggested.weightKg
-            let knownReps = entry.reps ?? suggested.reps
-            let reps = knownReps ?? 0
-            let bodyweight = item.bodyweight ?? false
-            let step = item.weightStepKg ?? WorkoutSessionEdit.defaultStepKg
-            VStack(spacing: DS.Metrics.spacing4) {
-                ValueStepperRow(
-                    title: bodyweight ? "Доп. вес" : "Вес",
-                    value: WorkoutFormat.weight(weight, bodyweight: bodyweight),
-                    canDecrease: (weight ?? 0) > 0,
-                    canIncrease: (weight ?? 0) < WorkoutSessionEdit.weightRange.upperBound,
-                    onDecrease: { setWeight(max(0, (weight ?? 0) - step)) },
-                    onIncrease: { setWeight(min(WorkoutSessionEdit.weightRange.upperBound, (weight ?? 0) + step)) },
-                    onEnter: { text in
-                        guard let value = ValueStepperRow.number(text), WorkoutSessionEdit.weightRange.contains(value) else { return false }
-                        setWeight(value)
-                        return true
-                    },
-                    allowsDecimal: true
-                )
-                ValueStepperRow(
-                    title: "Повторы",
-                    value: knownReps.map(String.init) ?? "—",
-                    canDecrease: reps > 0,
-                    canIncrease: reps < WorkoutSessionEdit.repsRange.upperBound,
-                    onDecrease: { setReps(reps - 1) },
-                    onIncrease: { setReps(reps + 1) },
-                    onEnter: { text in
-                        guard let value = Int(text.trimmingCharacters(in: .whitespaces)), WorkoutSessionEdit.repsRange.contains(value) else { return false }
-                        setReps(value)
-                        return true
-                    }
-                )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Metrics.spacing8) { weight(item); reps(item) }
+                VStack(spacing: DS.Metrics.spacing8) { weight(item); reps(item) }
             }
         }
+    }
+
+    private func weight(_ item: SessionExercise) -> some View {
+        let known = item.sets[set].weightKg ?? item.suggestedValues(for: set).weightKg
+        let bodyweight = item.bodyweight ?? false
+        let step = item.weightStepKg ?? WorkoutSessionEdit.defaultStepKg
+        let top = WorkoutSessionEdit.weightRange.upperBound
+        return ValueStepperRow(
+            title: bodyweight ? "Доп. вес" : "Вес",
+            value: WorkoutFormat.weight(known, bodyweight: bodyweight),
+            canDecrease: (known ?? 0) > 0,
+            canIncrease: (known ?? 0) < top,
+            onDecrease: { setWeight(max(0, (known ?? 0) - step)) },
+            onIncrease: { setWeight(min(top, (known ?? 0) + step)) },
+            onEnter: { text in
+                guard let value = ValueStepperRow.number(text), WorkoutSessionEdit.weightRange.contains(value) else { return false }
+                setWeight(value)
+                return true
+            },
+            allowsDecimal: true,
+            compact: true
+        )
+    }
+
+    private func reps(_ item: SessionExercise) -> some View {
+        let known = item.sets[set].reps ?? item.suggestedValues(for: set).reps
+        return ValueStepperRow(
+            title: item.perSide == true ? "На сторону" : "Повторы",
+            value: known.map(String.init) ?? "—",
+            canDecrease: (known ?? 0) > 0,
+            canIncrease: (known ?? 0) < WorkoutSessionEdit.repsRange.upperBound,
+            onDecrease: { setReps((known ?? 0) - 1) },
+            onIncrease: { setReps((known ?? 0) + 1) },
+            onEnter: { text in
+                guard let value = Int(text.trimmingCharacters(in: .whitespaces)), WorkoutSessionEdit.repsRange.contains(value) else { return false }
+                setReps(value)
+                return true
+            },
+            compact: true
+        )
     }
 
     private func setWeight(_ value: Double) {
@@ -1098,7 +1114,7 @@ struct WorkoutStatTile: View {
     }
 }
 
-/// «Отменить» for the last change, at the bottom of the workout section for five seconds.
+/// «Отменить» for the last change, for five seconds: at the bottom of the workout section, above the main button if one is pinned there.
 struct WorkoutUndoToast: View {
     @ObservedObject var store: WorkoutStore
     @Environment(\.sectionAccent) private var accent

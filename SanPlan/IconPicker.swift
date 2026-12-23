@@ -134,10 +134,15 @@ struct IconPickerSheet: View {
         .accessibilityLabel("Цвет иконки")
     }
 
+    private var isExercise: Bool {
+        if case .exercise = owner { return true }
+        return false
+    }
+
     private var search: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundColor(DS.Colors.textSecondary).accessibilityHidden(true)
-            TextField("Найти: вода, спорт, машина", text: $query)
+            TextField(isExercise ? "Найти: жим, тяга, присед" : "Найти: вода, спорт, машина", text: $query)
                 .font(DS.Fonts.text(16))
                 .submitLabel(.done)
                 .autocorrectionDisabled()
@@ -168,7 +173,7 @@ struct IconPickerSheet: View {
                         grid(theme.entries)
                     }
                 } else if found.isEmpty {
-                    EmptyState(title: "Ничего не нашлось", message: "Попробуйте другое слово, например «дом» или «спорт».", icon: "magnifyingglass")
+                    EmptyState(title: "Ничего не нашлось", message: "Попробуйте другое слово, например \(isExercise ? "«жим» или «тяга»" : "«дом» или «спорт»").", icon: "magnifyingglass")
                 } else {
                     grid(found)
                 }

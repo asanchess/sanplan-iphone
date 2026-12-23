@@ -84,11 +84,14 @@ struct WorkoutBuilderView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !store.program.days.isEmpty {
-                PillButton("Готово", icon: "checkmark", action: onDone)
-                    .padding(.horizontal, DS.Metrics.screenGutter)
-                    .padding(.vertical, DS.Metrics.spacing8)
-                    .frame(maxWidth: .infinity)
-                    .background(DS.Colors.canvas)
+                VStack(spacing: 0) {
+                    WorkoutUndoToast(store: store)
+                    PillButton("Готово", icon: "checkmark", action: onDone)
+                        .padding(.horizontal, DS.Metrics.screenGutter)
+                        .padding(.vertical, DS.Metrics.spacing8)
+                        .frame(maxWidth: .infinity)
+                        .background(DS.Colors.canvas)
+                }
             }
         }
         .sensoryFeedback(.selection, trigger: weekday)
@@ -551,21 +554,26 @@ struct ValueStepperRow: View {
     /// When set, a tap on the value opens a field for typing it; the closure returns false for a number it cannot take.
     var onEnter: ((String) -> Bool)? = nil
     var allowsDecimal = false
+    /// Two of these stand side by side: the title moves above the value.
+    var compact = false
 
     @State private var entering = false
     @State private var typed = ""
     @Environment(\.sectionAccent) private var accent
 
     var body: some View {
-        HStack(spacing: DS.Metrics.spacing8) {
-            Text(title)
-                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: compact ? 0 : DS.Metrics.spacing8) {
+            if !compact {
+                Text(title)
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             stepButton("minus", label: "Меньше: \(title)", enabled: canDecrease, action: onDecrease)
-            valueView
+            valueView.frame(maxWidth: compact ? .infinity : nil)
             stepButton("plus", label: "Больше: \(title)", enabled: canIncrease, action: onIncrease)
         }
+        .background { if compact { Capsule().fill(DS.Colors.surfaceRaised) } }
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .contain)
         .alert(title, isPresented: $entering) {
@@ -577,12 +585,21 @@ struct ValueStepperRow: View {
     }
 
     @ViewBuilder private var valueView: some View {
-        let text = Text(value)
-            .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
-            .foregroundColor(DS.Colors.textPrimary)
-            .contentTransition(.numericText())
-            .frame(minWidth: 52)
-            .animation(.snappy, value: value)
+        let text = VStack(spacing: 0) {
+            if compact {
+                Text(title)
+                    .font(DS.Fonts.text(11, .semibold, relativeTo: .caption2))
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+            }
+            Text(value)
+                .font(DS.Fonts.text(17, .semibold, relativeTo: .body))
+                .foregroundColor(DS.Colors.textPrimary)
+                .lineLimit(compact ? 1 : nil)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: value)
+        }
+        .frame(minWidth: 52)
         if onEnter != nil {
             Button {
                 typed = ""

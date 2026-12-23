@@ -111,20 +111,17 @@ struct WorkoutTimerCard: View {
                     }
                     VStack(spacing: 2) { phaseLabel; setLabel }
                 }
-                Text(timerText(seconds: elapsed ?? remaining, hasStopwatch: elapsed != nil))
-                    .font(DS.Fonts.display(66, relativeTo: .largeTitle))
-                    .monospacedDigit()
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .shadow(color: DS.Colors.drop, radius: 3, y: 2)
-                    .contentTransition(.numericText(countsDown: elapsed == nil))
-                    .animation(.snappy, value: elapsed ?? remaining)
-                    .accessibilityIdentifier("workout.clock")
-                    .padding(.vertical, -6)
-                TrainingBarbell(load: waits ? WorkoutProgress.fraction(session, remainingSeconds: remaining) : 1, lifted: session.phase == .working)
-                    .frame(height: 76)
-                    .frame(maxWidth: 340)
+                let bar = TrainingBarbell(load: waits ? WorkoutProgress.fraction(session, remainingSeconds: remaining) : 1, lifted: session.phase == .working)
+                if session.round.count > 1 {
+                    // Side by side: the exercises of a shared set need the room below.
+                    HStack(spacing: 16) {
+                        clock(elapsed: elapsed, remaining: remaining, size: 46)
+                        bar.frame(height: 48)
+                    }
+                } else {
+                    clock(elapsed: elapsed, remaining: remaining, size: 66)
+                    bar.frame(height: 76).frame(maxWidth: 340)
+                }
                 if session.phase == .alerting {
                     HStack(spacing: 10) {
                         TrainingDzyn()
@@ -147,6 +144,20 @@ struct WorkoutTimerCard: View {
                 }
             }
         }
+    }
+
+    private func clock(elapsed: Int?, remaining: Int, size: CGFloat) -> some View {
+        Text(timerText(seconds: elapsed ?? remaining, hasStopwatch: elapsed != nil))
+            .font(DS.Fonts.display(size, relativeTo: .largeTitle))
+            .monospacedDigit()
+            .foregroundColor(DS.Colors.textPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .shadow(color: DS.Colors.drop, radius: 3, y: 2)
+            .contentTransition(.numericText(countsDown: elapsed == nil))
+            .animation(.snappy, value: elapsed ?? remaining)
+            .accessibilityIdentifier("workout.clock")
+            .padding(.vertical, -6)
     }
 
     private var phaseLabel: some View {
