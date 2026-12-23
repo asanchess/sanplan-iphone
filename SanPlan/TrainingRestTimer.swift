@@ -7,75 +7,68 @@ struct TrainingBarbell: View {
     var lifted = false
     /// Seconds a plate takes to reach its new place.
     var pace = 1.0
-    @Environment(\.sectionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Heights from the middle outwards.
-    private static let plates: [CGFloat] = [1, 1, 0.8]
-    private static let steel = LinearGradient(colors: [0xF2ECFF, 0xB4A6D6, 0x75659C, 0x4A3C6E].map { DS.Colors.hex($0) },
-                                              startPoint: .top, endPoint: .bottom)
+    /// The pictures share one scale: at 340 × 76 points the bar inside a plate is as thick as the bar itself.
+    /// The glow is painted in, so a moving plate costs no more than a moving picture.
+    private static let art = CGSize(width: 340, height: 76)
+    /// From the middle outwards: the picture, its size with the glow, and its place on the bar from the centre.
+    private static let plates: [(name: String, size: CGSize, slot: CGFloat)] = [
+        ("barbell-plate", CGSize(width: 57.5, height: 95.6), 98),
+        ("barbell-plate", CGSize(width: 57.5, height: 95.6), 121),
+        ("barbell-plate-small", CGSize(width: 51.7, height: 86.1), 143),
+    ]
+    /// Where a plate starts: at the very tip of the bar.
+    private static let far: CGFloat = 176
 
     var body: some View {
         GeometryReader { space in
-            let width = space.size.width, tall = space.size.height
+            let unit = min(space.size.width / Self.art.width, space.size.height / Self.art.height)
+            let width = Self.art.width * unit
             ZStack {
                 Ellipse()
                     .fill(.black.opacity(lifted ? 0.16 : 0.34))
                     .frame(width: width * (lifted ? 0.66 : 0.8), height: 7)
                     .blur(radius: 4)
-                    .offset(y: tall / 2 + 2)
+                    .offset(y: Self.art.height * unit / 2 + 2)
                 ZStack {
-                    bar(width: width, tall: tall)
-                    ForEach(Self.plates.indices, id: \.self) { index in
-                        pair(index, width: width, tall: tall)
+                    Image("barbell-bar").resizable().frame(width: width, height: 36.7 * unit)
+                    // The outer plates first: the inner ones stand closer to the eye.
+                    ForEach(Self.plates.indices.reversed(), id: \.self) { index in
+                        pair(index, at: Self.plates[index].slot, unit: unit)
+                            .opacity(filled(index) < 1 ? 0.24 : 0)
+                    }
+                    ForEach(Self.plates.indices.reversed(), id: \.self) { index in
+                        let on = filled(index)
+                        pair(index, at: Self.far + (Self.plates[index].slot - Self.far) * CGFloat(on), unit: unit)
+                            .opacity(min(on * 4, 1))
                     }
                 }
                 .offset(y: lifted ? -8 : 0)
             }
-            .frame(width: width, height: tall)
+            .frame(width: space.size.width, height: space.size.height)
             .animation(reduceMotion ? nil : .linear(duration: pace), value: load)
             .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.35), value: lifted)
         }
         .accessibilityHidden(true)
     }
 
-    private func bar(width: CGFloat, tall: CGFloat) -> some View {
-        ZStack {
-            Capsule().fill(Self.steel).frame(height: max(tall * 0.13, 7))
-            HStack(spacing: 6) {
-                ForEach(0..<9, id: \.self) { _ in
-                    Capsule().fill(DS.Colors.hex(0x3A2C5A).opacity(0.7)).frame(width: 1.2, height: tall * 0.09).rotationEffect(.degrees(-28))
-                }
-            }
-            ForEach([-1, 1], id: \.self) { side in
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(Self.steel)
-                    .frame(width: 9, height: tall * 0.36)
-                    .offset(x: CGFloat(side) * width * 0.15)
-            }
-        }
+    /// How far pair `index` has come: 0 at the tip, 1 in its place.
+    private func filled(_ index: Int) -> Double {
+        min(max(load * Double(Self.plates.count) - Double(index), 0), 1)
     }
 
-    /// One pair: a dashed place on the bar, and the plates on their way to it.
-    private func pair(_ index: Int, width: CGFloat, tall: CGFloat) -> some View {
-        let thick = min(width * 0.054, 19)
-        let slot = width * 0.2 + CGFloat(index) * (thick + 4)
-        let far = (width - thick) / 2
-        let on = min(max(load * Double(Self.plates.count) - Double(index), 0), 1)
-        let x = far + (slot - far) * CGFloat(on)
-        let shape = RoundedRectangle(cornerRadius: thick * 0.34, style: .continuous)
-        return ForEach([-1, 1], id: \.self) { side in
-            shape.strokeBorder(DS.Colors.edgeLit, style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
-                .opacity(on < 1 ? 0.8 : 0)
-                .frame(width: thick, height: tall * Self.plates[index])
-                .offset(x: CGFloat(side) * slot)
-            Plate(color: accent, shape: shape, glow: 6)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.35)).frame(width: 3).padding(.vertical, 7).padding(.leading, 3)
-                }
-                .frame(width: thick, height: tall * Self.plates[index])
-                .opacity(min(on * 8, 1))
-                .offset(x: CGFloat(side) * x)
+    private func pair(_ index: Int, at place: CGFloat, unit: CGFloat) -> some View {
+        let plate = Self.plates[index]
+        return ZStack {
+            ForEach([-1, 1], id: \.self) { side in
+                Image(plate.name)
+                    .resizable()
+                    .frame(width: plate.size.width * unit, height: plate.size.height * unit)
+                    // Drawn for the left end; the right one is its mirror.
+                    .scaleEffect(x: CGFloat(-side))
+                    .offset(x: CGFloat(side) * place * unit)
+            }
         }
     }
 }
