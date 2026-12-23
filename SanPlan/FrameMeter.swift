@@ -101,6 +101,7 @@ enum RedrawCount {
             guard let system = class_getInstanceMethod(CALayer.self, old), let counted = class_getInstanceMethod(CALayer.self, new) else { return }
             method_exchangeImplementations(system, counted)
         }
+        lock.withLock { counting = true }
     }
 
     fileprivate static func add(_ name: String) { lock.withLock { drawn[name, default: 0] += 1 } }
@@ -110,11 +111,26 @@ enum RedrawCount {
     nonisolated(unsafe) private static var values: [String: Set<Substring>] = [:]
 
     /// Who asked for the first block of a section to be drawn anew in this change.
-    fileprivate static func trace() {
+    fileprivate static func trace(_ layer: CALayer) {
         guard lock.withLock({ defer { traced = true }; return !traced }) else { return }
         let names = Thread.callStackSymbols.dropFirst(2).prefix(60).compactMap { $0.split(separator: " ").dropFirst(3).first }
         fputs("  values asked by: \(names.joined(separator: " < "))\n", stderr)
+        // Where that block stands: a place that moved between two changes explains the drawing.
+        var chain: [String] = [], above = layer.superlayer
+        while let next = above {
+            chain.append("\(type(of: next)) \(next.frame.origin.x),\(next.frame.origin.y) \(next.bounds.width)x\(next.bounds.height) o\(next.opacity)")
+            above = next.superlayer
+        }
+        fputs("  values place: \(chain.joined(separator: " < "))\n", stderr)
     }
+
+    /// Whether the finish of a block was worked out anew, and which of its values was new (to standard output).
+    static func body(_ name: String, _ changes: () -> Void) {
+        guard lock.withLock({ counting }) else { return }
+        add("body \(name)")
+        changes()
+    }
+    nonisolated(unsafe) private static var counting = false
 
     /// What changed in the values a section gets from above: any change there draws all its edges anew.
     static func environment(_ section: String, _ text: String) {
@@ -144,7 +160,7 @@ private extension CALayer {
 
     @objc func countedRequest() {
         RedrawCount.ask()
-        if bounds.width > 100, "\(type(of: self))" == "PaintShapeLayer" { RedrawCount.trace() }
+        if bounds.width > 100, "\(type(of: self))" == "PaintShapeLayer" { RedrawCount.trace(self) }
         countedRequest()
     }
 }

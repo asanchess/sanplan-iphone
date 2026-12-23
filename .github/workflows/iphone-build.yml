@@ -41,14 +41,14 @@ jobs:
           xcrun simctl install "$simulator" build/simulator/Build/Products/Debug-iphonesimulator/SanPlan.app
           xcrun simctl ui "$simulator" appearance dark
           run() {
-            pid=$(xcrun simctl launch --terminate-running-process --stderr="$PWD/artifacts/$1.txt" "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-sections-run "${@:2}" | sed 's/.*: //')
+            pid=$(xcrun simctl launch --terminate-running-process --stderr="$PWD/artifacts/$1.txt" --stdout="$PWD/artifacts/$1-out.txt" "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 0 --screenshot-sections-run "${@:2}" | sed 's/.*: //')
             # From the first section change on: how long the start takes depends on the machine.
             for _ in $(seq 60); do grep -q '^1 ' "artifacts/$1.txt" 2>/dev/null && break; sleep 1; done
             sample "$pid" 20 1 -file "artifacts/$1-sample.txt" > /dev/null 2>&1 || true
             sleep 12
             echo "== $1"; grep -E '^([0-9]|  drawn|  values) ' "artifacts/$1.txt" | xcrun swift-demangle --simplified || true
           }
-          run warm; run all
+          run one; run two; run three; run four
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

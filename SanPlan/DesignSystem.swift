@@ -300,6 +300,9 @@ private struct BlockFinish: ViewModifier {
     @Environment(\.sectionAccent) private var accent
 
     func body(content: Content) -> some View {
+        #if DEBUG
+        let _ = RedrawCount.body("BlockFinish") { Self._printChanges() }
+        #endif
         content
             .background {
                 shape.fill(fill.shadow(.drop(color: DS.Colors.drop, radius: 5, y: 3)))
@@ -325,6 +328,9 @@ struct Plate<S: InsettableShape>: View {
     var glow: CGFloat = 0
 
     var body: some View {
+        #if DEBUG
+        let _ = RedrawCount.body("Plate") { Self._printChanges() }
+        #endif
         shape.fill(color.satin.shadow(.drop(color: color.vivid.opacity(glow > 0 ? 0.35 : 0), radius: glow, y: glow / 4)))
             .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center)))
             .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.12), DS.Colors.ink.opacity(0.22)],
