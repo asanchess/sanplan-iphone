@@ -327,9 +327,8 @@ struct MascotStores {
 
 /// The server has checked the reply, but what the phone saves it checks itself: the fields, the names and the records.
 enum MascotCheck {
-    static func day(_ value: String) -> Bool {
-        value.count == 10 && PlanDateTime.formatter("yyyy-MM-dd", timeZone: "UTC").date(from: value) != nil
-    }
+    /// Not the formatter alone: it turns 30 February into 2 March.
+    static func day(_ value: String) -> Bool { ReviewCalendar.isDay(value) }
 
     static func clock(_ value: String) -> Bool {
         value.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil

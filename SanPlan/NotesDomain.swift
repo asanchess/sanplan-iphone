@@ -60,6 +60,17 @@ public enum NoteText {
         return nil
     }
 
+    /// The checklist marks as circles, for a plain text field and a label; `plain` puts the marks back.
+    static func circled(_ text: String) -> String { swapMarks(text, [(unchecked, "○ "), (checked, "● ")]) }
+    static func plain(_ text: String) -> String { swapMarks(text, [("○ ", unchecked), ("● ", checked)]) }
+
+    private static func swapMarks(_ text: String, _ marks: [(from: String, to: String)]) -> String {
+        text.components(separatedBy: "\n").map { line -> String in
+            guard let mark = marks.first(where: { line.hasPrefix($0.from) }) else { return line }
+            return mark.to + String(line.dropFirst(mark.from.count))
+        }.joined(separator: "\n")
+    }
+
     public static func displayLine(_ line: String) -> String {
         guard checkbox(line) != nil else { return line }
         return String(line.trimmingCharacters(in: .whitespaces).dropFirst(5)).trimmingCharacters(in: .whitespaces)

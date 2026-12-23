@@ -106,6 +106,8 @@ struct MascotAskSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollClipDisabled()
             .frame(maxHeight: height)
+            // Shadows may leave the sides and the top; under the field nothing may show.
+            .mask { Rectangle().padding(.horizontal, -14).padding(.top, -120).padding(.bottom, -10) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fits = $0 > height - 1 }
             // Asked from under a long card: the answer is at the top.
             .onChange(of: chat.isWaiting) { _, _ in withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("talk", anchor: .top) } }
@@ -199,7 +201,7 @@ struct MascotAskSheet: View {
                 }
                 ForEach(answer.exercises, id: \.name) { MascotHowTo(title: $0.name, how: $0.how, wrong: $0.wrong) }
                 if let disputed = answer.disputed {
-                    Text("Учёные спорят: \(disputed)").font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
+                    Text("Учёные спорят. \(disputed)").font(DS.Fonts.text(15, .regular, relativeTo: .subheadline)).foregroundColor(DS.Colors.textSecondary)
                 }
                 if !answer.sources.isEmpty { MascotSources(sources: answer.sources) }
                 if answer.onPhone {

@@ -115,7 +115,7 @@ enum MascotText {
         if has(\.sets) { lines.append("Подходы: \(fields.sets ?? 0)") }
         if has(\.reps) { lines.append("Повторы: \(fields.reps ?? 0)") }
         if has(\.rest) { lines.append("Отдых: \(fields.rest ?? 0) с") }
-        if has(\.text) { lines.append(fields.text ?? "") }
+        if has(\.text) { lines.append(NoteText.circled(fields.text ?? "")) }
         return lines
     }
 }
@@ -521,7 +521,7 @@ struct MascotHowTo: View {
             if open {
                 ForEach(how, id: \.self) { line in row(line, icon: "checkmark", color: DS.Colors.positive) }
                 ForEach(wrong, id: \.self) { line in row(line, icon: "xmark", color: DS.Colors.destructive) }
-                if let disputed { MascotCaption("Учёные спорят: \(disputed)") }
+                if let disputed { MascotCaption("Учёные спорят. \(disputed)") }
             }
         }
     }
@@ -879,7 +879,7 @@ private struct MascotNoteCard: View {
     var body: some View {
         MascotCardShell(chat: chat, item: item, tag: "Новая заметка", second: MascotCardButton(title: "Отмена") { chat.close(item.id) },
                         main: MascotCardButton(title: "Создать") { Task { await chat.save(item.id) } }) {
-            TextField("Текст заметки", text: $note.text, axis: .vertical)
+            TextField("Текст заметки", text: Binding { NoteText.circled(note.text) } set: { note.text = NoteText.plain($0) }, axis: .vertical)
                 .font(DS.Fonts.text(17, .regular))
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(3...14)
@@ -1186,14 +1186,14 @@ private struct MascotMuscleRow: View {
                     }
                 }
                 .frame(width: 140)
-            Text(muscle.sets.formatted())
+            Text(WorkoutFormat.number(muscle.sets))
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(color)
                 .frame(minWidth: 32, alignment: .trailing)
         }
         .frame(minHeight: 26)
         .accessibilityElement()
-        .accessibilityLabel("\(muscle.muscle), подходов: \(muscle.sets.formatted()), \(muscle.level)")
+        .accessibilityLabel("\(muscle.muscle), подходов: \(WorkoutFormat.number(muscle.sets)), \(muscle.level)")
     }
 }
 

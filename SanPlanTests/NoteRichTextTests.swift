@@ -2,6 +2,12 @@ import XCTest
 @testable import SanPlan
 
 final class NoteRichTextTests: XCTestCase {
+    func testChecklistMarksShowAsCirclesAndComeBack() {
+        let stored = "Купить\n- [ ] Молоко\n- [x] Хлеб\nцена ○ 5"
+        XCTAssertEqual(NoteText.circled(stored), "Купить\n○ Молоко\n● Хлеб\nцена ○ 5")
+        XCTAssertEqual(NoteText.plain(NoteText.circled(stored)), stored)
+    }
+
     func testParsesAndWritesEveryMarkerBack() {
         let text = "# Покупки\n- [ ] хлеб\n- [x] молоко\n• сыр\n1. первое\n2. второе\nпросто текст\n2024. год"
         let lines = NoteLists.parse(text)
