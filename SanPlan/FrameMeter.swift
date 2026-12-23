@@ -96,18 +96,34 @@ enum RedrawCount {
     nonisolated(unsafe) private static var drawn: [String: Int] = [:]
 
     static func start() {
-        guard let old = class_getInstanceMethod(CALayer.self, #selector(CALayer.display)),
-              let new = class_getInstanceMethod(CALayer.self, #selector(CALayer.countedDisplay)) else { return }
-        method_exchangeImplementations(old, new)
+        for (old, new) in [(#selector(CALayer.display), #selector(CALayer.countedDisplay)),
+                           (#selector(CALayer.setNeedsDisplay as (CALayer) -> () -> Void), #selector(CALayer.countedRequest))] {
+            guard let system = class_getInstanceMethod(CALayer.self, old), let counted = class_getInstanceMethod(CALayer.self, new) else { return }
+            method_exchangeImplementations(system, counted)
+        }
     }
 
     fileprivate static func add(_ name: String) { lock.withLock { drawn[name, default: 0] += 1 } }
+    fileprivate static func ask() { lock.withLock { asked += 1 } }
+    nonisolated(unsafe) private static var asked = 0
+    nonisolated(unsafe) private static var values: Set<Substring> = []
+
+    /// What changed in the values the sections get from above: any change there draws all their edges and glows anew.
+    static func environment(_ text: String) {
+        let new = Set(text.replacingOccurrences(of: ", EnvironmentPropertyKey", with: "\nEnvironmentPropertyKey").split(separator: "\n"))
+        lock.withLock {
+            let gone = values.subtracting(new).map { "-\($0.prefix(200))" }
+            let change = gone + new.subtracting(values).map { "+\($0.prefix(200))" }
+            fputs("  values \(change.count): \(change.prefix(12).joined(separator: " | "))\n", stderr)
+            values = new
+        }
+    }
 
     static func take() -> String {
         lock.withLock {
-            defer { drawn = [:] }
+            defer { drawn = [:]; asked = 0 }
             let kinds = drawn.sorted { $0.value > $1.value }.prefix(14).map { "\($0.key) x\($0.value)" }
-            return "\(drawn.values.reduce(0, +)): " + kinds.joined(separator: ", ")
+            return "\(drawn.values.reduce(0, +)) asked \(asked): " + kinds.joined(separator: ", ")
         }
     }
 }
@@ -116,6 +132,20 @@ private extension CALayer {
     @objc func countedDisplay() {
         RedrawCount.add("\(type(of: self)) \(Int(bounds.width))x\(Int(bounds.height))")
         countedDisplay() // the original: the two are swapped
+    }
+
+    @objc func countedRequest() {
+        RedrawCount.ask()
+        countedRequest()
+    }
+}
+
+struct EnvironmentProbe: View {
+    @Environment(\.self) private var values
+
+    var body: some View {
+        let _ = RedrawCount.environment(values.description)
+        Color.clear.frame(width: 0, height: 0)
     }
 }
 #endif

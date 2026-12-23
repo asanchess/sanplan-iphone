@@ -87,9 +87,13 @@ struct ArnaTabBar: View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
                 let on = tab == lit
-                Image(systemName: tab.barIcon)
+                // Two still pictures that fade into each other, here and in the lens. A colour on its way to another one
+                // was drawn anew in every frame, and the main thread waited each time for the last frame to be shown.
+                ZStack {
+                    Image(systemName: tab.barIcon).foregroundColor(DS.Colors.textPrimary.opacity(0.85)).opacity(on ? 0 : 1)
+                    Image(systemName: tab.barIcon).foregroundColor(tab.accent).opacity(on ? 1 : 0)
+                }
                     .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(on ? tab.accent : DS.Colors.textPrimary.opacity(0.85))
                     .frame(height: 24)
                     .offset(y: on ? -7 : 0)
                     .frame(maxWidth: .infinity)
@@ -140,17 +144,21 @@ struct ArnaTabBar: View {
     }
 
     private var lens: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return shape
-            .fill(LinearGradient(colors: [lit.accent.vivid.opacity(0.5), lit.accent.vivid.opacity(0.2)], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [lit.accent.mix(with: .white, by: 0.35), lit.accent.opacity(0.6)],
-                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
-            .shadow(color: lit.accent.opacity(0.35), radius: 8)
+        ZStack { ForEach(tabs) { tab in Self.lens(tab.accent).opacity(tab == lit ? 1 : 0) } }
             .frame(width: cell + 2 * Self.spill, height: Self.height)
             .offset(x: lensX - Self.spill)
             // Not before the bar has been measured.
             .opacity(width > 0 ? 1 : 0)
             .accessibilityHidden(true)
+    }
+
+    private static func lens(_ accent: Color) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return shape
+            .fill(LinearGradient(colors: [accent.vivid.opacity(0.5), accent.vivid.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [accent.mix(with: .white, by: 0.35), accent.opacity(0.6)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+            .shadow(color: accent.opacity(0.35), radius: 8)
     }
 }
 
