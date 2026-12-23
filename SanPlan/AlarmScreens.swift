@@ -366,7 +366,7 @@ public struct AlarmsScreen: View {
                 Text(row.plan.title)
                     .font(DS.Fonts.text(18, .bold, relativeTo: .headline))
                     .foregroundColor(DS.Colors.textPrimary)
-                Text(PlanDateTime.long(signal.fireMs, timeZone: row.timeZone))
+                Text(day(signal, of: row))
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -392,8 +392,10 @@ public struct AlarmsScreen: View {
                 Text(subtitle(row))
                     .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                     .foregroundColor(DS.Colors.textSecondary)
-                ForEach(row.signals) { signal in
-                    Text("\(PlanDomain.formatReminderOffset(signal.offset)) · \(PlanDateTime.long(signal.fireMs, timeZone: row.timeZone))")
+                // The next signal's time is the big one above: only how early it rings is left to say.
+                ForEach(row.signals.filter { $0 != row.nextSignal || $0.offset != 0 }) { signal in
+                    Text(PlanDomain.formatReminderOffset(signal.offset)
+                        + (signal == row.nextSignal ? "" : " · \(PlanDateTime.long(signal.fireMs, timeZone: row.timeZone))"))
                         .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                         .strikethrough(signal.isPast)
                         .foregroundColor(DS.Colors.textMuted)
@@ -411,14 +413,15 @@ public struct AlarmsScreen: View {
         .block(radius: 18)
     }
 
+    /// «24 декабря», with the year only when it is another one.
+    private func day(_ signal: AlarmSignal, of row: AlarmRow) -> String {
+        let date = Date(timeIntervalSince1970: Double(signal.fireMs) / 1000)
+        let thisYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+        return PlanDateTime.formatter(thisYear ? "d MMMM" : "d MMMM yyyy", timeZone: row.timeZone, locale: "ru_RU").string(from: date)
+    }
+
     private func subtitle(_ row: AlarmRow) -> String {
-        let state: String
-        if let next = row.nextSignal {
-            state = PlanDateTime.formatter("d MMMM yyyy", timeZone: row.timeZone, locale: "ru_RU")
-                .string(from: Date(timeIntervalSince1970: Double(next.fireMs) / 1000))
-        } else {
-            state = AlarmRows.status(of: row)
-        }
+        let state = row.nextSignal.map { day($0, of: row) } ?? AlarmRows.status(of: row)
         return "\(state) · \(row.plan.alarmOnly == true ? "Отдельный будильник" : "К плану")"
     }
 

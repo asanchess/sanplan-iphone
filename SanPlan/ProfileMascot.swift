@@ -129,15 +129,7 @@ private struct ArcRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let scene = arc.sceneAsset {
-                    Image(scene).resizable().scaledToFill().accessibilityHidden(true)
-                } else {
-                    MascotPlaceholder(height: 56)
-                }
-            }
-            .frame(width: 72, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            ArcPicture(arc: arc, width: 72, height: 56)
             VStack(alignment: .leading, spacing: 2) {
                 Text(arc.title)
                     .font(DS.Fonts.text(17, .semibold))

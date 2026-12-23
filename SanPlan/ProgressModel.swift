@@ -124,6 +124,8 @@ struct ProgressInputs {
     /// Money data; spending is read with `FinanceSummaries.period` (whole tenge, days inclusive).
     var finance: FinanceState
     var workouts: [WorkoutRecord]
+    /// Weeks counted towards the arcs, from `MascotWardrobe`.
+    var countedWeeks: Int
     var weeklyGoal: Int
     var goals: GoalsSummaryBlock?
     /// Goals past their due day and not reached: (goal, due day).
@@ -141,10 +143,7 @@ enum ProgressBuilder {
             trends: trends(input, period: period, tasks: tasks, workouts: counted),
             goals: input.goals,
             notes: notesLine(input.notes, period: period, today: input.today),
-            arc: ProgressArcs.position(counted: ProgressArcs.countedWeeks(
-                closedTaskDays: tasks.filter { $0.completed == true }.compactMap(\.date).filter { $0 <= input.today },
-                workoutDays: counted.map { WorkoutSummary.dayKey($0.startedAt) }
-            )),
+            arc: ProgressArcs.position(counted: input.countedWeeks),
             forgotten: forgotten(input, tasks: tasks)
         )
     }
@@ -287,7 +286,7 @@ extension ProgressSnapshot {
             goals: goals,
             notes: ProgressNotesLine(count: 3, headline: "3 заметки \(period.label)",
                                      detail: "Последняя — «Идеи для отпуска», вчера"),
-            arc: ProgressArcs.position(counted: 3),
+            arc: ProgressArcs.position(counted: 15),
             forgotten: [
                 ProgressForgotten(id: "demo-a", kind: .plan, name: "План «Записаться к врачу»",
                                   note: "Срок прошёл 9 дней назад, не отмечен", yes: "Выполнен", link: .plansAll),

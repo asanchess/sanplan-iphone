@@ -85,10 +85,15 @@ public struct LoginView: View {
                 Spacer()
 
                 VStack(spacing: DS.Metrics.spacing16) {
+                    // Gives way when the fields and the keyboard need the room.
+                    Image("LaunchMascot")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 138)
+                        .accessibilityHidden(true)
                     Text("A-san")
-                        .font(.system(size: 48, weight: .light, design: .default))
+                        .font(DS.Fonts.display(40, relativeTo: .largeTitle))
                         .foregroundColor(DS.Colors.textPrimary)
-                        .tracking(2)
                 }
 
                 Spacer()

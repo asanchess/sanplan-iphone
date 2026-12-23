@@ -10,6 +10,7 @@ struct ProgressScreen: View {
     @ObservedObject var finance: FinanceStore
     @ObservedObject var workouts: WorkoutStore
     @ObservedObject private var goalStore = GoalStore.shared
+    @ObservedObject private var wardrobe = MascotWardrobe.shared
     private let notes: NotesStore?
     /// Kept so the existing call compiles; places are now opened through `DeepLinks.shared`, not by tab.
     let onOpen: (MainTab) -> Void
@@ -52,6 +53,7 @@ struct ProgressScreen: View {
             plans: plans.plans,
             finance: finance.state,
             workouts: workouts.records,
+            countedWeeks: wardrobe.countedWeeks,
             weeklyGoal: workouts.weeklyGoal,
             goals: goalsBlock,
             overdueGoals: overdue,
@@ -81,6 +83,10 @@ struct ProgressScreen: View {
         .scrollIndicators(.hidden)
         .background { SectionBackdrop() }
         .environment(\.sectionAccent, DS.Colors.lilac)
+        .onAppear {
+            guard !ScreenshotRoute.demoData else { return }
+            wardrobe.update(countedWeeks: MascotArcs.countedWeeks(plans: plans.plans, records: workouts.records, today: today))
+        }
     }
 
     private func open(_ link: DeepLink) {
@@ -181,18 +187,18 @@ struct ProgressScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("АРКА · \(position.arc.name.uppercased())")
+                    Text("АРКА · \(position.arc.title.uppercased())")
                         .font(DS.Fonts.text(13, .bold, relativeTo: .caption))
                         .tracking(0.78)
                         .foregroundColor(DS.Colors.lilac)
-                        .accessibilityLabel("Арка «\(position.arc.name)»")
+                        .accessibilityLabel("Арка «\(position.arc.title)»")
                     Text(position.line)
                         .font(DS.Fonts.text(19, .bold, relativeTo: .headline))
                         .foregroundColor(DS.Colors.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                ProgressArcScene(arc: position.arc)
+                ArcPicture(arc: position.arc)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -203,7 +209,7 @@ struct ProgressScreen: View {
             }
             .frame(height: 10)
             .accessibilityElement()
-            .accessibilityLabel("Пройдено недель: \(position.done) из \(position.arc.weeks)")
+            .accessibilityLabel("Пройдено недель: \(position.done) из \(MascotArcs.weeksPerArc)")
             Text(ProgressArcs.rule)
                 .font(DS.Fonts.text(15, .medium, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
@@ -212,7 +218,6 @@ struct ProgressScreen: View {
         .padding(18)
         .background(DS.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 22))
         .inked(cornerRadius: 22, shadow: 6)
-        .padding(.trailing, 6)
     }
 
     // MARK: Goals

@@ -23,23 +23,19 @@ final class ProgressModelTests: XCTestCase {
         XCTAssertEqual(month.caption, "за ноябрь · 1–30 ноября")
     }
 
-    func testCountedWeeksNeedThreeWorkoutsOrFiveClosedDays() {
-        let workouts = ["2026-11-02", "2026-11-04", "2026-11-06", "2026-11-10", "2026-11-11"]
-        let closed = ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-30"]
-        // Week of 2 Nov: 3 workouts. Week of 26 Oct: 5 different days. Week of 9 Nov: 2 workouts only.
-        XCTAssertEqual(ProgressArcs.countedWeeks(closedTaskDays: closed, workoutDays: workouts), 2)
-    }
-
     func testArcPositionCarriesOverAndNeverResets() {
         let start = ProgressArcs.position(counted: 0)
         XCTAssertEqual(start.arc.id, "nobody")
         XCTAssertEqual(start.next?.id, "shinobi")
-        XCTAssertEqual(start.arc.sceneAsset, "arc-nobody")
 
         let third = ProgressArcs.position(counted: 9)
         XCTAssertEqual(third.arc.id, "shinobi")
         XCTAssertEqual(third.done, 3)
         XCTAssertEqual(third.line, "Неделя 3 из 6. Дальше — Пират.")
+
+        let last = ProgressArcs.position(counted: 29)
+        XCTAssertFalse(last.finishedAll)
+        XCTAssertEqual(last.line, "Неделя 5 из 6.")
 
         let all = ProgressArcs.position(counted: 40)
         XCTAssertTrue(all.finishedAll)
@@ -48,12 +44,13 @@ final class ProgressModelTests: XCTestCase {
 
     func testTrendsLinkToTheirExactPlace() {
         let input = ProgressInputs(
-            today: today, plans: [], finance: emptyFinance(), workouts: [], weeklyGoal: 3,
+            today: today, plans: [], finance: emptyFinance(), workouts: [], countedWeeks: 9, weeklyGoal: 3,
             goals: nil, overdueGoals: [], notes: []
         )
         let snap = ProgressBuilder.make(input, kind: .month)
         XCTAssertEqual(snap.trends.map(\.link), [.moneyOverview(.month), .workoutHistory(.month), .plansAll, .workoutHistory(.month)])
         XCTAssertEqual(snap.notes.headline, "Заметок нет.")
+        XCTAssertEqual(snap.arc.done, 3, "the arc is the one «Профиль» shows")
         XCTAssertNil(snap.goals)
     }
 }

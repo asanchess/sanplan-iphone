@@ -188,7 +188,6 @@ public struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .contentShape(RoundedRectangle(cornerRadius: 24))
         .inked(cornerRadius: 24, shadow: 6)
-        .padding(.trailing, 6)
         .accessibilityElement(children: .contain)
     }
 

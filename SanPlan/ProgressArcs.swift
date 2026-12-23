@@ -1,105 +1,56 @@
 import SwiftUI
-import UIKit
 
-/// One arc of «Прогресс» (docs/design/ARCS-R6.md): 6 counted weeks; finishing it opens the next arc,
-/// its scene `arc-<id>` and its mascot skin.
-/// Round 6: a small local list on purpose. The skin catalogue lives in `MascotSkins.swift` (profile worker);
-/// the lead unifies the two at merge.
-struct ProgressArc: Identifiable, Equatable, Sendable {
-    let id: String
-    let name: String
-    let weeks: Int
-
-    /// Scene picture of the arc in Assets.xcassets; a placeholder is drawn until it is added.
-    var sceneAsset: String { "arc-\(id)" }
-}
-
+/// Where the person is in the arcs (docs/design/ARCS-R6.md). The arcs and the counted weeks are those of `MascotSkins.swift`,
+/// so «Прогресс» and «Профиль» always show the same number.
 struct ProgressArcPosition: Equatable {
-    let arc: ProgressArc
+    let arc: MascotArc
     /// Counted weeks inside this arc.
     let done: Int
-    let next: ProgressArc?
+    let next: MascotArc?
     let finishedAll: Bool
     let totalCounted: Int
 
-    var fraction: Double { arc.weeks == 0 ? 0 : min(1, Double(done) / Double(arc.weeks)) }
+    var fraction: Double { min(1, Double(done) / Double(MascotArcs.weeksPerArc)) }
 
     /// «Неделя 3 из 6. Дальше — Шиноби.»
     var line: String {
         if finishedAll { return "Все арки пройдены. Засчитано недель: \(totalCounted)." }
-        let weeksPart = done == 0 ? "Пока 0 недель из \(arc.weeks)." : "Неделя \(done) из \(arc.weeks)."
+        let weeksPart = done == 0 ? "Пока 0 недель из \(MascotArcs.weeksPerArc)." : "Неделя \(done) из \(MascotArcs.weeksPerArc)."
         guard let next else { return weeksPart }
-        return "\(weeksPart) Дальше — \(next.name)."
+        return "\(weeksPart) Дальше — \(next.title)."
     }
 }
 
 enum ProgressArcs {
-    static let weeksPerArc = 6
-
-    /// Owner's order, 17.11.2026.
-    static let all: [ProgressArc] = [
-        ProgressArc(id: "nobody", name: "Никто", weeks: weeksPerArc),
-        ProgressArc(id: "shinobi", name: "Шиноби", weeks: weeksPerArc),
-        ProgressArc(id: "pirate", name: "Пират", weeks: weeksPerArc),
-        ProgressArc(id: "reaper", name: "Жнец душ", weeks: weeksPerArc),
-        ProgressArc(id: "hunter", name: "Охотник", weeks: weeksPerArc),
-    ]
-
-    static let rule = "Неделя засчитана, если есть 3 тренировки или 5 дней с закрытыми планами. Пропуск ничего не обнуляет."
-
-    /// Weeks (Monday on) with 3 workouts or 5 different days with closed tasks, over all history.
-    /// Missing a week never resets anything, so the count only grows.
-    static func countedWeeks(closedTaskDays: [String], workoutDays: [String]) -> Int {
-        var closedByWeek: [String: Set<String>] = [:]
-        for day in closedTaskDays {
-            closedByWeek[HabitCalendar.weekStart(day), default: []].insert(day)
-        }
-        var workoutsByWeek: [String: Int] = [:]
-        for day in workoutDays {
-            workoutsByWeek[HabitCalendar.weekStart(day), default: 0] += 1
-        }
-        let weeks = Set(closedByWeek.keys).union(workoutsByWeek.keys)
-        return weeks.filter { (workoutsByWeek[$0] ?? 0) >= 3 || (closedByWeek[$0]?.count ?? 0) >= 5 }.count
-    }
+    static let rule = "Законченная неделя засчитана, если в ней 3 тренировки или 5 дней с закрытыми планами. Пропуск ничего не обнуляет."
 
     static func position(counted: Int) -> ProgressArcPosition {
-        var left = max(0, counted)
-        for (index, arc) in all.enumerated() {
-            if left < arc.weeks {
-                let next = index + 1 < all.count ? all[index + 1] : nil
-                return ProgressArcPosition(arc: arc, done: left, next: next, finishedAll: false, totalCounted: counted)
-            }
-            left -= arc.weeks
-        }
-        let last = all[all.count - 1]
-        return ProgressArcPosition(arc: last, done: last.weeks, next: nil, finishedAll: true, totalCounted: counted)
+        let index = MascotArcs.currentIndex(countedWeeks: counted)
+        return ProgressArcPosition(arc: MascotArcs.all[index], done: MascotArcs.weeksInCurrent(countedWeeks: counted),
+                                   next: index + 1 < MascotArcs.all.count ? MascotArcs.all[index + 1] : nil,
+                                   finishedAll: counted >= MascotArcs.all.count * MascotArcs.weeksPerArc, totalCounted: counted)
     }
 }
 
-/// The arc scene slot: the picture `arc-<id>` when it is in the asset catalogue, else a dashed placeholder.
-struct ProgressArcScene: View {
-    let arc: ProgressArc
-    @Environment(\.sectionAccent) private var accent
+/// The picture of an arc: its scene once it is drawn, until then the hero of the arc.
+struct ArcPicture: View {
+    let arc: MascotArc
+    var width: CGFloat = 64
+    var height: CGFloat = 64
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         Group {
-            if UIImage(named: arc.sceneAsset) != nil {
-                Image(arc.sceneAsset)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    DS.Colors.canvas
-                    Image(systemName: "photo")
-                        .font(.system(size: 20, weight: .regular))
-                        .foregroundColor(DS.Colors.textMuted)
-                }
-                .overlay(shape.strokeBorder(accent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            if let scene = arc.sceneAsset {
+                Image(scene).resizable().scaledToFill()
+            } else if let skin = arc.skins.first {
+                Image("mascot-\(skin.id)-head").resizable().scaledToFit().padding(.top, 4)
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: width, height: height, alignment: .bottom)
+        .background(DS.Colors.canvas)
         .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.litEdge, lineWidth: 1))
         .accessibilityHidden(true)
     }
 }
