@@ -69,6 +69,8 @@ jobs:
           xcrun simctl install "$simulator" build/simulator/Build/Products/Debug-iphonesimulator/SanPlan.app
           xcrun simctl ui "$simulator" appearance dark
           xcrun simctl status_bar "$simulator" override --time '9:41' --batteryState charged --batteryLevel 100
+          # The interface tests leave the hero hidden behind the side; here he walks, to see where he stands.
+          out=(-pet.hiddenEdge none)
           for scheme in dark light; do
             xcrun simctl ui "$simulator" appearance "$scheme"
             xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion
@@ -76,13 +78,13 @@ jobs:
             xcrun simctl io "$simulator" screenshot "artifacts/login-$scheme.png"
             tab=0
             for name in today money plans workout notes; do
-              xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-tab "$tab"
+              xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-tab "$tab" "${out[@]}"
               sleep 3
               xcrun simctl io "$simulator" screenshot "artifacts/$name-$scheme.png"
               tab=$((tab + 1))
             done
             for phase in preparing working alerting last; do
-              xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-tab 3 --screenshot-active-workout "$phase"
+              xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-tab 3 --screenshot-active-workout "$phase" "${out[@]}"
               sleep 3
               xcrun simctl io "$simulator" screenshot "artifacts/workout-$phase-$scheme.png"
             done
@@ -92,12 +94,12 @@ jobs:
           mkdir -p artifacts/screens
           for route in start:0 icons:0 today:0 summary:0 progress:0 profile:0 profile-mascot:0 profile-settings:0 profile-deleted:0 money-overview:1 money-saved:1 money-plan:1 money-ops:1 plans-plans:2 plans-habits:2 plans-goals:2 plans-alarms:2 workout-plan:3 workout-history:3 notes-list:4 notes-far:4 notes-editor:4; do
             id="${route%%:*}"; tab="${route##*:}"
-            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab "$tab" --screenshot-screen "$id"
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab "$tab" --screenshot-screen "$id" "${out[@]}"
             sleep 7
             xcrun simctl io "$simulator" screenshot "artifacts/screens/$id.png"
           done
           for phase in working resting alerting complete; do
-            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 3 --screenshot-active-workout "$phase"
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab 3 --screenshot-active-workout "$phase" "${out[@]}"
             sleep 4
             xcrun simctl io "$simulator" screenshot "artifacts/screens/workout-$phase.png"
           done
