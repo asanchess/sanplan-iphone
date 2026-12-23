@@ -104,9 +104,10 @@ public final class PlanStore: ObservableObject {
     public func setDraftPlans(_ drafts: [PlanItem]) {
         let added = drafts.map { Self.withDefaultDuration(PlanDomain.withDefaultReminders($0)) }
         let ids = Set(added.map(\.id))
-        self.draftPlans = draftPlans.filter { !ids.contains($0.id) } + added
+        let kept = draftPlans.filter { !ids.contains($0.id) }
+        self.draftPlans = kept + added
         self.editingPlanId = added.first?.id ?? editingPlanId
-        self.conflictedDraftIds.subtract(ids)
+        self.conflictedDraftIds.formIntersection(kept.map(\.id))
     }
 
     public func updateDraft(_ draft: PlanItem) {

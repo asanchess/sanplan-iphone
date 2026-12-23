@@ -49,6 +49,7 @@ final class MoneyVisualsTests: XCTestCase {
 
     func testShortSumsForTheNarrowTile() {
         XCTAssertEqual(MoneyVisuals.short(48_400), "48 тыс.")
+        XCTAssertEqual(MoneyVisuals.short(999_900), "999 тыс.")
         XCTAssertEqual(MoneyVisuals.short(1_250_000), "1,2 млн")
         XCTAssertEqual(MoneyVisuals.short(2_000_000), "2 млн")
     }

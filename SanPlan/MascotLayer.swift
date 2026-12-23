@@ -654,8 +654,8 @@ struct PetLayer: View {
 
     /// The block under the hero has moved. Out of sight, the hero jumps to the bar and then looks for a new place.
     private func ledgeMoved() {
-        guard grab == nil, hiddenEdge == nil, case .ledge(let id?, let x) = move?.to ?? place else { return }
-        guard ledges.frames[id] != nil else {
+        guard grab == nil, hiddenEdge == nil, case .ledge(let ledge, let x) = move?.to ?? place else { return }
+        guard let id = ledge, ledges.frames[id] != nil else {
             settling += 1
             return
         }

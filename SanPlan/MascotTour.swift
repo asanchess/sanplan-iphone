@@ -389,6 +389,8 @@ private struct TourTargetModifier: ViewModifier {
     /// Kept outside the view state, as in `MascotLedge`: a scroll must not redraw the element in every frame.
     private final class Box {
         var frame: CGRect = .zero
+        /// As in `MascotLedge`: frames that come after `onDisappear` belong to nothing.
+        var gone = false
     }
     let id: String
     @ObservedObject private var center = TourCenter.shared
@@ -403,10 +405,18 @@ private struct TourTargetModifier: ViewModifier {
             .id(id)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
                 box.frame = new
-                publish(new, active: tabIsActive)
+                publish(new, active: tabIsActive && !box.gone)
             }
-            .onChange(of: tabIsActive) { _, active in publish(box.frame, active: active) }
-            .onDisappear { TourFrames.shared.remove(id, owner: owner) }
+            .onChange(of: tabIsActive) { _, active in publish(box.frame, active: active && !box.gone) }
+            .onAppear {
+                guard box.gone else { return }
+                box.gone = false
+                publish(box.frame, active: tabIsActive)
+            }
+            .onDisappear {
+                box.gone = true
+                TourFrames.shared.remove(id, owner: owner)
+            }
             .onChange(of: center.scrollRequest) { _, request in
                 guard let request, request.id == id, tabIsActive, let scrollProxy else { return }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) {

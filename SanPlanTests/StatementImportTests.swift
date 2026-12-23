@@ -408,13 +408,16 @@ final class StatementImportTests: XCTestCase {
         XCTAssertEqual(state.imports?.map(\.id), ["k", "h"])
         XCTAssertEqual(state.ledger?.accounts.first { $0.bank == "Halyk" }?.anchorMinor, 19_540_000, "The statement's closing balance is the account's")
         state = try typingBalances(state)
+        // The owner's own figure for the Kaspi card; the statement said 357 549,50.
+        let kaspi = try XCTUnwrap(state.ledger?.accounts.first { $0.bank == "Kaspi" && $0.anchorMinor == 35_754_950 }?.id)
+        state = try FinanceLedger.setAnchor(kaspi, minor: 40_000_000, date: "2025-11-30", in: state)
 
         state = try StatementImport.deleteImport("k", from: state)
         XCTAssertEqual(state.imports?.map(\.id), ["h"])
         XCTAssertTrue(state.records.allSatisfy { $0.importId != "k" })
         XCTAssertNotNil(state.records.first { $0.id == "m1" })
         XCTAssertEqual(state.records.filter { $0.importId == "h" }.count, 6)
-        XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 35_754_950 + 19_540_000)
+        XCTAssertEqual(FinanceLedger.total(on: "2025-11-30", in: state), 40_000_000 + 19_540_000)
     }
 
     func testDeletingAStatementTakesItsBalanceAway() throws {

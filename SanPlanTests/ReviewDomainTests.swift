@@ -182,7 +182,7 @@ final class ReviewDomainTests: XCTestCase {
     func testCanSpendLineTitleShowsTheSumInTengeNotCode() {
         let title = CanSpendLine.title(amount: 5000)
         XCTAssertTrue(title.hasPrefix("Можно потратить сегодня: "))
-        XCTAssertTrue(title.hasSuffix(" ₸"))
+        XCTAssertTrue(title.hasSuffix("\u{00A0}₸"))
         XCTAssertFalse(title.contains("ReviewFormat"))
         XCTAssertFalse(title.contains("("))
         let digits = title.filter(\.isNumber)

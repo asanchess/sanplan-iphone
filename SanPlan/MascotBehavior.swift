@@ -39,6 +39,9 @@ final class MascotLedges: ObservableObject {
     private(set) var lastFrame: CGRect = .zero
     private(set) var movedAt = Date.distantPast
 
+    /// Buttons came or went under the mascot (a set began, the rest ended): the place is chosen anew.
+    func stir() { tick &+= 1 }
+
     /// Nothing has moved for a moment: the scroll is over.
     var quiet: Bool { Date().timeIntervalSince(movedAt) > 0.3 }
 
@@ -63,6 +66,14 @@ struct MascotLedge: ViewModifier {
     private final class Box {
         let id = UUID()
         var frame: CGRect?
+        /// A section on its way out still reports frames after `onDisappear`: the mascot stood in the air on them.
+        var gone = false
+
+        deinit {
+            // Every redraw makes a spare box that never had a frame.
+            guard frame != nil, !gone else { return }
+            Task { @MainActor [id] in MascotLedges.shared.set(id, nil) }
+        }
     }
     @State private var box = Box()
     @Environment(\.tabIsActive) private var tabIsActive
@@ -71,11 +82,17 @@ struct MascotLedge: ViewModifier {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
                 box.frame = new
-                if tabIsActive { MascotLedges.shared.set(box.id, new) }
+                if tabIsActive, !box.gone { MascotLedges.shared.set(box.id, new) }
             }
-            .onChange(of: tabIsActive) { _, active in MascotLedges.shared.set(box.id, active ? box.frame : nil) }
-            .onAppear { if tabIsActive, let frame = box.frame { MascotLedges.shared.set(box.id, frame) } }
-            .onDisappear { MascotLedges.shared.set(box.id, nil) }
+            .onChange(of: tabIsActive) { _, active in MascotLedges.shared.set(box.id, active && !box.gone ? box.frame : nil) }
+            .onAppear {
+                box.gone = false
+                if tabIsActive, let frame = box.frame { MascotLedges.shared.set(box.id, frame) }
+            }
+            .onDisappear {
+                box.gone = true
+                MascotLedges.shared.set(box.id, nil)
+            }
     }
 }
 
@@ -176,7 +193,7 @@ enum MascotSpots {
     static func find(ledges: [(id: UUID?, frame: CGRect)], size: CGSize, bounds: CGRect, avoid: [CGRect],
                      busy: (CGRect) -> Double) -> [MascotSpot] {
         let taken = avoid + ledges.map { $0.frame }.filter { $0.height <= row }
-        return ledges.flatMap { ledge -> [MascotSpot] in
+        let spots = ledges.flatMap { ledge -> [MascotSpot] in
             let left = max(ledge.frame.minX + 4, bounds.minX), right = min(ledge.frame.maxX - 4, bounds.maxX) - size.width
             guard left <= right else { return [] }
             func fits(_ body: CGRect) -> Bool { bounds.contains(body) && !taken.contains { $0.intersects(body) } }
@@ -188,6 +205,12 @@ enum MascotSpots {
                 return MascotSpot(ledge: ledge.id, x: x - ledge.frame.minX, busy: busy(sitting),
                                   tall: fits(standing) && busy(standing) <= free)
             }
+        }
+        guard spots.isEmpty, !avoid.isEmpty else { return spots }
+        // No room at all: any place, but the more of a button it covers, the worse it is, and none of them counts as free.
+        return find(ledges: ledges, size: size, bounds: bounds, avoid: []) { body in
+            let covered = avoid.map { $0.intersection(body) }.filter { !$0.isNull }
+            return 1 + busy(body) + Double(covered.map { $0.width * $0.height }.reduce(0, +))
         }
     }
 }

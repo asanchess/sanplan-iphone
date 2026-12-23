@@ -128,6 +128,8 @@ struct ActiveWorkoutView: View {
             Spacer(minLength: 0)
             finishButton
         }
+        // As high as with the two-line button: the timer does not jump after the first set, and the mascot fits above it.
+        .frame(minHeight: 50)
     }
 
     /// Nothing ticked yet: closing keeps nothing, and «Отменить» at the bottom brings it back.
@@ -375,7 +377,10 @@ struct WorkoutPrimaryButtons: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
-    var body: some View { primary }
+    var body: some View {
+        // The buttons change right above the bar, where the mascot may be sitting.
+        primary.onChange(of: session.phase, initial: true) { _, _ in MascotLedges.shared.stir() }
+    }
 
     @ViewBuilder
     private var primary: some View {

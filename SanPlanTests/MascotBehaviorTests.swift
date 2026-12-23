@@ -1,5 +1,25 @@
+import SwiftUI
 import XCTest
 @testable import SanPlan
+
+private final class TwoPages: ObservableObject {
+    @Published var first = true
+}
+
+/// Two sections that change as those of «Деньги» do.
+private struct TwoPagesView: View {
+    @ObservedObject var pages: TwoPages
+
+    var body: some View {
+        VStack {
+            Color.clear.frame(width: 200, height: pages.first ? 123 : 77)
+                .modifier(MascotLedge())
+                .id(pages.first)
+                .transition(DS.Motion.swap)
+        }
+        .animation(DS.Motion.page, value: pages.first)
+    }
+}
 
 /// The walking mascot's rules: feet follow the distance, it stands on edges only where nothing is written or pressed.
 @MainActor
@@ -35,6 +55,32 @@ final class MascotBehaviorTests: XCTestCase {
             let corner = MascotSpots.origin(on: card, x: spot.x, size: size)
             XCTAssertFalse(MascotSpots.body(at: corner, size: size, tall: spot.tall).intersects(button))
         }
+    }
+
+    func testWithNoRoomItCoversTheLeastOfTheButtons() throws {
+        let card = CGRect(x: 16, y: 300, width: 358, height: 120)
+        // The whole width is taken; on the right only the hero's hair would touch the button.
+        let left = CGRect(x: 0, y: 250, width: 200, height: 44), right = CGRect(x: 200, y: 250, width: 190, height: 4)
+        let spots = MascotSpots.find(ledges: [(id: nil, frame: card)], size: size, bounds: bounds, avoid: [left, right]) { _ in 0 }
+        XCTAssertTrue(spots.allSatisfy { $0.busy > MascotSpots.free && !$0.tall }, "none of them is a free place")
+        let best = try XCTUnwrap(spots.min { $0.busy < $1.busy })
+        XCTAssertGreaterThan(card.minX + best.x, 190)
+    }
+
+    func testABlockOfAClosedSectionIsNoPlace() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let pages = TwoPages()
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: TwoPagesView(pages: pages))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func seen(_ height: CGFloat) -> Bool { MascotLedges.shared.frames.values.contains { abs($0.height - height) < 0.5 } }
+        try await Task.sleep(for: .seconds(0.7))
+        XCTAssertTrue(seen(123))
+        pages.first = false
+        try await Task.sleep(for: .seconds(1.5))
+        XCTAssertTrue(seen(77))
+        XCTAssertFalse(seen(123), "the mascot would stand in the air")
     }
 
     func testNeverInFrontOfALowBlock() {

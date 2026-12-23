@@ -48,7 +48,7 @@ enum MoneyVisuals {
             let tenths = tenge / 100_000
             return tenths % 10 == 0 ? "\(tenths / 10) млн" : "\(tenths / 10),\(tenths % 10) млн"
         }
-        if tenge >= 10_000 { return "\((tenge + 500) / 1000) тыс." }
+        if tenge >= 10_000 { return "\(min(999, (tenge + 500) / 1000)) тыс." }
         return FinanceText.money(tenge * FinanceBudgeting.oneTenge)
     }
 }

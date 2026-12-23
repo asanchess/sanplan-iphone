@@ -525,10 +525,10 @@ public enum ReviewFormat {
         return formatter
     }()
 
-    /// «1 234 ₸» from tiyn.
+    /// «1 234 ₸» from tiyn; the sign never goes to a new line alone.
     public static func tenge(_ minor: Int64) -> String {
         let whole = Int64((Double(minor) / 100).rounded())
-        return "\(tengeFormatter.string(from: NSNumber(value: whole)) ?? "\(whole)") ₸"
+        return "\(tengeFormatter.string(from: NSNumber(value: whole)) ?? "\(whole)")\u{00A0}₸"
     }
 
     /// Russian plural: 1 тренировка, 2 тренировки, 5 тренировок.

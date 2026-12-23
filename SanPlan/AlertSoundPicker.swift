@@ -269,10 +269,9 @@ struct AlertSoundSheet: View {
     }
 
     private func handleImport(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
         Task {
             do {
-                let name = try await AlertSoundImporter.importFile(from: url)
+                let name = try await AlertSoundImporter.importFile(from: result.get())
                 if case .custom(let old) = selected { AlertSoundImporter.delete(old) }
                 let value = AlertSoundChoice.custom(name)
                 selected = value
