@@ -269,7 +269,7 @@ struct PetWidgetView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(look == .fullColor ? WidgetInk.bubble : .white.opacity(0.2), in: SpeechBubble())
+                .background(look == .fullColor ? WidgetInk.bubble : .white.opacity(0.2), in: WidgetBubble())
                 .padding(.bottom, 6)
             pet
                 .resizable()
@@ -284,7 +284,7 @@ struct PetWidgetView: View {
 }
 
 /// A rounded cloud with a tail that points at the hero below.
-struct SpeechBubble: Shape {
+struct WidgetBubble: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(roundedRect: rect, cornerRadius: min(18, rect.height / 2), style: .continuous)
         path.move(to: CGPoint(x: rect.midX - 16, y: rect.maxY - 2))

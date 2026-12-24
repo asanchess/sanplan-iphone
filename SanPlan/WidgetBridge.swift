@@ -5,10 +5,11 @@ import WidgetKit
 @MainActor
 enum WidgetBridge {
     /// Called when the app is left, not on every change: nobody sees a widget while A-san is open.
-    static func publish(plans: PlanStore, habits: HabitStore = .shared, showsPlans: Bool = SectionSettings.shared.isOn(.plans),
-                        skin: String = MascotWardrobe.shared.skinID, to shelf: WidgetShelf? = WidgetShelf.shared(), now: Date = Date()) {
+    static func publish(plans: PlanStore, habits: HabitStore = .shared, showsPlans: Bool? = nil,
+                        skin: String? = nil, to shelf: WidgetShelf? = WidgetShelf.shared(), now: Date = Date()) {
         // Nothing is known about the plans yet: the last written day is closer to the truth than an empty one.
         guard let shelf, plans.hasLoadedPlans || !plans.plans.isEmpty else { return }
+        let showsPlans = showsPlans ?? SectionSettings.shared.isOn(.plans), skin = skin ?? MascotWardrobe.shared.skinID
         let old = shelf.read()
         let today = PlanDomain.today(now: now, timeZone: plans.timeZone)
         let snapshot = WidgetSnapshot(days: (0..<3).compactMap { offset in
