@@ -50,6 +50,7 @@ public struct RootView: View {
     @State private var showProgress = false
     @State private var calendar: CalendarStart? = nil
     @State private var bobikShot: BobikShot? = nil
+    @State private var headerShortcuts = KeptShortcuts()
     @State private var keyboardVisible = false
     @State private var tabBarHeight: CGFloat = 0
     /// The home indicator's strip; the bar reaches into it, as the system's own does.
@@ -365,11 +366,11 @@ public struct RootView: View {
                 }
             }
         }
-        .environment(\.headerShortcuts, HeaderShortcuts(
+        .environment(\.headerShortcuts, headerShortcuts.same(as: HeaderShortcuts(
             openProfile: { showSettingsSheet = true },
             openBobik: authService.isOwner ? { openBobik() } : nil,
             openCalendar: { calendar = CalendarStart(day: $0) }
-        ))
+        )))
         .background(MascotEventWatcher(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes))
         .overlay {
             GeometryReader { proxy in
@@ -677,6 +678,18 @@ private struct ScreenInputs: Equatable {
     var fieldOpen = false
     var savings: [GoalSavingsOption] = []
     var weeks: [WeekReview] = []
+}
+
+/// Gives out the same closures until the header has to draw something else. «Сегодня» and «Планы» read them whole,
+/// and a new closure counts as a change (see `StableScreen`), so both were rebuilt on every change of the shell.
+@MainActor
+private final class KeptShortcuts {
+    private var kept: HeaderShortcuts?
+
+    func same(as new: HeaderShortcuts) -> HeaderShortcuts {
+        if kept != new { kept = new }
+        return kept ?? new
+    }
 }
 
 /// A section that is drawn again only when its own inputs change. The shell changes on every tab, sheet and keyboard
