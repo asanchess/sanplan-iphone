@@ -167,7 +167,8 @@ final class WorkoutVaultTests: XCTestCase {
     // MARK: - Программа
 
     private func plan(_ title: String, exercise: String = "Присед") -> WorkoutTrainingPlan {
-        WorkoutTrainingPlan(days: [WorkoutDayPlan(weekday: 2, exercises: [WorkoutExercisePlan(name: exercise, sets: 3, reps: 5, id: "ex-\(exercise)")], title: title)])
+        // An older version is emptied when the store is opened again.
+        WorkoutTrainingPlan(version: WorkoutProgram.currentVersion, days: [WorkoutDayPlan(weekday: 2, exercises: [WorkoutExercisePlan(name: exercise, sets: 3, reps: 5, id: "ex-\(exercise)")], title: title)])
     }
 
     private func waitUntil(_ condition: () -> Bool) async {
@@ -268,6 +269,7 @@ final class WorkoutVaultTests: XCTestCase {
         let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
         await syncedThenClosed(server, key)
         let again = store()
+        guard !again.program.days.isEmpty else { return XCTFail("The plan is gone after a restart") }
         again.updateProgram(label: nil) { var p = $0; p.days[0].title = "Спина"; return p }
         let c = collection(folder: "phone")
         c.attach(account: email, key: key, transport: server)

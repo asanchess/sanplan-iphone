@@ -289,6 +289,7 @@ public struct AlarmsScreen: View {
                             soundCard
                             deviceCard
                         }
+                        .animation(DS.Motion.quick, value: rows.map(\.id))
                         .padding(.horizontal, DS.Metrics.screenGutter)
                         .padding(.vertical, DS.Metrics.spacing16)
                     }

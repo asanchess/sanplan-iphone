@@ -311,6 +311,7 @@ public struct TodayScreen: View {
             }
             if rest > 0, typeSize.isAccessibilitySize { wholeDayToggle(more).frame(maxWidth: .infinity) }
         }
+        .animation(DS.Motion.quick, value: shown.map(\.id) + later.map(\.id))
         .padding(12)
         .block()
     }
@@ -383,6 +384,7 @@ public struct TodayScreen: View {
                         }
                     }
                 }
+                .animation(DS.Motion.quick, value: block.rows.map(\.id))
             }
             .padding(12)
             .block()

@@ -148,6 +148,7 @@ struct HabitsSection: View {
                         )
                     }
                 }
+                .animation(DS.Motion.quick, value: tiles.map(\.id))
             }
 
             if demo == nil && !others.isEmpty {

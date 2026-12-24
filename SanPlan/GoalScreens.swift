@@ -93,6 +93,7 @@ struct GoalsSection: View {
             PlansOutlineLink(title: "Сферы", icon: "chart.pie") { showSpheres = true }
                 .disabled(demo != nil)
         }
+        .animation(DS.Motion.quick, value: open.map(\.id))
         .sheet(item: $editorTarget) { target in
             GoalEditorSheet(goals: goals, habits: habits, existing: target.goal, today: today, savings: savings, draft: target.draft)
                 .environment(\.sectionAccent, DS.Colors.plans)

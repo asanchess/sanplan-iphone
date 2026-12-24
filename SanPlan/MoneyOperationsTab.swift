@@ -49,6 +49,7 @@ struct MoneyOperationsTab: View {
                     .frame(maxWidth: .infinity)
             }
         }
+        .animation(DS.Motion.quick, value: store.state.records.count)
         .onChange(of: filter) { _, _ in pageSize = Self.page }
         .sheet(isPresented: $showsReview) {
             AccountReviewSheet(store: store, today: today) { showsReview = false }

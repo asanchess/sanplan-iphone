@@ -412,6 +412,7 @@ public struct PlanScreen: View {
                     ForEach(day.ahead) { timelineRow($0, showDate: false) }
                     if !day.untimed.isEmpty { untimedBlock(day.untimed) }
                 }
+                .animation(DS.Motion.quick, value: [day.done, day.started, day.ahead, day.untimed].map { $0.map(\.id) })
             }
         }
     }

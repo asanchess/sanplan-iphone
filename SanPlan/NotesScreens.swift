@@ -136,6 +136,8 @@ struct NotesListView: View {
                         .tourTarget("notes.grid")
                     }
                 }
+                // Added, deleted, synced; the search is left alone, it changes with every letter.
+                .animation(DS.Motion.quick, value: all.map(\.id))
                 .padding(.horizontal, DS.Metrics.screenGutter)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
