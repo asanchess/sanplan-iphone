@@ -458,7 +458,19 @@ public final class FinanceStore: ObservableObject {
 
     // MARK: - Persistence
 
+    #if DEBUG
+    private var showsDemo = false
+    #endif
+
     private func updateState(_ newState: FinanceState, today: String) throws {
+        #if DEBUG
+        // Made-up money changes in memory, so that the buttons can be tried without an account.
+        if showsDemo, owner == .none {
+            state = try validateFinance(newState)
+            refreshSummary(today: today)
+            return
+        }
+        #endif
         guard owner != .none else { throw FinanceError.invalidState("Войдите в аккаунт, чтобы сохранять финансы.") }
         reloadIfUnavailable()
         if isUnavailable {
@@ -566,9 +578,11 @@ public enum FinanceAPI {
 #if DEBUG
 extension FinanceStore {
     /// Debug screenshots only (`--screenshot-demo-data`): made-up money in memory. The owner becomes .none,
-    /// so every save path refuses and nothing reaches the disk, the vault or the cloud.
+    /// so nothing reaches the disk, the vault or the cloud.
     func showScreenshotDemo(_ demo: FinanceState, today: String) {
+        guard !showsDemo || owner != .none else { return }  // Two sections ask for it; the second must not undo a change.
         owner = .none
+        showsDemo = true
         state = demo
         refreshSummary(today: today)
     }

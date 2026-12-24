@@ -181,14 +181,14 @@ enum IconCatalog {
         ]),
     ]
 
-    /// The app's own drawings of exercises, by muscle group.
-    static let exercises: [Theme] = ExerciseLibrary.groups.map { group in
-        var entries = group.exercises.map { Entry(ExerciseLook.symbol($0), $0, ExerciseLook.tint($0)) }
-        if group.id == "cardio" {
-            entries += [Entry(ExerciseLook.prefix + "treadmill", "Беговая дорожка", .red), Entry(ExerciseLook.prefix + "stationary-bike", "Велотренажёр", .red)]
+    /// The app's own drawings of exercises, by muscle group. A drawing that several exercises share is offered once.
+    static let exercises: [Theme] = {
+        var seen = Set<String>()
+        return ExerciseLibrary.groups.map { group in
+            let entries = group.exercises.map { Entry(ExerciseLook.symbol($0), $0, ExerciseLook.tint($0)) }
+            return Theme(title: group.title, entries: entries.filter { seen.insert($0.symbol).inserted })
         }
-        return Theme(title: group.title, entries: entries)
-    }
+    }()
 
     static let entries: [Entry] = (themes + exercises).flatMap(\.entries)
     private static let bySymbol = Dictionary(entries.map { ($0.symbol, $0) }, uniquingKeysWith: { first, _ in first })

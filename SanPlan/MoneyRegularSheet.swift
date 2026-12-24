@@ -155,12 +155,14 @@ struct MoneyRegularSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 BlockTitle("Похоже на подписку")
                 ForEach(found) { charge in
-                    HStack(spacing: 6) {
+                    let look = MoneyIcon.payment(charge.name)
+                    HStack(spacing: 8) {
+                        IconTile(icon: look.icon, color: look.color, size: 36)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(charge.name)
                                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                                 .foregroundColor(DS.Colors.textPrimary)
-                            Text("около \(FinanceText.money(charge.amountMinor)) в месяц · последний раз \(FinanceText.shortDay(charge.lastDate))")
+                            Text("\(FinanceText.money(charge.amountMinor)) в месяц, было \(FinanceText.shortDay(charge.lastDate))")
                                 .font(DS.Fonts.text(12, .medium, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
                         }
@@ -173,7 +175,7 @@ struct MoneyRegularSheet: View {
                             error = apply("«\(charge.name)» больше не предлагается.") { try FinanceBudgeting.dismissRecurring($0, charge) }
                         }
                     }
-                    .padding(.leading, 12)
+                    .padding(.leading, 6)
                     .padding(.trailing, 4)
                     .padding(.vertical, 4)
                     .dashedEdge(radius: 12, color: DS.Colors.warning)
