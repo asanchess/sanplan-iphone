@@ -25,7 +25,7 @@ enum ProfileSettingsSection: String, CaseIterable, Identifiable, Hashable {
 
     var note: String {
         switch self {
-        case .general: return "Краткий тур, версия"
+        case .general: return "Фон, разделы, краткий тур"
         case .plans: return "Календарь, будильники, звук"
         case .notes: return "Как хранятся заметки"
         case .money: return "План бюджета, операции"
@@ -56,6 +56,40 @@ enum ProfileSettingsSection: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// One background to choose: a small screen with its drawing.
+private struct BackdropTile: View {
+    let art: BackdropArt
+    let chosen: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: 6) {
+                DS.Colors.canvas
+                    .overlay(alignment: .bottom) { BackdropPicture(art: art, color: DS.Colors.lilac.vivid) }
+                    .frame(height: 124)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(chosen ? DS.Colors.lilac : DS.Colors.edge, lineWidth: chosen ? 2 : 1)
+                    }
+                Text(art.title)
+                    .font(DS.Fonts.text(13, .semibold, relativeTo: .caption))
+                    .foregroundColor(chosen ? DS.Colors.lilac : DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Фон «\(art.title)»")
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("backdrop-\(art.rawValue)")
+    }
+}
+
 /// «Профиль → Настройки»: chips for the sections and the settings of the chosen one.
 struct ProfileSettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
@@ -70,6 +104,7 @@ struct ProfileSettingsScreen: View {
     @AppStorage(SectionPrefs.Key.planReminders) private var planReminders = ""
     @AppStorage(SectionPrefs.Key.noteStartsAsList) private var noteStartsAsList = false
     @AppStorage(SectionPrefs.Key.deletedKeepDays) private var keepDays = 30
+    @AppStorage(BackdropArt.key) private var backdrop = BackdropArt.standard
 
     @State private var section: ProfileSettingsSection
     /// Closes the whole profile sheet (the tour and the deep links need the tabs).
@@ -105,7 +140,7 @@ struct ProfileSettingsScreen: View {
             .padding(.top, 18)
             .padding(.bottom, 24)
         }
-        .background(DS.Colors.canvas.ignoresSafeArea())
+        .background { SectionBackdrop().environment(\.sectionAccent, section.color) }
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -124,6 +159,14 @@ struct ProfileSettingsScreen: View {
 
     private var general: some View {
         VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Фон")
+            HStack(spacing: 8) {
+                ForEach(BackdropArt.allCases) { art in
+                    BackdropTile(art: art, chosen: art == backdrop) { backdrop = art }
+                }
+            }
+        }
         ProfileGroup("Разделы") {
             ForEach(SectionSettings.optional, id: \.self) { tab in
                 ProfileToggleRow(

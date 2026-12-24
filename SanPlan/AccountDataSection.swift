@@ -204,7 +204,7 @@ struct DeleteAccountSheet: View {
         }
         .padding(24)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(DS.Colors.canvas.ignoresSafeArea())
+        .background { SectionBackdrop() }
         .task {
             secondsLeft = 5
             while secondsLeft > 0 {

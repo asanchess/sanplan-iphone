@@ -57,7 +57,7 @@ struct ProfileMascotScreen: View {
             .padding(.top, 18)
             .padding(.bottom, 24)
         }
-        .background(DS.Colors.canvas.ignoresSafeArea())
+        .background { SectionBackdrop() }
         .toolbar(.hidden, for: .navigationBar)
     }
 

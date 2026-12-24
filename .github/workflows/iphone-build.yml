@@ -62,6 +62,16 @@ jobs:
           sleep 75
           kill -INT "$recorder"
           wait "$recorder" || true
+          # Every background to choose from, on the real screens.
+          mkdir -p artifacts/backdrops
+          shot() {
+            xcrun simctl launch --terminate-running-process "$simulator" com.sanplan.companion --screenshot-signed-in --screenshot-demo-data --screenshot-tab "$2" --screenshot-screen "$3" -look.backdrop "$4"
+            sleep 7; xcrun simctl io "$simulator" screenshot "artifacts/backdrops/$1.png"
+          }
+          for art in plain light manga roof doodle; do shot "$art-today" 0 today "$art"; shot "$art-goals" 2 plans-goals "$art"; done
+          for screen in "1 money-overview" "3 workout-plan" "4 notes-list" "0 profile-settings"; do shot "roof-${screen#* }" $screen roof; done
+          xcrun simctl ui "$simulator" appearance light
+          for art in light manga roof doodle; do shot "$art-today-light" 0 today "$art"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

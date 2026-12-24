@@ -27,7 +27,8 @@ public enum ReviewReminder {
     @discardableResult
     public static func apply(_ settings: ReviewReminderSettings, center: UNUserNotificationCenter = .current()) async -> Bool {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        guard settings.enabled else { return true }
+        // The cloud's measuring run must not have the system's question over the film.
+        guard settings.enabled, !ScreenshotRoute.runsSections else { return true }
         let allowed: Bool
         switch await center.notificationSettings().authorizationStatus {
         case .authorized, .provisional, .ephemeral: allowed = true

@@ -22,6 +22,11 @@ final class IconTests: XCTestCase {
         }
     }
 
+    func testEveryBackgroundHasItsPicture() {
+        for asset in BackdropArt.allCases.compactMap(\.asset) { XCTAssertNotNil(UIImage(named: asset), asset) }
+        XCTAssertNil(BackdropArt.plain.asset)
+    }
+
     func testEveryExerciseHasItsPicture() {
         let drawings = ExerciseLibrary.allExercises.map(ExerciseLook.symbol)
         XCTAssertTrue(drawings.allSatisfy { $0.hasPrefix(ExerciseLook.prefix) })

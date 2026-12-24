@@ -479,11 +479,49 @@ extension View {
     }
 }
 
-/// The background of every screen: deep canvas with a soft glow of the section's colour at the top.
+/// The drawing behind the blocks, chosen in «Профиль → Настройки → Общие».
+enum BackdropArt: String, CaseIterable, Identifiable {
+    case plain, light, manga, roof, doodle
+
+    static let key = "look.backdrop"
+    static let standard = BackdropArt.roof
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .plain: return "Чистый"
+        case .light: return "Свет"
+        case .manga: return "Манга"
+        case .roof: return "Крыша"
+        case .doodle: return "Узор"
+        }
+    }
+    /// White with transparency, so one picture takes the colour of any section.
+    var asset: String? { self == .plain ? nil : "bg-\(rawValue)" }
+}
+
+struct BackdropPicture: View {
+    let art: BackdropArt
+    let color: Color
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if let asset = art.asset {
+            Image(asset)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFill()
+                .foregroundColor(scheme == .dark ? color : color.mix(with: .black, by: 0.45).opacity(0.8))
+        }
+    }
+}
+
+/// The background of every screen: deep canvas with a soft glow of the section's colour at the top and the chosen drawing.
 struct SectionBackdrop: View {
     /// Off for the strip under the clock: it has no height, and the lower glow would light it up like a band.
     var floor = true
     @Environment(\.sectionAccent) private var accent
+    @AppStorage(BackdropArt.key) private var art = BackdropArt.standard
 
     var body: some View {
         DS.Colors.canvas
@@ -499,6 +537,9 @@ struct SectionBackdrop: View {
             }
             .overlay(alignment: .bottom) {
                 if floor { Image(uiImage: SectionGlow.picture(accent.vivid, [0.16, 0], radius: 320, down: false)) }
+            }
+            .overlay(alignment: .bottom) {
+                if floor { BackdropPicture(art: art, color: accent.vivid) }
             }
             .clipped()
             .ignoresSafeArea()

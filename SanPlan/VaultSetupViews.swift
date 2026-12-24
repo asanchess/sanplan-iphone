@@ -102,7 +102,7 @@ struct CaptureSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                DS.Colors.canvas.ignoresSafeArea()
+                SectionBackdrop()
                 VStack(alignment: .leading, spacing: DS.Metrics.spacing16) {
                     ComposerField(
                         placeholder: placeholder,

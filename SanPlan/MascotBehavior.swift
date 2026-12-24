@@ -48,8 +48,11 @@ final class MascotLedges: ObservableObject {
     /// Buttons came or went under the mascot (a set began, the rest ended): the place is chosen anew.
     func stir() { tick &+= 1 }
 
-    /// Nothing has moved for a moment: the scroll is over, the section has slid in.
-    var quiet: Bool { Date().timeIntervalSince(movedAt) > 0.3 && Date().timeIntervalSince(shownAt) > 0.4 }
+    /// Nothing has moved for a moment: the scroll is over, the section has slid in, no window is open over it.
+    var quiet: Bool {
+        Date().timeIntervalSince(movedAt) > 0.3 && Date().timeIntervalSince(shownAt) > 0.4
+            && MascotGround.window?.rootViewController?.presentedViewController == nil
+    }
 
     func show(_ new: MainTab) {
         guard new != tab else { return }
@@ -148,9 +151,14 @@ struct MascotGround {
     }
 
     @MainActor
-    static func look(dark: Bool) -> MascotGround? {
+    static var window: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let window = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow else { return nil }
+        return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
+    }
+
+    @MainActor
+    static func look(dark: Bool) -> MascotGround? {
+        guard let window else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = true
