@@ -187,10 +187,11 @@ public final class HabitStore: ObservableObject {
         return true
     }
 
-    /// Takes a restore back: a slip of the finger does not cost one of the three.
-    public func cancelRestore(_ habit: Habit, on day: String) {
-        guard isFrozen(habit, on: day) else { return }
-        freezes[habit.id]?.remove(day)
+    /// Takes a restore back: a slip of the finger does not cost one of the three. Two days brought back by one tap leave together.
+    public func cancelRestore(_ habit: Habit, on day: String, today: String) {
+        let days = Self.restorableDays(today: today)
+        guard days.contains(day), isFrozen(habit, on: day) else { return }
+        freezes[habit.id]?.subtract(days)
         if freezes[habit.id]?.isEmpty == true { freezes[habit.id] = nil }
         save()
     }
@@ -198,7 +199,7 @@ public final class HabitStore: ObservableObject {
     /// What «Вернуть серию» on this day gives and takes: the length the streak comes back to and the missed days it
     /// covers (two in a row cost two). nil when there was no streak before the miss or not enough restores.
     public func restoreOffer(_ habit: Habit, on day: String, today: String) -> (streak: Int, days: [String])? {
-        let days = [-1, -2].map { PlanDomain.addDays(dateStr: today, days: $0) }.filter { canRestore(habit, on: $0, today: today) }
+        let days = Self.restorableDays(today: today).filter { canRestore(habit, on: $0, today: today) }
         guard days.contains(day), days.allSatisfy({ missed in
             let month = String(missed.prefix(7))
             return days.filter { $0.hasPrefix(month) }.count <= restoresLeft(habit, month: month)
@@ -207,6 +208,8 @@ public final class HabitStore: ObservableObject {
                                        frozen: (freezes[habit.id] ?? []).union(days)).count
         return after - streak(for: habit, today: today).count > days.count ? (after, days) : nil
     }
+
+    private static func restorableDays(today: String) -> [String] { [-1, -2].map { PlanDomain.addDays(dateStr: today, days: $0) } }
 
     public func restoreStreak(_ habit: Habit, on day: String, today: String) {
         for missed in restoreOffer(habit, on: day, today: today)?.days ?? [] { restore(habit, on: missed, today: today) }

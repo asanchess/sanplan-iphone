@@ -79,6 +79,8 @@ final class WorkoutTimedTests: XCTestCase {
         XCTAssertEqual(state.timerTarget, 60)
         state = try run(state, .adjust(seconds: -3600), 1_081_000)
         XCTAssertEqual(state.timerTarget, SessionExercise.targetRange.lowerBound)
+        state = try WorkoutSessionEdit.updateExercise(state, index: 0, targetSec: 90)
+        XCTAssertEqual(state.timerTarget, 90, "The field sets the goal of the set in progress too")
     }
 
     // MARK: - What is written down

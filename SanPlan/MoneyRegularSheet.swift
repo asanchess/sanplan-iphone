@@ -101,7 +101,7 @@ struct MoneyRegularSheet: View {
     @ViewBuilder
     private func chips(next: String, week: Int64) -> some View {
         Chip(text: "следующее списание \(dayWord(next))", icon: "calendar", iconColor: accent)
-        if week > 0 { Chip(text: "за 7 дней \(FinanceText.money(week))") }
+        if week > 0 { Chip(text: "в ближайшие 7 дней \(FinanceText.money(week))") }
     }
 
     private func chargesBlock(_ charges: [Charge]) -> some View {

@@ -109,6 +109,8 @@ struct TodayWidgetView: View {
                     .lineLimit(2)
             }
         }
+        // A link centres its lines unless told otherwise.
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -164,6 +166,7 @@ struct WidgetRing: View {
 
 struct HabitsWidgetView: View {
     let day: WidgetDay
+    let now: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -185,7 +188,7 @@ struct HabitsWidgetView: View {
                     .foregroundStyle(WidgetInk.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ForEach(day.shownHabits) { habit in
+                ForEach(day.shownHabits(at: now)) { habit in
                     if habit.isAuto {
                         WidgetHabitRow(habit: habit)
                     } else {
@@ -287,9 +290,10 @@ struct PetWidgetView: View {
 struct WidgetBubble: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(roundedRect: rect, cornerRadius: min(18, rect.height / 2), style: .continuous)
-        path.move(to: CGPoint(x: rect.midX - 16, y: rect.maxY - 2))
-        path.addQuadCurve(to: CGPoint(x: rect.midX - 10, y: rect.maxY + 8), control: CGPoint(x: rect.midX - 12, y: rect.maxY + 4))
-        path.addQuadCurve(to: CGPoint(x: rect.midX + 2, y: rect.maxY - 2), control: CGPoint(x: rect.midX - 2, y: rect.maxY + 5))
+        // The same way round as the cloud: drawn the other way, the overlap of the two becomes a hole.
+        path.move(to: CGPoint(x: rect.midX + 2, y: rect.maxY - 2))
+        path.addQuadCurve(to: CGPoint(x: rect.midX - 10, y: rect.maxY + 8), control: CGPoint(x: rect.midX - 2, y: rect.maxY + 5))
+        path.addQuadCurve(to: CGPoint(x: rect.midX - 16, y: rect.maxY - 2), control: CGPoint(x: rect.midX - 12, y: rect.maxY + 4))
         path.closeSubpath()
         return path
     }

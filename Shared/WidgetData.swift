@@ -21,10 +21,12 @@ struct WidgetDay: Codable, Equatable {
         var target: Int
         /// Marked by its rule (a workout, the day's spending): there is nothing to tap.
         var isAuto: Bool
+        /// When it was last marked in a widget.
+        var tappedAt: Date?
 
         var isDone: Bool { isAuto || amount >= target }
-        /// The same step as a tap in the app: one more up to the goal, then from the start.
-        var tapped: Int { amount >= target ? 0 : amount + 1 }
+        /// A tap: one more up to the goal; at the goal it takes the last one back. A widget has no «Отменить», so nothing is wiped.
+        var step: Int { amount >= target ? -1 : 1 }
     }
 
     var day: String
@@ -46,11 +48,15 @@ struct WidgetDay: Codable, Equatable {
             ?? plans.first { $0.isTask }
     }
 
-    /// Three habits fit: the first three with something left to do, so a tapped row stays where the finger was.
-    var shownHabits: [Habit] {
+    /// Three habits fit: the first three with something left to do. The three with a fresh mark wait a little,
+    /// so a second tap finds the same row under the finger.
+    func shownHabits(at now: Date) -> [Habit] {
         let pages = stride(from: 0, to: habits.count, by: 3).map { Array(habits[$0..<min($0 + 3, habits.count)]) }
-        return pages.first { $0.contains { !$0.isDone } } ?? pages.first ?? []
+        func waits(_ habit: Habit) -> Bool { habit.tappedAt.map { now < $0.addingTimeInterval(Self.hold) } ?? false }
+        return pages.first { $0.contains(where: waits) } ?? pages.first { $0.contains { !$0.isDone } } ?? pages.first ?? []
     }
+
+    static let hold: TimeInterval = 15
 
     /// The mascot's line and the place it is about.
     func phrase(at now: Date) -> (text: String, link: String, isDone: Bool) {
@@ -85,7 +91,7 @@ struct WidgetSnapshot: Codable, Equatable {
 
     /// The moments when a widget has something else to show.
     func changes(after now: Date) -> [Date] {
-        var moments = Set(days.flatMap { [$0.start, $0.end] })
+        var moments = Set(days.flatMap { [$0.start, $0.end] + $0.habits.compactMap { $0.tappedAt?.addingTimeInterval(WidgetDay.hold) } })
         for plan in days.flatMap(\.plans) {
             if let start = plan.start { moments.formUnion([start.addingTimeInterval(-Self.soon), start.addingTimeInterval(-3600), start]) }
             if let end = plan.end { moments.insert(end) }
@@ -102,6 +108,7 @@ struct WidgetSnapshot: Codable, Equatable {
             guard let d = next.days.firstIndex(where: { $0.day == tap.day }),
                   let h = next.days[d].habits.firstIndex(where: { $0.id == tap.habit }) else { continue }
             next.days[d].habits[h].amount = tap.amount
+            next.days[d].habits[h].tappedAt = tap.time
         }
         return next
     }
@@ -111,7 +118,10 @@ struct WidgetSnapshot: Codable, Equatable {
 struct WidgetTap: Codable, Equatable {
     var habit: String
     var day: String
+    /// What the widget shows after the tap.
     var amount: Int
+    /// One more or one less: what the app does with its own number, which may have changed since.
+    var step: Int
     var time: Date
 }
 
@@ -152,7 +162,7 @@ struct WidgetShelf {
     func tap(habit id: String, day: String, now: Date = Date()) throws {
         guard let habit = current()?.days.first(where: { $0.day == day })?.habits.first(where: { $0.id == id }), !habit.isAuto else { return }
         try FileManager.default.createDirectory(at: tapsURL, withIntermediateDirectories: true)
-        try JSONEncoder().encode(WidgetTap(habit: id, day: day, amount: habit.tapped, time: now))
+        try JSONEncoder().encode(WidgetTap(habit: id, day: day, amount: min(habit.amount, habit.target) + habit.step, step: habit.step, time: now))
             .write(to: tapsURL.appendingPathComponent(UUID().uuidString + ".json"), options: Self.writing)
     }
 

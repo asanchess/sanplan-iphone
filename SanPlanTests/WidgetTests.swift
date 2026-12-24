@@ -70,15 +70,19 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(DeepLinks.link(for: URL(string: day(plans: [later]).phrase(at: now).link)!), .plansDay(today))
     }
 
-    func testTappedRowStaysOnItsPlace() {
+    func testTappedRowStaysOnItsPlace() throws {
         let four = [habit("a", "1", amount: 1), habit("b", "2"), habit("c", "3", amount: 1), habit("d", "4")]
-        XCTAssertEqual(day(habits: four).shownHabits.map(\.id), ["a", "b", "c"])
-        var next = four
-        next[1].amount = 1
-        XCTAssertEqual(day(habits: next).shownHabits.map(\.id), ["d"])
-        next[3].amount = 1
-        XCTAssertEqual(day(habits: next).shownHabits.map(\.id), ["a", "b", "c"], "all done")
-        XCTAssertEqual(day().shownHabits, [])
+        func shown(_ after: TimeInterval) -> [String]? { shelf.current()?.days[0].shownHabits(at: now.addingTimeInterval(after)).map(\.id) }
+        try shelf.write(WidgetSnapshot(days: [day(habits: four)], skin: "base"))
+        XCTAssertEqual(shown(0), ["a", "b", "c"])
+        try shelf.tap(habit: "b", day: today, now: now)
+        XCTAssertEqual(shown(1), ["a", "b", "c"], "a second tap must find the same row")
+        XCTAssertEqual(shelf.current()?.changes(after: now).first, now.addingTimeInterval(WidgetDay.hold))
+        XCTAssertEqual(shown(WidgetDay.hold), ["d"])
+        try shelf.tap(habit: "d", day: today, now: now.addingTimeInterval(20))
+        XCTAssertEqual(shown(21), ["d"])
+        XCTAssertEqual(shown(60), ["a", "b", "c"], "all done")
+        XCTAssertEqual(day().shownHabits(at: now), [])
     }
 
     func testEntriesTurnOverPlansAndDays() {
@@ -94,11 +98,11 @@ final class WidgetTests: XCTestCase {
     func testTapsAreShownAtOnceAndWaitForTheApp() throws {
         try shelf.write(WidgetSnapshot(days: [day(habits: [habit("water", "Вода", amount: 1, target: 3), habit("gym", "Зал", isAuto: true)])], skin: "base"))
         for step in 0..<3 { try shelf.tap(habit: "water", day: today, now: now.addingTimeInterval(Double(step))) }
-        XCTAssertEqual(shelf.taps().map(\.tap.amount), [2, 3, 0], "to the goal, then from the start")
+        XCTAssertEqual(shelf.taps().map(\.tap.amount), [2, 3, 2], "to the goal, then the last one back")
         try shelf.tap(habit: "gym", day: today)
         try shelf.tap(habit: "nobody", day: today)
         XCTAssertEqual(shelf.taps().count, 3, "a mark by rule and a deleted habit take no taps")
-        XCTAssertEqual(shelf.current()?.days[0].habits[0].amount, 0)
+        XCTAssertEqual(shelf.current()?.days[0].habits[0].amount, 2)
         XCTAssertEqual(shelf.read()?.days[0].habits[0].amount, 1, "the app's own copy is untouched")
     }
 
@@ -121,6 +125,12 @@ final class WidgetTests: XCTestCase {
 
         WidgetBridge.takeTaps(into: store, from: shelf)
         XCTAssertEqual(store.amount(water, on: today), 2, "once")
+
+        // Taken back, marked again and taken back before the app was opened.
+        for step in 3..<6 { try shelf.tap(habit: reading.id, day: today, now: now.addingTimeInterval(Double(step))) }
+        WidgetBridge.takeTaps(into: store, from: shelf)
+        XCTAssertEqual(store.amount(reading, on: today), 0)
+        XCTAssertEqual(shelf.current()?.days[0].habits[1].amount, 0)
     }
 
     // MARK: Снимок дня
@@ -198,8 +208,8 @@ final class WidgetTests: XCTestCase {
         }
         try keep(TodayWidgetView(day: sample, now: Date()), 364, "today")
         try keep(TodayWidgetView(day: busy, now: Date()), 364, "today-busy")
-        try keep(HabitsWidgetView(day: sample), 170, "habits")
-        try keep(HabitsWidgetView(day: busy), 170, "habits-busy")
+        try keep(HabitsWidgetView(day: sample, now: Date()), 170, "habits")
+        try keep(HabitsWidgetView(day: busy, now: Date()), 170, "habits-busy")
         try keep(WidgetNote(text: "Откройте A-san: здесь появится ваш день"), 170, "note")
         try keep(PlanAddedCard(title: "Врач", when: "завтра, 10:00", day: today), 364, "siri", height: 90)
     }

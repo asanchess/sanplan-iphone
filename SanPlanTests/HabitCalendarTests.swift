@@ -88,7 +88,7 @@ final class HabitCalendarTests: XCTestCase {
         XCTAssertNil(one.restoreOffer(reading, on: "2026-11-26", today: "2026-11-28"), "that day is done")
         one.restoreStreak(reading, on: "2026-11-27", today: "2026-11-28")
         XCTAssertEqual(one.streak(for: reading, today: "2026-11-28").count, 4)
-        one.cancelRestore(reading, on: "2026-11-27")
+        one.cancelRestore(reading, on: "2026-11-27", today: "2026-11-28")
         XCTAssertEqual(one.streak(for: reading, today: "2026-11-28").count, 0)
         XCTAssertEqual(one.restoresLeft(reading, month: "2026-11"), 3, "taken back")
 
@@ -97,6 +97,13 @@ final class HabitCalendarTests: XCTestCase {
         two.restoreStreak(reading, on: "2026-11-27", today: "2026-11-28")
         XCTAssertEqual(two.streak(for: reading, today: "2026-11-28").count, 5)
         XCTAssertEqual(two.restoresLeft(reading, month: "2026-11"), 1)
+        for day in ["2026-11-26", "2026-11-27"] {
+            two.cancelRestore(reading, on: day, today: "2026-11-28")
+            XCTAssertEqual(two.restoresLeft(reading, month: "2026-11"), 3, "one tap gave both days, one tap takes both back")
+            XCTAssertEqual(two.streak(for: reading, today: "2026-11-28").count, 0)
+            two.restoreStreak(reading, on: day, today: "2026-11-28")
+            XCTAssertEqual(two.streak(for: reading, today: "2026-11-28").count, 5)
+        }
 
         XCTAssertNil(makeStore(done: ["2026-11-20"]).restoreOffer(reading, on: "2026-11-27", today: "2026-11-28"), "no streak to bring back")
     }
@@ -180,6 +187,8 @@ final class CalendarScreenTests: XCTestCase {
         let ahead = data().card("2026-11-30", filter: .all)
         XCTAssertEqual(ahead.rows.map(\.title), ["Планы", "Ноги", "Привычки"])
         XCTAssertEqual(ahead.rows.first?.value, "1 событие")
+        XCTAssertEqual([done, ahead, data().card(today, filter: .habits)].map { $0.rows.first { $0.id == "habits" }?.link }, [nil, nil, .habits],
+                       "«Привычки» shows today only")
         XCTAssertEqual(data().card("2026-11-30", filter: .workouts).rows.map(\.link), [.workout])
     }
 

@@ -271,7 +271,8 @@ struct CurrentSetCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if exercise.isTimed && !after {
-                TimeStepperRow(title: exercise.perSide == true ? "На сторону" : "Время", seconds: exercise.target, inMinutes: exercise.kind == .cardio, compact: true) { value in
+                TimeStepperRow(title: exercise.perSide == true ? "На сторону" : "Время", seconds: index == session.timedIndex ? session.timerTarget ?? exercise.target : exercise.target,
+                               inMinutes: exercise.kind == .cardio, compact: true) { value in
                     store.editSession(nil) { try WorkoutSessionEdit.updateExercise($0, index: index, targetSec: value) }
                 }
             } else {

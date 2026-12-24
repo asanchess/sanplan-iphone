@@ -61,7 +61,8 @@ struct CalendarCard: Equatable {
         let title: String
         let detail: String
         var value = ""
-        let link: DeepLink
+        /// Nil: the line has nowhere to lead.
+        let link: DeepLink?
     }
 
     struct Missed: Equatable, Identifiable {
@@ -184,7 +185,8 @@ struct CalendarData {
             detail = done.count == due.count ? "Всё сделано" : done.isEmpty ? "" : "Сделано: " + done.map(\.title).joined(separator: ", ")
         }
         let value = day > today ? ReviewFormat.plural(due.count, "привычка", "привычки", "привычек") : "\(done.count) из \(due.count)"
-        return CalendarCard.Row(id: "habits", section: .habits, title: "Привычки", detail: detail, value: value, link: .habits)
+        // «Привычки» always shows today, so only today's line opens it.
+        return CalendarCard.Row(id: "habits", section: .habits, title: "Привычки", detail: detail, value: value, link: day == today ? .habits : nil)
     }
 
     private func missed(on day: String) -> [CalendarCard.Missed] {
@@ -489,9 +491,16 @@ struct CalendarScreen: View {
                     .padding(.vertical, 6)
             }
             ForEach(card.rows) { row in
-                CalendarRow(row: row) {
-                    DeepLinks.shared.open(row.link)
-                    dismiss()
+                if let link = row.link {
+                    Button {
+                        DeepLinks.shared.open(link)
+                        dismiss()
+                    } label: { CalendarRow(row: row) }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint("Открыть")
+                } else {
+                    CalendarRow(row: row).accessibilityElement(children: .combine)
                 }
             }
             ForEach(card.missed) { item in
@@ -507,7 +516,7 @@ struct CalendarScreen: View {
         withAnimation(DS.Motion.quick) {
             if ScreenshotRoute.demoData { demoRestored.toggle(); return }
             guard let habit = habits.habits.first(where: { $0.id == item.id }) else { return }
-            if item.isRestored { habits.cancelRestore(habit, on: chosen) } else { habits.restoreStreak(habit, on: chosen, today: today) }
+            if item.isRestored { habits.cancelRestore(habit, on: chosen, today: today) } else { habits.restoreStreak(habit, on: chosen, today: today) }
         }
     }
 }
@@ -602,43 +611,39 @@ private struct CalendarCell: View {
 
 private struct CalendarRow: View {
     let row: CalendarCard.Row
-    let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                IconTile(icon: row.section.icon, color: row.section.color, size: 36)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title)
-                        .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .lineLimit(1)
-                    if !row.detail.isEmpty {
-                        Text(row.detail)
-                            .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
+        HStack(spacing: 10) {
+            IconTile(icon: row.section.icon, color: row.section.color, size: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .font(DS.Fonts.text(15, .semibold, relativeTo: .subheadline))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(1)
+                if !row.detail.isEmpty {
+                    Text(row.detail)
+                        .font(DS.Fonts.text(13, .regular, relativeTo: .footnote))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !row.value.isEmpty {
-                    Text(row.value)
-                        .font(DS.Fonts.text(14, .bold, relativeTo: .footnote))
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .lineLimit(1)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .accessibilityHidden(true)
             }
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !row.value.isEmpty {
+                Text(row.value)
+                    .font(DS.Fonts.text(14, .bold, relativeTo: .footnote))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(1)
+            }
+            // Keeps its place without a link, so the numbers stay in one column.
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(DS.Colors.textSecondary)
+                .opacity(row.link == nil ? 0 : 1)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Открыть")
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 }
 
@@ -717,7 +722,7 @@ enum CalendarDemo {
         let rows = [
             CalendarCard.Row(id: "plans", section: .plans, title: "Планы", detail: "Не сделано: Забрать посылку", value: "3 из 4", link: .plansDay(day)),
             CalendarCard.Row(id: "demo", section: .workouts, title: "Спина и бицепс", detail: "16 подходов", value: "48 мин", link: .workoutHistory(.month)),
-            CalendarCard.Row(id: "habits", section: .habits, title: "Привычки", detail: "Сделано: Чтение, Без сладкого", value: "2 из 3", link: .habits),
+            CalendarCard.Row(id: "habits", section: .habits, title: "Привычки", detail: "Сделано: Чтение, Без сладкого", value: "2 из 3", link: day == today ? .habits : nil),
         ]
         let missed = day == HabitCalendar.previous(today) && (filter == .all || filter == .habits)
         return CalendarCard(

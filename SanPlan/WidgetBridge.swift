@@ -34,8 +34,7 @@ enum WidgetBridge {
         for (url, tap) in taps {
             if let habit = habits.habits.first(where: { $0.id == tap.habit }) {
                 // A glass of water is one more, not the number the widget knew: another device may have added its own.
-                let adds = habit.target.isCountable && tap.amount > 0
-                habits.setAmount(habit, on: tap.day, amount: adds ? min(habit.target.amount, habits.amount(habit, on: tap.day) + 1) : tap.amount)
+                habits.setAmount(habit, on: tap.day, amount: min(max(habits.amount(habit, on: tap.day) + tap.step, 0), habit.target.amount))
             }
             shelf.remove(url)
         }

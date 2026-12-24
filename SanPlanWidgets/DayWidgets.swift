@@ -71,7 +71,7 @@ struct TodayWidget: Widget {
 struct HabitsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "habits", provider: DayProvider()) { entry in
-            DayWidgetBody(entry: entry) { HabitsWidgetView(day: $0) }
+            DayWidgetBody(entry: entry) { HabitsWidgetView(day: $0, now: entry.date) }
                 .widgetURL(URL(string: "arna://habits"))
         }
         .configurationDisplayName("Привычки")
