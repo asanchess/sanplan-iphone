@@ -165,6 +165,18 @@ struct NoteRichEditor: UIViewRepresentable {
 
         // MARK: Text ↔ screen
 
+        /// The characters of `attributed`, without drawing circles and photos: compared at every letter.
+        private func shown(_ lines: [NoteLine]) -> String {
+            lines.map { line -> String in
+                switch line.style {
+                case .check: return "\u{FFFC} " + line.body
+                case .heading: return line.body
+                case .plain where NotePhotos.id(in: line.body) != nil: return "\u{FFFC}"
+                default: return NoteLists.marker(line.style) + line.body
+                }
+            }.joined(separator: "\n")
+        }
+
         private func attributed(_ lines: [NoteLine]) -> NSAttributedString {
             let out = NSMutableAttributedString()
             for (index, line) in lines.enumerated() {
@@ -472,7 +484,7 @@ struct NoteRichEditor: UIViewRepresentable {
                     at.line += split.lines.count - 1
                 }
             }
-            if attributed(lines).string != textView.textStorage.string {
+            if shown(lines) != textView.textStorage.string {
                 // A marker typed by hand («# », «- [ ] ») turns into a heading or a circle.
                 render(lines, cursor: at)
             } else {

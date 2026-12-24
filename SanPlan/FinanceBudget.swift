@@ -326,7 +326,7 @@ public enum LedgerKind: String, CaseIterable {
     case all, expense, income, transfer
 }
 
-public struct LedgerFilter: Equatable {
+public struct LedgerFilter: Hashable {
     /// «yyyy-MM»; nil means all time.
     public var month: String?
     /// One of `FinanceBudgeting.ledgerSources`.

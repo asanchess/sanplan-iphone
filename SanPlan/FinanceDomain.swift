@@ -811,6 +811,7 @@ public func commitFinance(
                 if updated.outsideMinor == nil { updated.outsideMinor = old.outsideMinor }
                 if updated.dueDate == nil { updated.dueDate = old.dueDate }
                 if updated.note == nil { updated.note = old.note }
+                if updated.items == nil { updated.items = old.items }
                 nextRecords[idx] = updated
                 continue
             }

@@ -745,6 +745,7 @@ final class FinanceBudgetTests: XCTestCase {
         var state = try FinanceBudgeting.setAside(november(), amountMinor: 30_000_00, goalId: "cushion", place: .outside)
         let i = try XCTUnwrap(state.records.firstIndex { $0.id == "cushion" })
         state.records[i].note = "наличные дома"
+        state.records[i].items = [EnvelopeItem(id: "i1", title: "Билеты", amountMinor: 50_000_00)]
         let draft = FinanceDraft(kind: "goal", title: "подушка", amountMinor: 600_000_00, savedMinor: 80_000_00)
         state = try commitFinance(state: state, drafts: [draft], batchId: "phrase", nowDate: "2026-11-10")
         let cushion = try XCTUnwrap(state.records.first { $0.id == "cushion" })
@@ -752,6 +753,7 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertEqual(cushion.amountMinor, 600_000_00)
         XCTAssertEqual(cushion.outsideMinor, 30_000_00)
         XCTAssertEqual(cushion.note, "наличные дома")
+        XCTAssertEqual(cushion.items?.map(\.title), ["Билеты"])
         XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, 250_000_00)
     }
 

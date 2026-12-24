@@ -4,7 +4,7 @@ import CryptoKit
 
 @MainActor
 public final class FinanceStore: ObservableObject {
-    @Published public private(set) var state: FinanceState = emptyFinance()
+    @Published public private(set) var state: FinanceState = emptyFinance() { didSet { ledgers = [:]; snapshots = [:] } }
     @Published public private(set) var summary: FinanceSummary? = nil
     @Published public var notice: String? = nil
     @Published public var isBusy: Bool = false
@@ -102,9 +102,10 @@ public final class FinanceStore: ObservableObject {
     public func attach(collection: VaultCollection<FinancePayload>) {
         detach()
         self.collection = collection
-        collectionObserver = collection.objectWillChange.sink { [weak self] _ in
-            Task { @MainActor in self?.collectionChanged() }
-        }
+        // One rebuild for all the changes of a moment, and none for a sync that brought nothing.
+        collectionObserver = collection.$all.combineLatest(collection.$hasSynced)
+            .debounce(for: .milliseconds(0), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.collectionChanged() }
         Task { await self.moveToCollectionIfNeeded() }
     }
 
@@ -329,8 +330,9 @@ public final class FinanceStore: ObservableObject {
                 notice = nil
                 return
             }
+            let before = local
             local = state
-            do { try writeToCollection(local, collection) } catch {
+            do { try writeToCollection(local, collection, previous: before) } catch {
                 storage = .local
                 return
             }
@@ -371,9 +373,14 @@ public final class FinanceStore: ObservableObject {
         s.records.isEmpty && (s.imports ?? []).isEmpty && s.budget == nil && (s.merchantCategories ?? [:]).isEmpty && s.ledger == nil
     }
 
-    /// Writes the difference between the collection and `next`.
-    private func writeToCollection(_ next: FinanceState, _ collection: VaultCollection<FinancePayload>) throws {
-        let plan = FinanceCloud.plan(existing: FinanceCloud.existing(collection.items), state: next)
+    /// Writes the difference between the collection and `next`. With `previous`, removes only what this phone itself
+    /// dropped: a record that just came from the website and is not in `state` yet must survive, as on the site.
+    private func writeToCollection(_ next: FinanceState, _ collection: VaultCollection<FinancePayload>, previous: FinanceState? = nil) throws {
+        var plan = FinanceCloud.plan(existing: FinanceCloud.existing(collection.items), state: next)
+        if let previous, !plan.removes.isEmpty {
+            let known = Set(FinanceCloud.entries(previous, updatedAt: 0).map(\.id))
+            plan.removes.removeAll { !known.contains($0) }
+        }
         try collection.batch {
             for entry in plan.puts {
                 guard collection.put(entry.id, entry.data) != nil else {
@@ -382,6 +389,28 @@ public final class FinanceStore: ObservableObject {
             }
             for id in plan.removes { _ = collection.remove(id) }
         }
+    }
+
+    // MARK: - Figures for the screens
+
+    /// Worked out once per change of the records: the screens ask at every redraw, and a year of operations is thousands of lines.
+    private var ledgers: [LedgerFilter: [LedgerDay]] = [:]
+    private var snapshots: [String: BudgetSnapshot] = [:]
+
+    func ledger(_ filter: LedgerFilter) -> [LedgerDay] {
+        if let known = ledgers[filter] { return known }
+        // Every letter of a search is its own filter.
+        if ledgers.count >= 8 { ledgers = [:] }
+        let days = FinanceBudgeting.ledger(state, filter: filter)
+        ledgers[filter] = days
+        return days
+    }
+
+    func snapshot(today: String) -> BudgetSnapshot? {
+        if let known = snapshots[today] { return known }
+        let made = try? FinanceBudgeting.snapshot(state, today: today)
+        snapshots[today] = made
+        return made
     }
 
     // MARK: - State Management
@@ -438,7 +467,7 @@ public final class FinanceStore: ObservableObject {
         // While the move runs, edits go to the phone's file below; the move uploads them before removing it.
         if storage == .cloud, let collection, collection.isAvailable {
             let clean = try validateFinance(newState)
-            try writeToCollection(clean, collection)
+            try writeToCollection(clean, collection, previous: state)
             self.state = clean
             refreshSummary(today: today)
             self.notice = nil

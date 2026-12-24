@@ -229,6 +229,10 @@ public enum WorkoutActiveSync {
         lastSynced: WorkoutSessionState?,
         changedAt: Int64
     ) -> Action {
+        // A rest that runs out by itself does so on every device alike: it is not an edit to send or to defend.
+        var local = local
+        if let now = local, let lastSynced,
+           (try? WorkoutDomain.workoutCommand(state: lastSynced, command: .tick(), now: now.lastNow)) == now { local = lastSynced }
         let localFresh = max(changedAt, local?.lastNow ?? 0)
         if let remote, !remote.deleted, let payload = remote.data?.active {
             let state = payload.session

@@ -209,9 +209,9 @@ public final class HabitStore: ObservableObject {
     public func attach(collection: VaultCollection<HabitPayload>) {
         detach()
         self.collection = collection
-        collectionObserver = collection.objectWillChange.sink { [weak self] _ in
-            Task { @MainActor in self?.collectionChanged() }
-        }
+        // One rebuild for all the changes of a moment, and none for a sync that brought nothing.
+        collectionObserver = collection.$all.debounce(for: .milliseconds(0), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.collectionChanged() }
         // A move that stopped for lack of a connection tries again when the app is back in front, as money does.
         foregroundObserver = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in Task { @MainActor in await self?.moveToCollectionIfNeeded() } }

@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 import CryptoKit
 @testable import SanPlan
 
@@ -122,6 +123,26 @@ final class VaultCollectionTests: XCTestCase {
         XCTAssertEqual(server.records.count, 2)
         XCTAssertEqual(a.importMany(local).skipped, 2, "second run uploads nothing")
         XCTAssertEqual(a.pendingCount, 0)
+    }
+
+    /// Every published change redraws the screens: many new records come as one, and a sync that brings nothing as none.
+    func testASyncPublishesOnceAndOnlyWhenSomethingCame() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        let a = store(folder: "a"), b = store(folder: "b")
+        a.attach(account: "acc1", key: key, transport: server)
+        for i in 0..<5 { a.put("lift-000\(i)", Lift(title: "Жим", weight: 60 + i, reps: 5)) }
+        let uploaded = await a.whenSynced()
+        XCTAssertTrue(uploaded)
+
+        b.attach(account: "acc1", key: key, transport: server)
+        var published = 0
+        let watch = b.$all.dropFirst().sink { _ in published += 1 }
+        await b.sync()
+        XCTAssertEqual(b.items.count, 5)
+        XCTAssertEqual(published, 1)
+        await b.sync()
+        XCTAssertEqual(published, 1, "nothing new, nothing to redraw")
+        watch.cancel()
     }
 
     /// A launch asks only for what changed since the saved place; an hour after the last full list everything comes again.

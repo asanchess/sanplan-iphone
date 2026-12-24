@@ -220,9 +220,14 @@ final class WorkoutVaultTests: XCTestCase {
 
         // Другое устройство: свой план и идущая тренировка; после первой синхронизации план берётся с сервера.
         let other = FileManager.default.temporaryDirectory.appendingPathComponent("workout-vault-b-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: other) }
+        let otherSuite = suiteName + "-b"
+        let otherDefaults = try XCTUnwrap(UserDefaults(suiteName: otherSuite))
+        defer {
+            try? FileManager.default.removeItem(at: other)
+            otherDefaults.removePersistentDomain(forName: otherSuite)
+        }
         let second = WorkoutStore(restAlarm: RestAlarmCoordinator(service: FakeRestAlarmService()),
-                                  baseDirectory: other, owner: .account(email), defaults: defaults)
+                                  baseDirectory: other, owner: .account(email), defaults: otherDefaults)
         let mine = plan("Руки", exercise: "Бицепс")
         second.setTrainingPlan(mine)
         second.startWorkout(day: mine.days[0])
@@ -238,6 +243,57 @@ final class WorkoutVaultTests: XCTestCase {
         let backup = other.appendingPathComponent("ARNA")
         let found = try FileManager.default.subpathsOfDirectory(atPath: backup.path).contains { $0.hasSuffix(WorkoutStore.programBackupFile) }
         XCTAssertTrue(found, "локальный план сохранён копией")
+    }
+
+    // MARK: - Зал без связи и перезапуск
+
+    /// A store synced with the account, then closed: the next `store()` is the same phone after a restart.
+    private func syncedThenClosed(_ server: MemoryVaultTransport, _ key: SymmetricKey, _ change: (WorkoutStore) -> Void = { _ in }) async {
+        let first = store()
+        first.setTrainingPlan(plan("Ноги"))
+        let c = collection(folder: "phone")
+        c.attach(account: email, key: key, transport: server)
+        first.attachVault(c, account: email, autoMigrate: false)
+        await waitUntil { first.programReconciled }
+        change(first)
+        let synced = await c.whenSynced()
+        XCTAssertTrue(synced)
+        first.detachVault()
+        c.detach()
+        // The next edit gets a later time than what the account holds.
+        try? await Task.sleep(nanoseconds: 5_000_000)
+    }
+
+    func testAPlanEditedOfflineIsNotRolledBackAfterARestart() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        await syncedThenClosed(server, key)
+        let again = store()
+        again.updateProgram(label: nil) { var p = $0; p.days[0].title = "Спина"; return p }
+        let c = collection(folder: "phone")
+        c.attach(account: email, key: key, transport: server)
+        again.attachVault(c, account: email, autoMigrate: false)
+        await waitUntil { again.programReconciled }
+        XCTAssertEqual(again.program.days.first?.title, "Спина")
+        XCTAssertEqual(c.item(WorkoutVaultMigration.programID)?.data?.program?.days.first?.title, "Спина")
+    }
+
+    func testAWorkoutFinishedOfflineDoesNotComeBackAfterARestart() async throws {
+        let key = SymmetricKey(size: .bits256), server = MemoryVaultTransport()
+        await syncedThenClosed(server, key) { $0.startWorkout(day: self.plan("Ноги").days[0]) }
+        let again = store()
+        XCTAssertNotNil(again.activeSession)
+        again.dispatch(command: .startNow())
+        again.dispatch(command: .startRest())
+        again.dispatch(command: .finish())
+        again.discardWorkout()
+        XCTAssertEqual(again.records.count, 1)
+        let c = collection(folder: "phone")
+        c.attach(account: email, key: key, transport: server)
+        again.attachVault(c, account: email, autoMigrate: false)
+        await waitUntil { c.all[WorkoutVaultMigration.activeID]?.deleted == true }
+        XCTAssertEqual(c.all[WorkoutVaultMigration.activeID]?.deleted, true)
+        XCTAssertNil(again.activeSession)
+        XCTAssertEqual(again.records.count, 1)
     }
 
     // MARK: - Идущая тренировка и настройки
@@ -266,7 +322,7 @@ final class WorkoutVaultTests: XCTestCase {
         XCTAssertEqual(sound, SettingsPayload(restSound: false))
     }
 
-    func testActiveSyncDecisions() {
+    func testActiveSyncDecisions() throws {
         let local = session(lastNow: 10_000)
         let newer = session(phase: .resting, lastNow: 20_000)
         // Своё свежее состояние уходит в аккаунт, пока записи нет.
@@ -285,6 +341,12 @@ final class WorkoutVaultTests: XCTestCase {
         let tomb = VaultItem<WorkoutVaultEntry>(id: WorkoutVaultMigration.activeID, updatedAt: 30_000, deleted: true, data: nil)
         XCTAssertEqual(WorkoutActiveSync.decide(remote: tomb, local: local, lastSynced: local, changedAt: 10_000), .clearLocal)
         XCTAssertEqual(WorkoutActiveSync.decide(remote: tomb, local: session(phase: .complete), lastSynced: nil, changedAt: 10_000), .none)
+        // Отдых, который кончился сам, — не правка: он не отправляется и не спорит с тем, что сделано на другом устройстве.
+        let resting = try WorkoutDomain.workoutCommand(state: local, command: .startRest(), now: 11_000)
+        let over = try WorkoutDomain.workoutCommand(state: resting, command: .tick(), now: 300_000)
+        XCTAssertEqual(over.phase, .alerting)
+        XCTAssertEqual(WorkoutActiveSync.decide(remote: remote(resting, at: 11_000), local: over, lastSynced: resting, changedAt: 11_000), .none)
+        XCTAssertEqual(WorkoutActiveSync.decide(remote: remote(newer, at: 20_000), local: over, lastSynced: resting, changedAt: 11_000), .apply(newer))
         // Тренировка, начатая после надгробия, им не стирается.
         XCTAssertEqual(WorkoutActiveSync.decide(remote: tomb, local: session(lastNow: 40_000), lastSynced: nil, changedAt: 0), .push)
     }

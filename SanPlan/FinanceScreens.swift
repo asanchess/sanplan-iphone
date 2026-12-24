@@ -90,7 +90,7 @@ public struct FinanceScreen: View {
 
     /// «декабрь · +28 180 ₸»: what came minus what went this month.
     private var moneyKicker: String {
-        let sums = FinanceBudgeting.ledgerTotals(FinanceBudgeting.ledger(store.state, filter: LedgerFilter(month: currentMonthString)))
+        let sums = FinanceBudgeting.ledgerTotals(store.ledger(LedgerFilter(month: currentMonthString)))
         let name = FinanceText.monthName(currentMonthString)
         guard sums.count > 0 else { return name }
         return name + " · " + FinanceText.signed(sums.incomeMinor - sums.expenseMinor)
@@ -118,7 +118,7 @@ public struct FinanceScreen: View {
     private var isEmpty: Bool { store.state.records.isEmpty && store.state.accountList.isEmpty }
 
     private func snapshot() -> BudgetSnapshot? {
-        isEmpty ? nil : try? FinanceBudgeting.snapshot(store.state, today: todayString)
+        isEmpty ? nil : store.snapshot(today: todayString)
     }
 
     public var body: some View {

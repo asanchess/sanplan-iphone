@@ -78,6 +78,9 @@ jobs:
             for f in SanPlanTests/Fixtures/real/*.pdf.enc; do
               openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out "$dir/$(basename "$f" .enc)" -pass env:KEY
             done
+            for f in SanPlanTests/Fixtures/*.txt.enc; do
+              openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out "${f%.enc}" -pass env:KEY
+            done
           fi
           echo "TEST_RUNNER_STATEMENTS_DIR=$dir" >> "$GITHUB_ENV"
       - name: Compile device app and run simulator tests

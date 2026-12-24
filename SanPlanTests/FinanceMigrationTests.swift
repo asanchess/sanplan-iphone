@@ -88,6 +88,29 @@ final class FinanceMigrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    /// The website adds a record while the phone is saving another change: the phone has not read it yet, and must not
+    /// take it for one of its own deletions. The figures of the screens follow every change.
+    func testASaveDoesNotDeleteARecordThePhoneHasNotReadYet() async throws {
+        let store = FinanceStore(owner: .account(email), baseDirectory: base)
+        let server = MemoryVaultTransport(), key = SymmetricKey(size: .bits256)
+        let c = collection(server, key)
+        await c.sync()
+        store.attach(collection: c)
+        for _ in 0..<100 where store.storage != .cloud { try await Task.sleep(for: .milliseconds(20)) }
+        let november = LedgerFilter(month: "2026-11")
+        XCTAssertEqual(store.ledger(november).flatMap(\.entries).count, 2)
+
+        let site = FinanceCloud.collectionID(forLocal: "site-rec-0009")
+        c.put(site, FinancePayload(k: "rec", seq: 99, record: FinanceRecord(id: "site-rec-0009", kind: "expense", title: "Обед", amountMinor: 900_00, date: "2026-11-11", category: "Кафе")))
+        try store.remove(recordId: "old-rec-0001", today: "2026-11-12")
+        XCTAssertNotNil(c.item(site), "added on the website a moment ago")
+        XCTAssertNil(c.item(FinanceCloud.collectionID(forLocal: "old-rec-0001")), "deleted here")
+        XCTAssertEqual(store.ledger(november).flatMap(\.entries).map(\.id), ["old-rec-0002"])
+
+        for _ in 0..<100 where store.state.records.count != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(Set(store.ledger(november).flatMap(\.entries).map(\.id)), ["old-rec-0002", "site-rec-0009"])
+    }
+
     func testSigningOutDuringTheMoveKeepsTheFile() async throws {
         let store = FinanceStore(owner: .account(email), baseDirectory: base)
         let server = MemoryVaultTransport(), key = SymmetricKey(size: .bits256)

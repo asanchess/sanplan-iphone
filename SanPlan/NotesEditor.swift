@@ -3,7 +3,7 @@ import PhotosUI
 
 /// One note, drawn in the canvas style of «Заметки». One live editor, like the iPhone: circles tick with a tap
 /// (no keyboard), the keyboard bar adds lists and a heading, its «Готово» saves and puts the keyboard away.
-/// Edits also save as you type (encrypted on the phone); «<» leaves the note.
+/// Edits also save at every pause in typing (encrypted on the phone); «<» leaves the note.
 struct NoteEditorView: View {
     @ObservedObject var store: NotesStore
     let noteID: String
@@ -89,11 +89,7 @@ struct NoteEditorView: View {
                 }
             }
         }
-        .onChange(of: text) { _, value in
-            // Emptied text deletes the note only on «Готово» or when leaving, not mid-edit.
-            guard note != nil, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            store.update(noteID, text: value)
-        }
+        .modifier(NoteAutosave(text: text, focused: focused, save: save))
         .onChange(of: note?.text) { old, value in
             // Sync from another device while the note is open. In a focused editor it lands only when nothing
             // typed here is unsaved; otherwise the local text wins.
@@ -104,6 +100,12 @@ struct NoteEditorView: View {
             if let barTools, keyboardBar?.tools === barTools { keyboardBar?.tools = nil }
             store.update(noteID, text: editor.currentText ?? text)
         }
+    }
+
+    private func save() {
+        // Emptied text deletes the note only on «Готово» or when leaving, not mid-edit.
+        guard loaded, note != nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        store.update(noteID, text: text)
     }
 
     /// Lists and heading on the keyboard bar; «Готово» saves.
@@ -190,6 +192,25 @@ struct NoteEditorView: View {
                 .padding(.bottom, DS.Metrics.spacing12)
             }
         }
+    }
+}
+
+/// Saving encrypts the note, writes the file and redraws the list, so while typing it waits for a pause.
+/// A tick (no keyboard), the end of typing and leaving the app save at once.
+private struct NoteAutosave: ViewModifier {
+    let text: String
+    let focused: Bool
+    let save: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: text) { _, _ in if !focused { save() } }
+            .onChange(of: focused) { _, typing in if !typing { save() } }
+            .task(id: text) {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { save() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in save() }
     }
 }
 

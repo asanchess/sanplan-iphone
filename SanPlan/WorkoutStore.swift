@@ -67,6 +67,15 @@ public final class WorkoutStore: ObservableObject {
     /// Программа сверена с сервером после первой синхронизации; до этого локальные правки программы не выгружаются.
     private(set) var programReconciled = false
     private var programReconcileRunning = false
+    /// When the plan was last edited here (ms). 0 until this phone has met the account's plan once: before that the account wins.
+    private var programEditedAt: Int64 {
+        get { Int64(defaults.integer(forKey: programEditedKey)) }
+        set { defaults.set(Int(newValue), forKey: programEditedKey) }
+    }
+    private var programEditedKey: String {
+        guard case .account(let folder) = location else { return "workout.programEditedAt" }
+        return "workout.programEditedAt.\(folder)"
+    }
     /// Состояние идущей тренировки, которым устройство последний раз обменялось с аккаунтом, и когда (мс).
     private var activeSynced: WorkoutSessionState?
     private var activeChangedAt: Int64 = 0
@@ -337,6 +346,9 @@ public final class WorkoutStore: ObservableObject {
     }
 
     private func persist(since before: Snapshot) {
+        if programEditedAt > 0, training.map(WorkoutProgramPayload.init) != before.training.map(WorkoutProgramPayload.init) {
+            programEditedAt = Self.nowMs()
+        }
         if training != before.training || activeSession != before.session {
             saveTraining()
         }
@@ -381,9 +393,8 @@ public final class WorkoutStore: ObservableObject {
         guard case .account(let folder) = location, folder == FinanceStore.accountFolderName(account) else { return }
         vault = collection
         ensureBackup()
-        vaultObservation = collection.objectWillChange.sink { [weak self] _ in
-            Task { @MainActor in self?.vaultChanged(autoMigrate: autoMigrate) }
-        }
+        vaultObservation = collection.objectWillChange.debounce(for: .milliseconds(0), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.vaultChanged(autoMigrate: autoMigrate) }
         vaultChanged(autoMigrate: autoMigrate)
         reconcileProgramAfterSync(collection)
     }
@@ -475,16 +486,17 @@ public final class WorkoutStore: ObservableObject {
             guard self.vault === collection, collection.syncState == .idle, !self.isUnavailable else { return }
             self.mergeProgram(collection)
             self.programReconciled = true
+            self.programEditedAt = max(self.programEditedAt, 1)
             self.pushProgram()
             self.syncActive()
         }
     }
 
-    /// Программа из коллекции главнее. Если локальная была другой, её копия остаётся в файле рядом (один раз).
+    /// Программа из коллекции главнее, кроме правки, сделанной здесь позже неё (зал без связи): та уйдёт в аккаунт. Если локальная была другой, её копия остаётся в файле рядом (один раз).
     /// Идущая тренировка не меняется.
     private func mergeProgram(_ vault: VaultCollection<WorkoutVaultEntry>) {
-        guard case .program(let remote)? = vault.item(WorkoutVaultMigration.programID)?.data,
-              !WorkoutVaultMigration.same(training, remote) else { return }
+        guard let item = vault.item(WorkoutVaultMigration.programID), case .program(let remote)? = item.data,
+              item.updatedAt >= programEditedAt, !WorkoutVaultMigration.same(training, remote) else { return }
         if !programReconciled, let local = training, !local.days.isEmpty, let directory {
             let url = directory.appendingPathComponent(Self.programBackupFile)
             if !fileManager.fileExists(atPath: url.path) { write(local, to: url, what: "копию плана") }
@@ -518,6 +530,12 @@ public final class WorkoutStore: ObservableObject {
         if activeSession == nil, !remoteLive { activeSynced = nil }
         if let item, !item.deleted, let payload = item.data?.active, payload.session == activeSession, activeSynced != payload.session {
             activeSynced = payload.session
+        }
+        // Finished here without a connection, and the app restarted since: the account still shows it running.
+        if activeSession == nil, let item, let running = item.data?.active?.session, !item.deleted, running.phase != .complete,
+           history.records.contains(where: { $0.id == running.recordId && $0.endedAt >= item.updatedAt }) {
+            vault.remove(WorkoutVaultMigration.activeID)
+            return
         }
         switch WorkoutActiveSync.decide(remote: item, local: activeSession, lastSynced: activeSynced, changedAt: activeChangedAt) {
         case .none:

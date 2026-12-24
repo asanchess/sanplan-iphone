@@ -21,7 +21,7 @@ struct MoneyOperationsTab: View {
     private static let page = 30
 
     var body: some View {
-        let days = FinanceBudgeting.ledger(store.state, filter: filter)
+        let days = store.ledger(filter)
         let count = days.reduce(0) { $0 + $1.entries.count }
         VStack(alignment: .leading, spacing: DS.Metrics.blockGap) {
             totals(days)
@@ -62,7 +62,7 @@ struct MoneyOperationsTab: View {
         // The chips below pick what is listed; the two sums stay the whole period's.
         var all = filter
         all.kind = .all
-        let sums = FinanceBudgeting.ledgerTotals(filter.kind == .all ? days : FinanceBudgeting.ledger(store.state, filter: all))
+        let sums = FinanceBudgeting.ledgerTotals(filter.kind == .all ? days : store.ledger(all))
         return HStack(spacing: DS.Metrics.blockGap) {
             totalTile("Пришло", icon: "arrow.down", color: DS.Colors.money, minor: sums.incomeMinor)
             totalTile("Ушло", icon: "arrow.up", color: DS.Colors.workout, minor: sums.expenseMinor)

@@ -13,6 +13,7 @@ struct WorkoutBuilderView: View {
     @State private var renaming: RenameTarget?
     @State private var renameText = ""
     @State private var titleDraft = ""
+    @State private var beforeMove: (from: Int, days: [WorkoutDayPlan])?
     /// Exercises start folded: number, name and chevron. A tap opens the steppers.
     @State private var expanded: Set<String> = []
     /// The exercise being dragged (by ≡ or a long press on its head), how far, and the cards' frames.
@@ -99,6 +100,12 @@ struct WorkoutBuilderView: View {
         .onChange(of: weekday) { _, _ in
             titleDraft = day?.title ?? ""
             expanded = []
+        }
+        .onChange(of: store.program.days) { _, days in
+            // «Отменить» put the training back on its old weekday: the screen goes with it.
+            guard let move = beforeMove, days == move.days else { return }
+            beforeMove = nil
+            weekday = move.from
         }
         .onChange(of: dayKey) { old, new in
             // The day under the pencil is the one being edited, whatever the date.
@@ -210,6 +217,7 @@ struct WorkoutBuilderView: View {
                         let other = WorkoutProgram.day(store.program, weekday: value)
                         Button(other.map { "\(Self.fullNames[value - 1]): поменять с «\(WorkoutDayNames.title($0))»" } ?? Self.fullNames[value - 1]) {
                             let from = weekday
+                            beforeMove = (from, store.program.days)
                             store.updateProgram(label: "Тренировка перенесена") { WorkoutProgram.moveDay($0, from: from, to: value) }
                             weekday = value
                         }

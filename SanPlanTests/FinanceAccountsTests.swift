@@ -1,8 +1,8 @@
 import XCTest
 @testable import SanPlan
 
-/// Money by account (docs/finance/ACCOUNTS-SPEC-2026-11-27.md §10). The fixtures are real statements with every
-/// name and number replaced and every amount doubled, so Halyk's 200 ₸ fee reads as 400 ₸ in them.
+/// Money by account (docs/finance/ACCOUNTS-SPEC-2026-11-27.md §10). The statement fixtures are kept encrypted;
+/// the cloud build opens them before the tests, and without them these tests are skipped.
 final class FinanceAccountsTests: XCTestCase {
     private let fees = FinanceLedger.feeTable
     private let version = FinanceLedger.parserVersion
@@ -22,6 +22,7 @@ final class FinanceAccountsTests: XCTestCase {
 
     private func fixture(_ name: String) throws -> ParsedStatement {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).txt")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "statement fixtures are encrypted")
         return try BankStatementParser.parse(String(contentsOf: url, encoding: .utf8))
     }
 

@@ -276,7 +276,11 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     public func syncNow() { scheduleSync(after: .zero) }
 
     /// The counter stayed ahead of every record we received (a write that lost its conflict): stop waiting for it.
-    public func advanceCursor(to stamp: Int) { syncCursor = max(syncCursor, stamp) }
+    public func advanceCursor(to stamp: Int) {
+        guard stamp > syncCursor else { return }
+        syncCursor = stamp
+        savePlace()
+    }
 
     private func scheduleSync(after delay: Duration) {
         guard transport != nil else { return }
@@ -313,7 +317,7 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
                 try await pull(key: key, transport: transport, generation: started)
             } while syncAgain && generation == started
             guard generation == started else { return }
-            hasSynced = true
+            if !hasSynced { hasSynced = true }
             if refused.contains(where: { cache[$0.key]?.dirty == true && cache[$0.key]?.c == $0.value }) {
                 syncState = .offline(refusedMessage)
                 answerWaiters(false)
@@ -416,18 +420,25 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
         guard generation == started else { return }
         var unreadable = 0
         var highest = syncCursor
+        var fresh = all
+        var changed = false
         for record in listing.records {
             if let seq = record.seq { highest = max(highest, seq) }
             if let local = cache[record.id], local.dirty || local.revision >= record.revision { continue }
             guard let item = try? open(id: record.id, c: record.c, key: key) else { unreadable += 1; continue }
             cache[record.id] = CacheEntry(revision: record.revision, c: record.c, dirty: false)
-            all[record.id] = item
+            fresh[record.id] = item
+            changed = true
         }
+        // Published once: every change makes the stores rebuild and the screens redraw.
+        if changed { all = fresh }
+        let moved = highest != syncCursor
         syncCursor = highest
         if full { fullListAt = now() }
         // A partial answer says nothing about records already counted as unreadable.
-        if full { unreadableCount = unreadable } else { unreadableCount += unreadable }
-        saveCache()
+        let missing = full ? unreadable : unreadableCount + unreadable
+        if missing != unreadableCount { unreadableCount = missing }
+        if changed { saveCache() } else if moved || full { savePlace() }
     }
 
     // MARK: Encryption and disk
@@ -471,8 +482,12 @@ public final class VaultCollection<Payload: Codable & Equatable & Sendable>: Obs
     private func saveCache() {
         guard let fileURL, let data = try? JSONEncoder().encode(cache) else { return }
         try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        // Written after the cache, so the place never runs ahead of what is saved. Not past records this key could
-        // not open: after a key change they have to come again.
+        // Written after the cache, so the place never runs ahead of what is saved.
+        savePlace()
+    }
+
+    /// Not past records this key could not open: after a key change they have to come again.
+    private func savePlace() {
         guard let cursorURL, let place = try? JSONEncoder().encode(SavedCursor(cursor: unreadableCount == 0 ? syncCursor : 0, fullListAt: fullListAt)) else { return }
         try? place.write(to: cursorURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
