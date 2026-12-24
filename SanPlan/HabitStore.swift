@@ -9,6 +9,8 @@ public final class HabitStore: ObservableObject {
     @Published public private(set) var habits: [Habit] = []
     /// habitId → день → количество.
     @Published public private(set) var marks: [String: [String: Int]] = [:]
+    /// habitId → дни «серия восстановлена».
+    @Published public private(set) var freezes: [String: Set<String>] = [:]
     @Published public var streakSettings: StreakSettings = .standard {
         didSet { save() }
     }
@@ -25,6 +27,7 @@ public final class HabitStore: ObservableObject {
     private struct Snapshot: Codable {
         var habits: [Habit]
         var marks: [String: [String: Int]]
+        var freezes: [String: Set<String>]?
         var streak: StreakSettings
         /// Когда снимок записан (мс): с этим временем он идёт в коллекцию, чтобы более свежие правки сервера не затирались.
         var savedAtMs: Int64?
@@ -69,6 +72,7 @@ public final class HabitStore: ObservableObject {
     private func clearMemory() {
         habits = []
         marks = [:]
+        freezes = [:]
         streakSettings = .standard
     }
 
@@ -97,6 +101,7 @@ public final class HabitStore: ObservableObject {
     public func delete(id: String) {
         habits.removeAll { $0.id == id }
         marks[id] = nil
+        freezes[id] = nil
         save()
     }
 
@@ -152,7 +157,59 @@ public final class HabitStore: ObservableObject {
     }
 
     public func streak(for habit: Habit, today: String) -> HabitStreak {
-        HabitEngine.streak(habit, today: today, marks: marks[habit.id] ?? [:], context: context)
+        HabitEngine.streak(habit, today: today, marks: marks[habit.id] ?? [:], context: context, frozen: freezes[habit.id] ?? [])
+    }
+
+    // MARK: Календарь и восстановление серии
+
+    /// The calendar mark of a day: all habits, or one when the filter is on.
+    public func dayMark(_ day: String, habit: Habit? = nil) -> HabitDayMark {
+        HabitEngine.dayMark(habits: habit.map { [$0] } ?? habits, day: day, marks: marks, freezes: freezes, context: context)
+    }
+
+    public func isFrozen(_ habit: Habit, on day: String) -> Bool { freezes[habit.id]?.contains(day) == true }
+
+    public func canRestore(_ habit: Habit, on day: String, today: String) -> Bool {
+        HabitEngine.canRestore(habit, day: day, today: today, marks: marks[habit.id] ?? [:],
+                               frozen: freezes[habit.id] ?? [], context: context)
+    }
+
+    public func restoresLeft(_ habit: Habit, month: String) -> Int {
+        HabitEngine.restoresLeft(month: month, frozen: freezes[habit.id] ?? [])
+    }
+
+    /// «Восстановить серию»: the missed day counts as done for the streak; it is not a mark and adds no activity.
+    @discardableResult
+    public func restore(_ habit: Habit, on day: String, today: String) -> Bool {
+        guard owner != .none, canRestore(habit, on: day, today: today) else { return false }
+        freezes[habit.id, default: []].insert(day)
+        save()
+        return true
+    }
+
+    /// Takes a restore back: a slip of the finger does not cost one of the three.
+    public func cancelRestore(_ habit: Habit, on day: String) {
+        guard isFrozen(habit, on: day) else { return }
+        freezes[habit.id]?.remove(day)
+        if freezes[habit.id]?.isEmpty == true { freezes[habit.id] = nil }
+        save()
+    }
+
+    /// What «Вернуть серию» on this day gives and takes: the length the streak comes back to and the missed days it
+    /// covers (two in a row cost two). nil when there was no streak before the miss or not enough restores.
+    public func restoreOffer(_ habit: Habit, on day: String, today: String) -> (streak: Int, days: [String])? {
+        let days = [-1, -2].map { PlanDomain.addDays(dateStr: today, days: $0) }.filter { canRestore(habit, on: $0, today: today) }
+        guard days.contains(day), days.allSatisfy({ missed in
+            let month = String(missed.prefix(7))
+            return days.filter { $0.hasPrefix(month) }.count <= restoresLeft(habit, month: month)
+        }) else { return nil }
+        let after = HabitEngine.streak(habit, today: today, marks: marks[habit.id] ?? [:], context: context,
+                                       frozen: (freezes[habit.id] ?? []).union(days)).count
+        return after - streak(for: habit, today: today).count > days.count ? (after, days) : nil
+    }
+
+    public func restoreStreak(_ habit: Habit, on day: String, today: String) {
+        for missed in restoreOffer(habit, on: day, today: today)?.days ?? [] { restore(habit, on: missed, today: today) }
     }
 
     /// Дни с ручной отметкой — вклад привычек в общую серию.
@@ -170,6 +227,12 @@ public final class HabitStore: ObservableObject {
                              settings: streakSettings)
     }
 
+    /// The days the app streak reached 7, 30 and 100, for the stamps in the calendar.
+    public func streakMilestones(today: String, sources: [StreakEngine.ActivitySource]) -> [String: Int] {
+        let days = StreakEngine.activeDays(today: today, sources: sources + [{ [self] from, to in self.activityDays(from: from, to: to) }])
+        return StreakEngine.milestoneDays(today: today, activeDays: days, settings: streakSettings)
+    }
+
     /// Общая серия приложения по дням действия всех разделов (`*ActivityDays`).
     public func appStreak(today: String, activitySources: [[String]]) -> StreakState {
         StreakEngine.current(today: today, activeDays: StreakEngine.activeDays(activitySources), settings: streakSettings)
@@ -181,7 +244,7 @@ public final class HabitStore: ObservableObject {
         guard !isLoading else { return }
         if usesCloud { persistToCollection(); return }
         guard let key else { return }
-        let snapshot = Snapshot(habits: habits, marks: marks, streak: streakSettings,
+        let snapshot = Snapshot(habits: habits, marks: marks, freezes: freezes, streak: streakSettings,
                                 savedAtMs: Int64(Date().timeIntervalSince1970 * 1000))
         if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: key) }
     }
@@ -195,6 +258,7 @@ public final class HabitStore: ObservableObject {
         guard let key, let data = defaults.data(forKey: key), let s = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         habits = s.habits
         marks = s.marks
+        freezes = s.freezes ?? [:]
         streakSettings = s.streak
     }
 
@@ -238,10 +302,12 @@ public final class HabitStore: ObservableObject {
     private func applyCollection(_ collection: VaultCollection<HabitPayload>) {
         let rebuilt = HabitCloud.state(from: collection.items)
         knownRecordIDs = Set(collection.items.map(\.id))
-        guard rebuilt.habits != habits || rebuilt.marks != marks || rebuilt.streak != streakSettings else { return }
+        guard rebuilt.habits != habits || rebuilt.marks != marks || rebuilt.freezes != freezes
+                || rebuilt.streak != streakSettings else { return }
         isLoading = true
         habits = rebuilt.habits
         marks = rebuilt.marks
+        freezes = rebuilt.freezes
         streakSettings = rebuilt.streak
         isLoading = false
     }
@@ -252,7 +318,7 @@ public final class HabitStore: ObservableObject {
         guard let collection, collection.isAvailable, owner != .none, !usesCloud else { return }
         if let local = localSnapshot(), !(local.habits.isEmpty && local.marks.isEmpty) {
             let stamp = local.savedAtMs ?? Int64(Date().timeIntervalSince1970 * 1000)
-            let entries = HabitCloud.records(habits: local.habits, marks: local.marks, streak: local.streak)
+            let entries = HabitCloud.records(habits: local.habits, marks: local.marks, freezes: local.freezes ?? [:], streak: local.streak)
                 .filter { !HabitCloud.isBlank($0) }
                 .map { (id: $0.id, data: $0.payload, updatedAt: stamp) }
             _ = collection.importMany(entries)
@@ -271,7 +337,7 @@ public final class HabitStore: ObservableObject {
 
     private func persistToCollection() {
         guard let collection, collection.isAvailable else { return }
-        let desired = HabitCloud.records(habits: habits, marks: marks, streak: streakSettings)
+        let desired = HabitCloud.records(habits: habits, marks: marks, freezes: freezes, streak: streakSettings)
         let desiredIDs = Set(desired.map(\.id))
         for entry in desired where collection.item(entry.id)?.data != entry.payload && !(collection.item(entry.id) == nil && HabitCloud.isBlank(entry)) {
             _ = collection.put(entry.id, entry.payload)
@@ -286,6 +352,8 @@ public final class HabitStore: ObservableObject {
 private struct HabitTrashEntry: Codable {
     var habit: Habit
     var marks: [String: Int]
+    /// Days with a restored streak; missing in entries written before the calendar.
+    var freezes: Set<String>? = nil
     var deletedAt: Date
 }
 
@@ -326,7 +394,7 @@ extension HabitStore: RecentlyDeletedSource {
     /// Удаление, которое можно вернуть: 5 секунд «Отменить», потом 30 дней в «Недавно удалённых» (только на этом телефоне).
     func deleteKeepingTrash(id: String) {
         guard let habit = habits.first(where: { $0.id == id }) else { return }
-        trash = [HabitTrashEntry(habit: habit, marks: marks[id] ?? [:], deletedAt: Date())] + trash.filter { $0.habit.id != id }
+        trash = [HabitTrashEntry(habit: habit, marks: marks[id] ?? [:], freezes: freezes[id], deletedAt: Date())] + trash.filter { $0.habit.id != id }
         delete(id: id)
         RecentlyDeleted.shared.register(self)
         UndoCenter.shared.show("Привычка удалена: \(habit.title)") { [weak self] in
@@ -345,6 +413,7 @@ extension HabitStore: RecentlyDeletedSource {
         guard !habits.contains(where: { $0.id == raw }) else { return }
         habits.append(entry.habit)
         if !entry.marks.isEmpty { marks[raw] = entry.marks }
+        freezes[raw] = entry.freezes
         save()
     }
 

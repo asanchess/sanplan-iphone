@@ -30,6 +30,10 @@ public final class AppModel: ObservableObject {
     public let liveSync: VaultLiveSync
     private var planSoundWatcher: PlanSoundWatcher?
     private var workoutDaysWatcher: AnyCancellable?
+    private var widgetTapWatcher: AnyCancellable?
+
+    /// One for the app and for Siri, which may start the app without any screen.
+    public static let shared = AppModel()
 
     public init() {
         let auth = AuthService(client: APIClient())
@@ -146,6 +150,10 @@ public final class AppModel: ObservableObject {
             .map { ($0 ?? WorkoutProgram.empty()).days.map(\.weekday) }
             .removeDuplicates()
             .sink { days in MainActor.assumeIsolated { WorkoutReminderSettings.shared.setDays(days) } }
+        // The habits come from the cloud a moment after the start; the marks made in the widget wait for them.
+        widgetTapWatcher = HabitStore.shared.$habits.map(\.isEmpty).removeDuplicates().filter { !$0 }
+            .receive(on: DispatchQueue.main)
+            .sink { _ in MainActor.assumeIsolated { WidgetBridge.takeTaps() } }
         // Midnight, a new time zone or a clock change: «сегодня» moves on even if the app never left the screen.
         for name in [UIApplication.significantTimeChangeNotification, Notification.Name.NSCalendarDayChanged] {
             _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -203,6 +211,7 @@ public final class AppModel: ObservableObject {
         GoalStore.shared.switchOwner(to: .none)
         // The 21:00 review reminder belongs to the account that set it.
         ReviewReminder.cancel()
+        WidgetBridge.clear()
     }
 
     /// Loads the money and workouts of the account that just signed in. A different account never sees the previous one's draft.
@@ -276,10 +285,12 @@ public final class AppModel: ObservableObject {
     /// The app left the foreground: no polling until it is back.
     public func becameInactive() {
         liveSync.stop()
+        WidgetBridge.publish(plans: plans)
     }
 
     public func becameActive() {
         checkDay()
+        WidgetBridge.takeTaps()
         finance.reloadIfUnavailable()
         finance.retryMoveIfNeeded()
         finance.takeInBankFeed(today: FinanceText.today())

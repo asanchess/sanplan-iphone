@@ -27,7 +27,9 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
     public func schedule(at date: Date, exerciseName: String) async throws {
         let alertPresentation = AlarmPresentation.Alert(
             title: LocalizedStringResource("Отдых завершён: \(exerciseName)"),
-            stopButton: AlarmButton(text: "Остановить", textColor: .white, systemImageName: "stop.circle")
+            stopButton: AlarmButton(text: "Остановить", textColor: .white, systemImageName: "stop.circle"),
+            secondaryButton: AlarmButton(text: "Открыть", textColor: .white, systemImageName: "figure.strengthtraining.traditional"),
+            secondaryButtonBehavior: .custom
         )
         let metadata = SanPlanAlarmMetadata(
             planId: "sanplan-workout-rest",
@@ -43,6 +45,7 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
         let configuration = AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>.alarm(
             schedule: .fixed(date),
             attributes: attributes,
+            secondaryIntent: OpenWorkoutIntent(),
             sound: Self.alarmSound()
         )
         _ = try await AlarmManager.shared.schedule(id: Self.sharedRestAlarmId, configuration: configuration)

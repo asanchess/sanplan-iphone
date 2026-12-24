@@ -48,6 +48,7 @@ public struct RootView: View {
     /// «Планы» / «Деньги» whose own input field the «+» has opened.
     @State private var openField: MainTab? = nil
     @State private var showProgress = false
+    @State private var calendar: CalendarStart? = nil
     @State private var bobikShot: BobikShot? = nil
     @State private var keyboardVisible = false
     @State private var tabBarHeight: CGFloat = 0
@@ -147,6 +148,7 @@ public struct RootView: View {
             if let tab = screenshotTab, sections.isOn(tab) { selectedTab = tab }
             // Round 6: sheets that a screenshot route opens straight away (sections handle their own sub-screens).
             if ScreenshotRoute.is("progress") { showProgress = true }
+            if ScreenshotRoute.is("calendar") { calendar = CalendarStart() }
             if let screen = ScreenshotRoute.screen, screen.hasPrefix("profile") { showSettingsSheet = true }
             RecentlyDeleted.shared.register(HabitStore.shared)
             RecentlyDeleted.shared.register(GoalStore.shared)
@@ -168,6 +170,7 @@ public struct RootView: View {
             case .signedOut:
                 showSettingsSheet = false
                 showProgress = false
+                calendar = nil
                 showCapture = false
                 bobikShot = nil
                 mounted = []
@@ -267,7 +270,7 @@ public struct RootView: View {
             }
         }
         // Then the windows: the first opening builds everything, the second is the usual one.
-        let windows: [(MainTab, String)] = [(.today, "plus"), (.today, "profile"), (.today, "progress"), (.plans, "alarms"), (.money, "spending"),
+        let windows: [(MainTab, String)] = [(.today, "plus"), (.today, "profile"), (.today, "progress"), (.today, "calendar"), (.plans, "alarms"), (.money, "spending"),
                                             (.money, "account"), (.workout, "builder"), (.notes, "note")]
         func post(_ name: String, _ open: Bool) {
             NotificationCenter.default.post(name: .measuredWindow, object: name, userInfo: ["open": open])
@@ -322,7 +325,7 @@ public struct RootView: View {
 
     /// Owner-only: the screenshot is taken first, then the sheet opens; ignored while another sheet is up.
     private func openBobik() {
-        guard bobikShot == nil, !showSettingsSheet, !showProgress, !showCapture,
+        guard bobikShot == nil, !showSettingsSheet, !showProgress, calendar == nil, !showCapture,
               let jpeg = BobikCapture.jpeg() else { return }
         bobikShot = BobikShot(jpeg: jpeg, screen: selectedTab.title)
     }
@@ -355,12 +358,13 @@ public struct RootView: View {
         }
         .environment(\.headerShortcuts, HeaderShortcuts(
             openProfile: { showSettingsSheet = true },
-            openBobik: authService.isOwner ? { openBobik() } : nil
+            openBobik: authService.isOwner ? { openBobik() } : nil,
+            openCalendar: { calendar = CalendarStart(day: $0) }
         ))
         .background(MascotEventWatcher(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes))
         .overlay {
             GeometryReader { proxy in
-                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || showCapture,
+                PetLayer(area: proxy.size, tab: selectedTab, covered: showSettingsSheet || showProgress || calendar != nil || showCapture,
                          inputs: model.inputs, dictation: model.dictation, stores: mascotStores)
             }
         }
@@ -413,6 +417,7 @@ public struct RootView: View {
         .onChange(of: tour.isActive) { _, active in
             guard active else { return }
             showProgress = false
+            calendar = nil
             showSettingsSheet = false
             showCapture = false
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -476,17 +481,28 @@ public struct RootView: View {
         .onReceive(DeepLinks.shared.$pending) { link in
             guard let link, let tab = MainTab(rawValue: link.tabRawValue), sections.isOn(tab) else { return }
             showProgress = false
+            calendar = nil
             showSettingsSheet = false
             selectedTab = tab
+            // No section owns these two. After this change is delivered, or the link would be set again behind it.
+            guard link == .today || link == .capture else { return }
+            if link == .capture { openCapture() }
+            Task { DeepLinks.shared.consume() }
         }
         // «Поделиться → A-san» on a bank PDF: the file goes to «Деньги → Операции», which reads it at once.
+        // A tap on a widget or on the workout's Live Activity opens its place.
         .onOpenURL { url in
+            if let link = DeepLinks.link(for: url) { return DeepLinks.shared.open(link) }
             guard url.isFileURL, StatementInbox.shared.receive(url) else { return }
             DeepLinks.shared.open(.moneyOperations)
         }
-        .measuredWindows(["plus": { showCapture = $0 }, "profile": { showSettingsSheet = $0 }, "progress": { showProgress = $0 }])
+        .measuredWindows(["plus": { showCapture = $0 }, "profile": { showSettingsSheet = $0 }, "progress": { showProgress = $0 },
+                          "calendar": { calendar = $0 ? CalendarStart() : nil }])
         .sheet(isPresented: $showProgress) {
             ProgressScreen(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes)
+        }
+        .sheet(item: $calendar) { start in
+            CalendarScreen(plans: model.plans, workouts: model.workouts, streakSources: model.streakSources, day: start.day)
         }
         .sheet(isPresented: $showCapture) {
             CaptureSheet(

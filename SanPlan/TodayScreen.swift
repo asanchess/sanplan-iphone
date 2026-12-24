@@ -34,6 +34,7 @@ public struct TodayScreen: View {
     @ObservedObject private var sections = SectionSettings.shared
     /// Read so the whole screen is drawn again at midnight: date line, rings, «Дальше сегодня», the program day.
     @Environment(\.dayKey) private var dayKey
+    @Environment(\.headerShortcuts) private var shortcuts
     @State private var summaryOpen = false
     @State private var summaryMode: SummaryScreen.Mode = .day
     /// «ещё 4» under the first three rows was pressed.
@@ -53,7 +54,7 @@ public struct TodayScreen: View {
                 SectionBackdrop()
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Metrics.blockGap) {
-                        ScreenHeader("Сегодня", kicker: Self.dateLine(Date())) {}
+                        ScreenHeader("Сегодня", kicker: Self.dateLine(Date()), openCalendar: { shortcuts?.openCalendar(nil) }) {}
                         if show(.now), sections.isOn(.plans) || sections.isOn(.workout) { nowBlock }
                         if sections.isOn(.plans) {
                             if show(.next), !(show(.now) && dayIsEmpty) {
@@ -407,7 +408,7 @@ public struct TodayScreen: View {
         let streak = ScreenshotRoute.demoData ? 4 : appStreak?(reviewDay).days ?? 0
         let goal = firstGoal
         if goal != nil || streak > 0 {
-            TodayGoalBlock(goal: goal, streakDays: streak) { open(.goals) }
+            TodayGoalBlock(goal: goal, streakDays: streak, openCalendar: { shortcuts?.openCalendar(nil) }) { open(.goals) }
         }
     }
 

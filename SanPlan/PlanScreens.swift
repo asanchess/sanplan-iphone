@@ -5,6 +5,7 @@ import SwiftUI
 public struct PlanScreen: View {
     /// Read so the «сегодня» mark in the week strip moves at midnight even when another day is open.
     @Environment(\.dayKey) private var dayKey
+    @Environment(\.headerShortcuts) private var shortcuts
     @ObservedObject public var store: PlanStore
     @ObservedObject public var recorder: VoiceRecorder
     @ObservedObject public var inputs: InputDrafts
@@ -272,6 +273,10 @@ public struct PlanScreen: View {
         case .plansAll:
             section = .plans
             viewMode = .upcoming
+        case .plansDay(let day):
+            section = .plans
+            viewMode = .day
+            store.selectedDate = day
         case .habits:
             section = .habits
         case .goals:
@@ -520,9 +525,21 @@ public struct PlanScreen: View {
 
     private func weekHeader(title: String, showToday: Bool) -> some View {
         HStack(spacing: DS.Metrics.spacing4) {
-            Text(title)
-                .font(DS.Fonts.text(16, .bold, relativeTo: .headline))
-                .foregroundColor(DS.Colors.textPrimary)
+            Button { shortcuts?.openCalendar(store.selectedDate) } label: {
+                HStack(spacing: 5) {
+                    Text(title)
+                        .font(DS.Fonts.text(16, .bold, relativeTo: .headline))
+                        .foregroundColor(DS.Colors.textPrimary)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(DS.Colors.textSecondary)
+                }
+                .frame(minHeight: DS.Metrics.minHitTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel(title)
+            .accessibilityHint("Открыть календарь")
             Spacer(minLength: 0)
             if showToday {
                 Button("Сегодня") { store.selectedDate = today }

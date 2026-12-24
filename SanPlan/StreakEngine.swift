@@ -36,6 +36,23 @@ public enum StreakEngine {
     /// пропуск в постоянный выходной ничего не стоит; иначе тратится день отдыха месяца;
     /// когда они кончились — серия обрывается. Сегодняшний день без действия серию не рвёт (день ещё идёт).
     public static func current(today: String, activeDays: Set<String>, settings: StreakSettings = .standard) -> StreakState {
+        walk(today: today, activeDays: activeDays, settings: settings) { _, _ in }
+    }
+
+    /// Lengths marked with a stamp in the calendar.
+    public static let milestones = [7, 30, 100]
+
+    /// The day each milestone was reached, in this streak and the ones before it.
+    public static func milestoneDays(today: String, activeDays: Set<String>, settings: StreakSettings = .standard) -> [String: Int] {
+        var reached: [String: Int] = [:]
+        _ = walk(today: today, activeDays: activeDays, settings: settings) { day, length in
+            if milestones.contains(length) { reached[day] = length }
+        }
+        return reached
+    }
+
+    private static func walk(today: String, activeDays: Set<String>, settings: StreakSettings,
+                             grown: (_ day: String, _ length: Int) -> Void) -> StreakState {
         let month = String(today.prefix(7))
         let before = activeDays.filter { $0 <= today }
         guard let first = before.min() else {
@@ -48,6 +65,7 @@ public enum StreakEngine {
         while day <= today && steps < 4000 {
             if activeDays.contains(day) {
                 streak += 1
+                grown(day, streak)
             } else if day == today {
                 // день не закончился
             } else if settings.weeklyOffWeekdays.contains(HabitCalendar.isoWeekday(day)) {
@@ -79,8 +97,11 @@ public enum StreakEngine {
         settings: StreakSettings = .standard,
         lookbackDays: Int = 400
     ) -> StreakState {
+        current(today: today, activeDays: activeDays(today: today, sources: sources, lookbackDays: lookbackDays), settings: settings)
+    }
+
+    static func activeDays(today: String, sources: [ActivitySource], lookbackDays: Int = 400) -> Set<String> {
         let from = PlanDomain.addDays(dateStr: today, days: -max(1, lookbackDays))
-        let days = activeDays(sources.map { $0(from, today) })
-        return current(today: today, activeDays: days, settings: settings)
+        return activeDays(sources.map { $0(from, today) })
     }
 }

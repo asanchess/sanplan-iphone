@@ -116,6 +116,9 @@ public struct WorkoutScreen: View {
     private func open(_ link: DeepLink?) {
         guard let link else { return }
         switch link {
+        case .workout:
+            section = .plan
+            DeepLinks.shared.consume()
         case .workoutHistory(let period):
             section = .history
             historyPeriod = period == .month ? .month : .week

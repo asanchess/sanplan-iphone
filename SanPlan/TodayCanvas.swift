@@ -387,33 +387,47 @@ struct TodayHabitTile: View {
 struct TodayGoalBlock: View {
     let goal: SummaryGoalRow?
     let streakDays: Int
-    let action: () -> Void
+    /// The streak shows its days there.
+    let openCalendar: () -> Void
+    let openGoals: () -> Void
     @Environment(\.sectionAccent) private var accent
 
     private var days: String { ReviewFormat.plural(streakDays, "день", "дня", "дней") }
 
     var body: some View {
-        Button(action: action) {
+        HStack(spacing: 8) {
+            main
+            if goal != nil && streakDays > 0 {
+                Button(action: openCalendar) {
+                    Chip(text: "серия \(days)", icon: "flame.fill", iconColor: DS.Colors.notes)
+                        .frame(minHeight: DS.Metrics.minHitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .fixedSize()
+                .accessibilityHint("Открыть календарь")
+            }
+        }
+        .padding(12)
+        .block()
+    }
+
+    private var main: some View {
+        Button(action: goal == nil ? openCalendar : openGoals) {
             HStack(spacing: 12) {
                 IconTile(icon: goal.map { TitleIcon.symbol($0.title) ?? "target" } ?? "flame", color: accent, size: 40,
                          owner: goal.map { IconOwner.goal($0.id) })
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            if goal?.isWeek == true {
-                                Text("Цель недели")
-                                    .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
-                                    .foregroundColor(DS.Colors.textSecondary)
-                            }
-                            Text(goal?.title ?? "Серия \(days)")
-                                .font(DS.Fonts.text(16, .semibold, relativeTo: .subheadline))
-                                .foregroundColor(DS.Colors.textPrimary)
-                                .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if goal?.isWeek == true {
+                            Text("Цель недели")
+                                .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
+                                .foregroundColor(DS.Colors.textSecondary)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if goal != nil && streakDays > 0 {
-                            Chip(text: "серия \(days)", icon: "flame.fill", iconColor: DS.Colors.notes)
-                        }
+                        Text(goal?.title ?? "Серия \(days)")
+                            .font(DS.Fonts.text(16, .semibold, relativeTo: .subheadline))
+                            .foregroundColor(DS.Colors.textPrimary)
+                            .lineLimit(1)
                     }
                     if let goal, goal.fraction != nil || !goal.text.isEmpty {
                         HStack(spacing: 8) {
@@ -426,12 +440,11 @@ struct TodayGoalBlock: View {
                     }
                 }
             }
-            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .block()
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Открыть цели")
+        .accessibilityHint(goal == nil ? "Открыть календарь" : "Открыть цели")
     }
 }

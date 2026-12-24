@@ -63,6 +63,14 @@ final class StreakEngineTests: XCTestCase {
         XCTAssertEqual(StreakSettings(restDaysPerMonth: -1).restDaysPerMonth, 0)
     }
 
+    func testMilestonesAreTheDaysTheStreakReachedThem() {
+        // Seven days, a break longer than the rest days of a month, then thirty with one rest day inside.
+        let active = range("2026-09-01", "2026-10-20", except: Set(HabitCalendar.days(from: "2026-09-08", to: "2026-09-15")).union(["2026-10-05"]))
+        XCTAssertEqual(StreakEngine.milestoneDays(today: "2026-10-20", activeDays: active),
+                       ["2026-09-07": 7, "2026-09-22": 7, "2026-10-16": 30])
+        XCTAssertEqual(StreakEngine.milestoneDays(today: "2026-10-20", activeDays: []), [:])
+    }
+
     func testActiveDaysUnionsSections() {
         XCTAssertEqual(StreakEngine.activeDays([["2026-11-01"], ["2026-11-01", "2026-11-02"], []]), ["2026-11-01", "2026-11-02"])
     }

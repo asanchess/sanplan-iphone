@@ -6,6 +6,10 @@ import WidgetKit
 @main
 struct SanPlanWidgetsBundle: WidgetBundle {
     var body: some Widget {
+        TodayWidget()
+        HabitsWidget()
+        PetWidget()
+        CaptureControl()
         WorkoutLiveActivityWidget()
     }
 }
@@ -17,6 +21,7 @@ struct WorkoutLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
             WorkoutLockScreenView(state: context.state)
+                .widgetURL(URL(string: "arna://workout"))
                 .activityBackgroundTint(WidgetPalette.plate)
                 .activitySystemActionForegroundColor(WidgetPalette.coral)
         } dynamicIsland: { context in
@@ -67,6 +72,7 @@ struct WorkoutLiveActivityWidget: Widget {
                     .frame(width: 16, height: 16)
             }
             .keylineTint(WidgetPalette.coral)
+            .widgetURL(URL(string: "arna://workout"))
         }
     }
 }
@@ -300,22 +306,4 @@ enum WidgetPalette {
     static let outline = hex(0x5A4A8A)
     static let text = hex(0xF1ECFF)
     static let muted = hex(0xB8AFD4)
-}
-
-/// Onest at fixed sizes: the plate has a hard 160 pt height limit.
-enum WidgetType {
-    static func display(_ size: CGFloat) -> Font {
-        text(size, .bold)
-    }
-    static func text(_ size: CGFloat, _ weight: Font.Weight) -> Font {
-        .custom(face(weight), fixedSize: size)
-    }
-    private static func face(_ weight: Font.Weight) -> String {
-        switch weight {
-        case .semibold: return "Onest-SemiBold"
-        case .medium: return "Onest-Medium"
-        case .bold, .heavy, .black: return "Onest-Bold"
-        default: return "Onest-Regular"
-        }
-    }
 }

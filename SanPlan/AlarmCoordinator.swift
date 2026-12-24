@@ -20,6 +20,16 @@ struct ReadFullAlarmIntent: LiveActivityIntent {
     }
 }
 
+/// «Открыть» on the workout reminder and on the rest signal.
+struct OpenWorkoutIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Открыть тренировку"
+    static var openAppWhenRun = true
+    func perform() async throws -> some IntentResult {
+        await MainActor.run { DeepLinks.shared.open(.workout) }
+        return .result()
+    }
+}
+
 /// Метаданные будильника SanPlan, сохраняемые системой AlarmKit.
 public struct SanPlanAlarmMetadata: AlarmMetadata, Hashable {
     public let planId: String
@@ -617,11 +627,14 @@ public final class AlarmCoordinator: ObservableObject {
 
     private func scheduleAlarmKitEntry(alarm: PlannedAlarm) async throws {
         let systemTitle = Self.formatSystemAlarmTitle(alarm: alarm)
+        let isWorkout = alarm.planId.hasPrefix(WorkoutReminder.idPrefix)
 
         let alertPresentation = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: systemTitle),
             stopButton: AlarmButton(text: "Закрыть", textColor: .white, systemImageName: "stop.circle"),
-            secondaryButton: AlarmButton(text: "Прочитать", textColor: .white, systemImageName: "text.alignleft"),
+            secondaryButton: isWorkout
+                ? AlarmButton(text: "Открыть", textColor: .white, systemImageName: "figure.strengthtraining.traditional")
+                : AlarmButton(text: "Прочитать", textColor: .white, systemImageName: "text.alignleft"),
             secondaryButtonBehavior: .custom
         )
         let metadata = SanPlanAlarmMetadata(
@@ -635,12 +648,9 @@ public final class AlarmCoordinator: ObservableObject {
             metadata: metadata,
             tintColor: DS.Colors.alarmTint
         )
-        let configuration = AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata>.alarm(
-            schedule: .fixed(alarm.alarmDate),
-            attributes: attributes,
-            secondaryIntent: ReadFullAlarmIntent(planTitle: alarm.planTitle),
-            sound: PlanAlarmSound.alertSound()
-        )
+        let configuration: AlarmManager.AlarmConfiguration<SanPlanAlarmMetadata> = isWorkout
+            ? .alarm(schedule: .fixed(alarm.alarmDate), attributes: attributes, secondaryIntent: OpenWorkoutIntent(), sound: PlanAlarmSound.alertSound())
+            : .alarm(schedule: .fixed(alarm.alarmDate), attributes: attributes, secondaryIntent: ReadFullAlarmIntent(planTitle: alarm.planTitle), sound: PlanAlarmSound.alertSound())
         try await service.schedule(id: alarm.id, configuration: configuration)
     }
 

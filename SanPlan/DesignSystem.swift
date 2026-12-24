@@ -587,13 +587,16 @@ enum SectionGlow {
 public struct ScreenHeader<Actions: View>: View {
     private let title: String
     private let kicker: String?
+    private let openCalendar: (() -> Void)?
     private let actions: Actions
     @Environment(\.sectionAccent) private var accent
     @Environment(\.headerShortcuts) private var shortcuts
 
-    public init(_ title: String, kicker: String? = nil, @ViewBuilder actions: () -> Actions) {
+    /// With `openCalendar` the label is a date and a button.
+    public init(_ title: String, kicker: String? = nil, openCalendar: (() -> Void)? = nil, @ViewBuilder actions: () -> Actions) {
         self.title = title
         self.kicker = kicker
+        self.openCalendar = openCalendar
         self.actions = actions()
     }
 
@@ -607,6 +610,10 @@ public struct ScreenHeader<Actions: View>: View {
                 HStack(spacing: 7) {
                     name
                     tag(size: 12)
+                }
+                HStack(spacing: 7) {
+                    name
+                    tag(size: 11)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     name
@@ -635,29 +642,48 @@ public struct ScreenHeader<Actions: View>: View {
     }
 
     @ViewBuilder private func tag(size: CGFloat) -> some View {
-        if let kicker, !kicker.isEmpty { SkewTag(kicker, color: accent, size: size) }
+        if let kicker, !kicker.isEmpty {
+            if let openCalendar {
+                Button(action: openCalendar) {
+                    SkewTag(kicker, icon: "calendar", color: accent, size: size)
+                        .frame(minHeight: DS.Metrics.minHitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel(kicker)
+                .accessibilityHint("Открыть календарь")
+                .accessibilityIdentifier("open-calendar")
+            } else {
+                SkewTag(kicker, color: accent, size: size)
+            }
+        }
     }
 }
 
 /// The skewed accent label of the sketches: dark slanted text on the section colour, round corners, a slight tilt.
 public struct SkewTag: View {
     private let text: String
+    private let icon: String?
     private let color: Color
     private let size: CGFloat
 
-    public init(_ text: String, color: Color, size: CGFloat = 12) {
+    public init(_ text: String, icon: String? = nil, color: Color, size: CGFloat = 12) {
         self.text = text
+        self.icon = icon
         self.color = color
         self.size = size
     }
 
     public var body: some View {
-        Text(text.uppercased())
+        HStack(spacing: size * 0.3) {
+            if let icon { Image(systemName: icon) }
+            Text(text.uppercased())
+                .tracking(0.2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
             .font(DS.Fonts.text(size, .bold, relativeTo: .caption))
-            .tracking(0.2)
             .foregroundColor(DS.Colors.ink)
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
             .padding(.horizontal, size * 0.6)
             .padding(.vertical, size * 0.3)
             .plate(color, in: RoundedRectangle(cornerRadius: size * 0.5, style: .continuous))
@@ -707,6 +733,8 @@ public struct HeaderShortcuts {
     public var openProfile: () -> Void
     /// Owner only: the 🐶 «сообщить Бобику, что не так».
     public var openBobik: (() -> Void)? = nil
+    /// The calendar on this day; nil opens it on today.
+    public var openCalendar: (String?) -> Void = { _ in }
 }
 
 extension HeaderShortcuts: Equatable {

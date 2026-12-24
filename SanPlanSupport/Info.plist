@@ -19,6 +19,21 @@
         <string>Onest-SemiBold.ttf</string>
         <string>Onest-Bold.ttf</string>
     </array>
+    <key>INAlternativeAppNames</key>
+    <array>
+        <dict>
+            <key>INAlternativeAppName</key>
+            <string>Асан</string>
+        </dict>
+        <dict>
+            <key>INAlternativeAppName</key>
+            <string>А-сан</string>
+        </dict>
+        <dict>
+            <key>INAlternativeAppName</key>
+            <string>Эй-сан</string>
+        </dict>
+    </array>
     <key>CFBundleName</key>
     <string>A-san</string>
     <key>CFBundlePackageType</key>

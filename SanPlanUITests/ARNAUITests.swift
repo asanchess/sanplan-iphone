@@ -638,6 +638,37 @@ final class ARNAUITests: XCTestCase {
         close.tap()
     }
 
+    /// The date on «Сегодня» opens the calendar: a missed habit gets its streak back, months turn, a line leads to its section.
+    @MainActor
+    func test21_CalendarBringsAStreakBack() {
+        launch(tab: 0, extra: ["--screenshot-demo-data"])
+        let date = app.buttons["open-calendar"]
+        XCTAssertTrue(date.waitForExistence(timeout: 15), "The date is not a button")
+        date.tap()
+
+        let restore = exactButton("Вернуть серию: Вода")
+        XCTAssertTrue(restore.waitForExistence(timeout: 10), "Yesterday's miss is not offered back")
+        restore.tap()
+        let cancel = exactButton("Отменить возврат серии: Вода")
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "The streak was not brought back")
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "calendar-restored"
+        picture.lifetime = .keepAlways
+        add(picture)
+        cancel.tap()
+        XCTAssertTrue(restore.waitForExistence(timeout: 5), "A slip of the finger cannot be taken back")
+
+        exactButton("Следующий месяц").tap()
+        XCTAssertTrue(waitUntil(5) { !restore.exists }, "The day under another month did not change")
+        exactButton("Предыдущий месяц").tap()
+
+        let plans = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Планы, '")).firstMatch
+        XCTAssertTrue(plans.waitForExistence(timeout: 5), "The day has no line of plans")
+        plans.tap()
+        XCTAssertTrue(waitUntil(5) { !cancel.exists && !restore.exists }, "The calendar stayed open")
+        assertPlansVisible()
+    }
+
     /// A request becomes a card; nothing is saved before «Создать», and «Отменить» takes it back.
     @MainActor
     func test18_MascotCardIsSavedAndUndone() {
