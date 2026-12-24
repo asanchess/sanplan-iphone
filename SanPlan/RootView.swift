@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -287,6 +288,20 @@ public struct RootView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+        // How long the keyboard of «+» takes, from the tap.
+        selectedTab = .today
+        try? await Task.sleep(for: .seconds(1.5))
+        for round in 1...5 {
+            var came: Date?
+            let watch = NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification).sink { _ in if came == nil { came = Date() } }
+            let tapped = Date()
+            post("plus", true)
+            try? await Task.sleep(for: .seconds(3))
+            fputs("\(round) keyboard \(came.map { String(Int($0.timeIntervalSince(tapped) * 1000)) } ?? "none") ms\n", stderr)
+            watch.cancel()
+            post("plus", false)
+            try? await Task.sleep(for: .seconds(1.5))
+        }
         fputs("windows done\n", stderr)
     }
 
@@ -502,7 +517,7 @@ public struct RootView: View {
                 onSaved: {},
                 askData: askData
             )
-            .navigationTransition(.zoom(sourceID: "plus", in: captureZoom))
+            .modifier(GrowsFromPlus(space: captureZoom))
         }
     }
 
@@ -707,5 +722,14 @@ private struct WorkoutTab: View {
         WorkoutScreen(store: store, showSettings: $showSettings)
             .keyboardDismissBar()
             .donStamp(on: store.activeSession?.phase == .complete)
+    }
+}
+
+/// `--screenshot-no-zoom` leaves it out, to see whether the keyboard waits for it.
+private struct GrowsFromPlus: ViewModifier {
+    let space: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if ScreenshotRoute.noZoom { content } else { content.navigationTransition(.zoom(sourceID: "plus", in: space)) }
     }
 }
