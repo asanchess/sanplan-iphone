@@ -88,7 +88,24 @@ struct FrameMeterGroup: View {
     }
 }
 
+extension View {
+    /// Cloud measurement: the closure under the window's name opens it with `true` and closes it with `false`. Nothing in the real app.
+    func measuredWindows(_ changes: [String: (Bool) -> Void]) -> some View {
+        #if DEBUG
+        return onReceive(NotificationCenter.default.publisher(for: .measuredWindow)) { note in
+            if let name = note.object as? String { changes[name]?(note.userInfo?["open"] as? Bool == true) }
+        }
+        #else
+        return self
+        #endif
+    }
+}
+
 #if DEBUG
+extension Notification.Name {
+    static let measuredWindow = Notification.Name("measuredWindow")
+}
+
 /// Cloud measurement (`--screenshot-sections-run`): which layers were drawn anew. Unlike the times, the count does not
 /// depend on how busy the cloud Mac is.
 enum RedrawCount {

@@ -266,6 +266,26 @@ public struct RootView: View {
                 if let run = FrameMeter.shared.runs.last { fputs("\(round) \(tab) \(run)\n  drawn \(RedrawCount.take())\n", stderr) }
             }
         }
+        // Then the windows: the first opening builds everything, the second is the usual one.
+        let windows: [(MainTab, String)] = [(.today, "plus"), (.today, "profile"), (.today, "progress"), (.plans, "alarms"), (.money, "spending"),
+                                            (.money, "account"), (.workout, "builder"), (.notes, "note")]
+        func post(_ name: String, _ open: Bool) {
+            NotificationCenter.default.post(name: .measuredWindow, object: name, userInfo: ["open": open])
+        }
+        for round in 1...2 {
+            for (tab, name) in windows {
+                selectedTab = tab
+                try? await Task.sleep(for: .seconds(1.2))
+                _ = RedrawCount.take()
+                FrameMeter.shared.start(touched: Date())
+                post(name, true)
+                try? await Task.sleep(for: .seconds(1.6))
+                if let run = FrameMeter.shared.runs.last { fputs("\(round) window \(name) \(run)\n  drawn \(RedrawCount.take())\n", stderr) }
+                post(name, false)
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        fputs("windows done\n", stderr)
     }
 
     /// Debug screenshots only: a few weeks of made-up workouts for the history screen.
@@ -463,6 +483,7 @@ public struct RootView: View {
             guard url.isFileURL, StatementInbox.shared.receive(url) else { return }
             DeepLinks.shared.open(.moneyOperations)
         }
+        .measuredWindows(["plus": { showCapture = $0 }, "profile": { showSettingsSheet = $0 }, "progress": { showProgress = $0 }])
         .sheet(isPresented: $showProgress) {
             ProgressScreen(plans: model.plans, finance: model.finance, workouts: model.workouts, notes: model.notes)
         }

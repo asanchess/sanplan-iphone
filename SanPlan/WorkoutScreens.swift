@@ -103,6 +103,7 @@ public struct WorkoutScreen: View {
             .onReceive(DeepLinks.shared.$pending) { link in
                 open(link)
             }
+            .measuredWindows(["builder": { isEditingPlan = $0 }])
             .task {
                 applyDemoDataIfAsked()
             }

@@ -24,6 +24,7 @@ struct MoneySummaryTab: View {
             savedRow
             spendingBlock
         }
+        .measuredWindows(["spending": { showsSpending = $0 }, "account": { adding = $0 }])
         .sheet(isPresented: $showsCount) {
             FreeCountSheet(snapshot: snapshot) { showsCount = false }
                 .environment(\.sectionAccent, accent)

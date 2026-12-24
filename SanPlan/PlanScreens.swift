@@ -231,6 +231,7 @@ public struct PlanScreen: View {
                 if empty { isEditingSaved = false }
             }
         }
+        .measuredWindows(["alarms": { isShowingAlarms = $0 }])
         .sheet(isPresented: $isShowingAlarms) {
             AlarmsScreen(store: store)
         }

@@ -40,6 +40,7 @@ struct NotesScreen: View {
             if vault.phase == .idle { await vault.check() }
         }
         .task { applyScreenshotRoute() }
+        .measuredWindows(["note": { path = $0 ? store.notes.prefix(1).map(\.id) : [] }])
         .onAppear { RecentlyDeleted.shared.register(store) }
         // Round 6 deep link: «Заметки» opens on the list itself, not on a note left open earlier.
         .onReceive(DeepLinks.shared.$pending) { link in
