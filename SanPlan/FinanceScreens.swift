@@ -332,7 +332,7 @@ public struct FinanceScreen: View {
         }
     }
 
-    /// Debug screenshots: made-up money in memory and the asked-for tab (money-overview / money-saved / money-plan / money-ops).
+    /// Debug screenshots: made-up money in memory and the asked-for tab (money-overview / money-saved / money-plan / money-regular / money-ops).
     private func applyScreenshotRoute() {
         #if DEBUG
         guard !didApplyScreenshotRoute else { return }
@@ -343,7 +343,7 @@ public struct FinanceScreen: View {
         switch ScreenshotRoute.screen ?? "" {
         case "money-overview": tab = .overview
         case "money-saved": tab = .saved
-        case "money-plan": tab = .plan
+        case "money-plan", "money-regular": tab = .plan
         case "money-ops": tab = .operations
         default: break
         }

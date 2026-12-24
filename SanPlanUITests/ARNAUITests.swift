@@ -669,6 +669,39 @@ final class ARNAUITests: XCTestCase {
         assertPlansVisible()
     }
 
+    /// «План» leads to «Подписки и долги»: a debt is written down, closed with a tap and brought back.
+    @MainActor
+    func test22_DebtIsWrittenClosedAndBroughtBack() {
+        launch(tab: 1, extra: ["--screenshot-demo-data", "--screenshot-screen", "money-plan"])
+        let row = app.buttons["money-regular"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "No way to the subscriptions")
+        row.tap()
+        let add = app.buttons["money-add-debt"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The screen did not open")
+        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+        add.tap()
+
+        let person = app.textFields["money-debt-person"]
+        XCTAssertTrue(person.waitForExistence(timeout: 5), "No field for the name")
+        person.tap()
+        person.typeText("Test")
+        let amount = app.textFields["money-debt-amount"]
+        amount.tap()
+        amount.typeText("7000")
+        app.buttons["money-debt-save"].tap()
+
+        let close = exactButton("Закрыть долг: Test")
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "The debt was not written down")
+        for _ in 0..<4 where !close.isHittable { app.swipeUp() }
+        close.tap()
+        XCTAssertTrue(waitUntil(5) { !close.exists }, "The debt was not closed")
+        // The app's own bar lies under the sheet: only the one on top can be tapped.
+        let undo = app.buttons.matching(identifier: "undo-button")
+        XCTAssertTrue(waitUntil(5) { undo.allElementsBoundByIndex.contains { $0.isHittable } }, "Nothing to undo with")
+        undo.allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "A slip of the finger cannot be taken back")
+    }
+
     /// A request becomes a card; nothing is saved before «Создать», and «Отменить» takes it back.
     @MainActor
     func test18_MascotCardIsSavedAndUndone() {

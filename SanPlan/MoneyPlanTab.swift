@@ -9,6 +9,7 @@ struct MoneyPlanTab: View {
     private enum Sheet: Identifiable {
         case payment(FinanceRecord?)
         case paying(FinanceRecord)
+        case regular
         case limits
         case review(String)
 
@@ -16,6 +17,7 @@ struct MoneyPlanTab: View {
             switch self {
             case .payment(let ob): return "payment-" + (ob?.id ?? "new")
             case .paying(let ob): return "paying-" + ob.id
+            case .regular: return "regular"
             case .limits: return "limits"
             case .review(let month): return "review-" + month
             }
@@ -32,6 +34,7 @@ struct MoneyPlanTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Metrics.blockGap) {
             paymentsBlock
+            regularRow
             limitsBlock
             if let pending = FinanceBudgeting.pendingReviewMonth(store.state, today: today) {
                 pendingReviewCard(pending)
@@ -41,6 +44,9 @@ struct MoneyPlanTab: View {
         .sheet(item: $sheet) { item in
             content(item).environment(\.sectionAccent, accent)
         }
+        #if DEBUG
+        .onAppear { if ScreenshotRoute.screen == "money-regular" { sheet = .regular } }
+        #endif
     }
 
     @ViewBuilder
@@ -49,6 +55,7 @@ struct MoneyPlanTab: View {
         switch item {
         case .payment(let ob): PaymentSheet(payment: ob, state: store.state, today: today, apply: apply, onClose: close)
         case .paying(let ob): PaymentLinkSheet(store: store, today: today, obligation: ob, apply: apply, onClose: close)
+        case .regular: MoneyRegularSheet(store: store, today: today, apply: apply, onClose: close)
         case .limits: LimitsEditSheet(store: store, today: today, apply: apply, onClose: close)
         case .review(let month): MonthReviewSheet(store: store, today: today, month: month, apply: apply, onClose: close)
         }
@@ -183,18 +190,28 @@ struct MoneyPlanTab: View {
         }
     }
 
-    // MARK: Month results
+    // MARK: Ways further
+
+    private var regularRow: some View {
+        let found = FinanceBudgeting.recurringCharges(store.state, today: today).count
+        return linkRow("Подписки и долги", icon: "arrow.triangle.2.circlepath",
+                       tag: found > 0 ? "\(found) \(TrainingWords.plural(found, "новая", "новые", "новых"))" : nil) { sheet = .regular }
+            .accessibilityIdentifier("money-regular")
+    }
 
     private var reviewRow: some View {
         let hints = FinanceBudgeting.hints(store.state, today: today).count
-        return Button { sheet = .review(month) } label: {
+        return linkRow("Итоги месяца", icon: "chart.bar",
+                       tag: hints > 0 ? "\(hints) \(TrainingWords.plural(hints, "подсказка", "подсказки", "подсказок"))" : nil) { sheet = .review(month) }
+    }
+
+    private func linkRow(_ title: String, icon: String, tag: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "chart.bar").font(.system(size: 18, weight: .medium)).accessibilityHidden(true)
-                Text("Итоги месяца").font(DS.Fonts.text(16, .bold))
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).accessibilityHidden(true)
+                Text(title).font(DS.Fonts.text(16, .bold))
                 Spacer(minLength: 4)
-                if hints > 0 {
-                    MoneyTag(text: "\(hints) \(TrainingWords.plural(hints, "подсказка", "подсказки", "подсказок"))", color: DS.Colors.warning)
-                }
+                if let tag { MoneyTag(text: tag, color: DS.Colors.warning) }
                 Image(systemName: "arrow.right").font(.system(size: 15, weight: .semibold)).accessibilityHidden(true)
             }
             .foregroundColor(DS.Colors.textPrimary)
@@ -392,18 +409,17 @@ struct PaymentSheet: View {
         let message = payment == nil ? "Платёж «\(name)» добавлен." : "Платёж «\(name)» сохранён."
         finish(apply(message) { state in
             var next: FinanceState
-            var id = payment?.id
+            let id: String
             if let payment {
+                id = payment.id
                 next = try FinanceBudgeting.editManual(state, id: payment.id, .init(
                     kind: payment.kind, title: name, amountMinor: tenge * 100, date: nil, category: nil,
                     frequency: frequency, note: payment.note ?? "", excluded: nil))
             } else {
-                let before = Set(state.records.map(\.id))
-                let draft = FinanceDraft(kind: "obligation", title: name, amountMinor: tenge * 100, date: today, frequency: frequency)
-                next = try commitFinance(state: state, drafts: [draft], batchId: UUID().uuidString, nowDate: today)
-                id = next.records.first { !before.contains($0.id) && $0.kind == "obligation" }?.id
+                let added = try FinanceBudgeting.addPayment(state, title: name, amountMinor: tenge * 100, frequency: frequency, today: today)
+                next = added.state
+                id = added.id
             }
-            guard let id else { return next }
             next = try FinanceBudgeting.updateBudget(next) { $0.paymentDays = ($0.paymentDays ?? [:]).merging([id: chosenDay ?? 0]) { _, new in new } }
             return next
         })

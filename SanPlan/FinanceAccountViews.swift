@@ -140,7 +140,7 @@ struct ClearFinancesFlow: ViewModifier {
                 Button("Очистить", role: .destructive) { showsWizard = clear() }
                 Button("Отмена", role: .cancel) {}
             } message: {
-                Text("Удалятся все операции, выписки, счета и остатки, платежи плана, лимиты, плановые доходы и покупки из Wallet. Останутся конверты с отложенными суммами и правила категорий. Отменить нельзя.")
+                Text("Удалятся все операции, выписки, счета и остатки, платежи плана, лимиты, плановые доходы и покупки из Wallet. Останутся конверты с отложенными суммами, долги и правила категорий. Отменить нельзя.")
             }
             .sheet(isPresented: $showsWizard, onDismiss: {
                 guard wantsFiles else { return }

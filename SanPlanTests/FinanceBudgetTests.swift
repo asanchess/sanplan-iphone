@@ -352,6 +352,94 @@ final class FinanceBudgetTests: XCTestCase {
         XCTAssertEqual(runway?.priority, 75)
     }
 
+    // MARK: «Подписки и долги»
+
+    /// Unpaid: this month's day, even one already past. Paid: the next one, never past the month's end.
+    func testNextCharge() throws {
+        var state = november()
+        let next = { (state: FinanceState, ob: FinanceRecord, today: String) in FinanceBudgeting.nextCharge(state, obligation: ob, today: today) }
+        XCTAssertNil(next(state, rent, "2026-11-10"), "nobody said when")
+        state = try FinanceBudgeting.updateBudget(state) { $0.paymentDays = ["rent": 31] }
+        XCTAssertEqual(next(state, rent, "2026-11-10"), "2026-11-30")
+        XCTAssertEqual(next(state, rent, "2027-02-10"), "2027-02-28")
+        state = try FinanceBudgeting.updateBudget(state) { $0.paymentDays = ["rent": 5] }
+        XCTAssertEqual(next(state, rent, "2026-11-10"), "2026-11-05", "missed, not moved to December")
+        state = try FinanceBudgeting.togglePaidByHand(state, obligationId: "rent", today: "2026-11-10")
+        XCTAssertEqual(next(state, rent, "2026-11-10"), "2026-12-05")
+
+        let later = FinanceRecord(id: "rent", kind: "obligation", title: "Аренда", amountMinor: 120_000_00, date: "2027-01-01", frequency: "monthly")
+        XCTAssertEqual(next(state, later, "2026-11-10"), "2027-01-05", "it has not started yet")
+
+        let gym = FinanceRecord(id: "gym", kind: "obligation", title: "Зал", amountMinor: 10_000_00, date: "2026-11-02", frequency: "weekly")
+        state.records.append(gym)
+        XCTAssertEqual(next(state, gym, "2026-11-10"), "2026-11-16")
+        XCTAssertEqual(next(state, gym, "2026-11-16"), "2026-11-16")
+        state = try FinanceBudgeting.togglePaidByHand(state, obligationId: "gym", today: "2026-11-16")
+        XCTAssertEqual(next(state, gym, "2026-11-16"), "2026-11-23")
+        XCTAssertEqual(FinanceBudgeting.monthlyPayments(state), 120_000_00 + 10_000_00 * 52 / 12)
+    }
+
+    /// One tap puts a found subscription into the plan with its sum and day; «нет» is remembered.
+    func testAFoundSubscriptionGoesIntoThePlanOrIsNotOfferedAgain() throws {
+        let today = "2026-11-10"
+        let state = FinanceState(records: [
+            op("n1", "expense", 4_990, "2026-10-07", category: "Подписки", merchant: "Netflix"),
+            op("n2", "expense", 4_990, "2026-11-07", category: "Подписки", merchant: "NETFLIX"),
+            op("c1", "expense", 990, "2026-09-14", category: "Подписки", merchant: "Cloud"),
+            op("c2", "expense", 990, "2026-10-14", category: "Подписки", merchant: "Cloud"),
+        ])
+        let found = FinanceBudgeting.recurringCharges(state, today: today)
+        XCTAssertEqual(found.map(\.id), ["netflix", "cloud"], "the dearest first")
+        XCTAssertEqual(found.map(\.lastRecordId), ["n2", "c2"])
+
+        var planned = try FinanceBudgeting.planRecurring(state, found[0], today: today)
+        let netflix = try XCTUnwrap(planned.records.first { $0.kind == "obligation" })
+        XCTAssertEqual(netflix.amountMinor, 4_990_00)
+        XCTAssertEqual(netflix.frequency, "monthly")
+        XCTAssertEqual(planned.records.first { $0.id == "n2" }?.obligationId, netflix.id, "November is already paid by it")
+        XCTAssertEqual(FinanceBudgeting.nextCharge(planned, obligation: netflix, today: today), "2026-12-07")
+        XCTAssertEqual(FinanceBudgeting.recurringCharges(planned, today: today).map(\.id), ["cloud"])
+
+        // Last charged in October: nothing pays November yet.
+        planned = try FinanceBudgeting.planRecurring(planned, found[1], today: today)
+        let cloud = try XCTUnwrap(planned.records.first { $0.kind == "obligation" && $0.id != netflix.id })
+        XCTAssertNil(planned.records.first { $0.id == "c2" }?.obligationId)
+        XCTAssertEqual(FinanceBudgeting.nextCharge(planned, obligation: cloud, today: today), "2026-11-14")
+        XCTAssertTrue(FinanceBudgeting.recurringCharges(planned, today: today).isEmpty)
+
+        let refused = try FinanceBudgeting.dismissRecurring(state, found[1])
+        XCTAssertEqual(FinanceBudgeting.recurringCharges(refused, today: today).map(\.id), ["netflix"])
+        XCTAssertEqual(refused.records, state.records)
+    }
+
+    func testDebtsAreKeptApartFromFreeMoneyAndSurviveClearing() throws {
+        let free = try FinanceBudgeting.snapshot(november(), today: "2026-11-10").freeMinor
+        var debt = FinanceDebt(id: "d1", person: " Коллега ", amountMinor: 15_000_00, owedToMe: true, date: "2026-11-01", dueDate: "2026-12-01")
+        var state = try FinanceBudgeting.saveDebt(november(), debt)
+        XCTAssertEqual(state.budget?.debts?.map(\.person), ["Коллега"])
+        XCTAssertEqual(state.budget?.limits, november().budget?.limits)
+        XCTAssertEqual(try FinanceBudgeting.snapshot(state, today: "2026-11-10").freeMinor, free)
+        XCTAssertFalse(FinanceBudgeting.exportText(state, today: "2026-11-10").contains("Коллега"), "a name never leaves with the export")
+
+        debt.person = "Коллега"
+        debt.amountMinor = 10_000_00
+        state = try FinanceBudgeting.saveDebt(state, debt)
+        XCTAssertEqual(state.budget?.debts, [debt], "an edit does not add a second one")
+        XCTAssertEqual(try FinanceLedger.cleared(state).budget?.debts, [debt])
+
+        // Broken ones are dropped, the money still loads.
+        state = try FinanceBudgeting.updateBudget(state) {
+            $0.debts?.append(FinanceDebt(id: "d2", person: "  ", amountMinor: 1_00, owedToMe: false, date: "2026-11-01"))
+            $0.debts?.append(FinanceDebt(id: "d3", person: "Сосед", amountMinor: 0, owedToMe: false, date: "2026-11-01"))
+            $0.debts?.append(FinanceDebt(id: "d4", person: "Сосед", amountMinor: 5_000_00, owedToMe: false, date: "2026-11-01", dueDate: "скоро"))
+        }
+        XCTAssertEqual(state.budget?.debts?.map(\.id), ["d1", "d4"])
+        XCTAssertNil(state.budget?.debts?.last?.dueDate)
+
+        state = try FinanceBudgeting.removeDebt(FinanceBudgeting.removeDebt(state, id: "d1"), id: "d4")
+        XCTAssertNil(state.budget?.debts)
+    }
+
     // MARK: Envelopes
 
     func testSetAsideOffersAPercentOfEachIncomeOnce() throws {

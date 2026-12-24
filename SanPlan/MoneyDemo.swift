@@ -39,6 +39,10 @@ enum MoneyDemo {
         operation("shop-4", "expense", "Магнум", 7_400, day(13), "Продукты")
         if let i = records.firstIndex(where: { $0.id == "demo-net" }) { records[i].obligationId = "demo-ob-net" }
 
+        // Charged every month and not in the plan: offered in «Подписки и долги». Past months only, the sketch's sums stay.
+        let monthsBack = { (count: Int) in (0..<count).reduce(String(today.prefix(7))) { month, _ in FinanceInsights.previousMonth(month) } }
+        for count in 1...2 { operation("cloud-\(count)", "expense", "Облако", 990, monthsBack(count) + "-14", "Подписки") }
+
         // Cash taken from the main card: two sides of one move, neither is spending.
         for (id, kind, account) in [("demo-out", "expense", main), ("demo-in", "income", cash)] {
             var r = FinanceRecord(id: id, kind: kind, title: "Снятие наличных", amountMinor: tenge(10_000), date: day(1), category: "Переводы")
@@ -75,6 +79,10 @@ enum MoneyDemo {
             "demo-goal-cushion": [deposit: tenge(80_000), cash: tenge(38_000)],
         ]
         budget.paymentDays = ["demo-ob-phone": 22, "demo-ob-sub": 27]
+        budget.debts = [
+            FinanceDebt(id: "demo-debt-1", person: "Коллега", amountMinor: tenge(15_000), owedToMe: true, date: long(12), dueDate: long(-9)),
+            FinanceDebt(id: "demo-debt-2", person: "Сосед", amountMinor: tenge(5_000), owedToMe: false, date: long(5)),
+        ]
 
         func account(_ id: String, _ bank: String, _ kind: String, _ name: String, _ tag: String, _ masks: [String], _ minor: Int64) -> FinanceAccount {
             FinanceAccount(id: id, bank: bank, kind: kind, name: name, identifiers: masks, anchorMinor: tenge(minor), anchorDate: today, tag: tag)

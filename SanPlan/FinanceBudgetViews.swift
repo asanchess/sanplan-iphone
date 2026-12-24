@@ -35,6 +35,10 @@ enum FinanceText {
 
     static func currentMonth() -> String { String(today().prefix(7)) }
 
+    static func date(_ day: String) -> Date? { ymd.date(from: day) }
+
+    static func day(_ date: Date) -> String { ymd.string(from: date) }
+
     /// «Вт, 4 ноября»
     static func dayTitle(_ date: String) -> String {
         guard let d = ymd.date(from: date) else { return date }

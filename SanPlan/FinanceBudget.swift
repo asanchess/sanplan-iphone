@@ -38,6 +38,10 @@ public struct FinanceBudget: Codable, Equatable {
     public var envelopeParts: [String: [String: Int64]]?
     /// The day of the month a payment is due, when the owner set one: payment → 1...31.
     public var paymentDays: [String: Int]?
+    /// Merchants charging every month that the owner said are not a regular payment, normalised.
+    public var notRecurring: [String]?
+    /// Who owes whom. Kept here, not among the records: the website knows no such record and carries this over.
+    public var debts: [FinanceDebt]?
 
     public init(
         limits: [String: Int64]? = nil,
@@ -68,6 +72,7 @@ public struct FinanceBudget: Codable, Equatable {
     static let maxLimits = 64
     static let maxAnswers = 1000
     static let maxLogEntries = 500
+    static let maxDebts = 200
 
     /// Throws on values that cannot be right; quietly drops answers about records that no longer exist.
     static func validated(_ b: FinanceBudget, records: [FinanceRecord]) throws -> FinanceBudget? {
@@ -112,6 +117,18 @@ public struct FinanceBudget: Codable, Equatable {
         }
         let days = (b.paymentDays ?? [:]).filter { obligations.contains($0.key) && (1...31).contains($0.value) }
         out.paymentDays = days.isEmpty ? nil : days
+        out.notRecurring = answers(b.notRecurring) { !$0.isEmpty }
+        // A malformed debt is dropped rather than blocking the money.
+        var debtIds = Set<String>()
+        let debts = (b.debts ?? []).compactMap { debt -> FinanceDebt? in
+            var clean = debt
+            clean.person = String(debt.person.trimmingCharacters(in: .whitespacesAndNewlines).prefix(FinanceConstants.maxTitleLen))
+            clean.dueDate = debt.dueDate.flatMap { isValidDateString($0) ? $0 : nil }
+            guard !debt.id.isEmpty, !clean.person.isEmpty, isValidMoney(debt.amountMinor), isValidDateString(debt.date),
+                  debtIds.insert(debt.id).inserted else { return nil }
+            return clean
+        }
+        out.debts = debts.isEmpty ? nil : Array(debts.prefix(maxDebts))
         // Lines of a deleted envelope go with it; a malformed line is dropped rather than blocking the money.
         var seenLines = Set<String>()
         let log = (b.envelopeLog ?? []).filter { e in
@@ -155,6 +172,19 @@ public struct FinanceBudget: Codable, Equatable {
         let clean = (list ?? []).filter { keep($0) && seen.insert($0).inserted }
         return clean.isEmpty ? nil : Array(clean.suffix(maxAnswers))
     }
+}
+
+/// Money lent or borrowed. It never counts in «Свободно»: the move itself is an operation on an account.
+public struct FinanceDebt: Codable, Equatable, Identifiable {
+    public var id: String
+    public var person: String
+    public var amountMinor: Int64
+    /// True: the person owes the owner. False: the owner owes them.
+    public var owedToMe: Bool
+    /// The day it was written down.
+    public var date: String
+    /// The day it should be given back, when agreed.
+    public var dueDate: String?
 }
 
 /// One thing an envelope saves for, e.g. «Видеокарта 400 000 ₸» inside «Компьютер».
@@ -375,6 +405,16 @@ public struct FinanceHint: Equatable, Identifiable {
     public let subject: String
     public let text: String
     public let priority: Int
+}
+
+/// A merchant that charges every month and is not in the plan.
+struct RecurringCharge: Equatable, Identifiable {
+    /// The merchant as the category rules know it.
+    let id: String
+    let name: String
+    let amountMinor: Int64
+    let lastRecordId: String
+    let lastDate: String
 }
 
 public struct MonthReview: Equatable {
@@ -670,16 +710,96 @@ public enum FinanceBudgeting {
                              unpaidMinor: isPaid ? 0 : max(0, amount - paid), chargesLeft: isPaid ? 0 : 1, isDue: true)
     }
 
-    /// The day this month the payment is due: set by the owner, else the day it was paid last time. Nil when neither is known.
+    /// The day of the month a monthly payment is due: set by the owner, else the day it was paid last time.
+    static func paymentDay(_ state: FinanceState, obligation ob: FinanceRecord) -> Int? {
+        let last = state.records.filter { $0.obligationId == ob.id && $0.kind == "expense" }.compactMap(\.date).max()
+        return state.budget?.paymentDays?[ob.id] ?? last.flatMap { Int($0.suffix(2)) }
+    }
+
+    /// The day this month the payment is due. Nil when it is not known.
     public static func paymentDate(_ state: FinanceState, obligation ob: FinanceRecord, today: String) -> String? {
         if ob.frequency == "weekly" {
             guard let start = ob.date else { return nil }
             return (0..<7).map { MoneyDays.shift(today, by: $0) }.first { $0 >= start && MoneyDays.days(from: start, to: $0) % 7 == 0 }
         }
-        let last = state.records.filter { $0.obligationId == ob.id && $0.kind == "expense" }.compactMap(\.date).max()
-        guard let day = state.budget?.paymentDays?[ob.id] ?? last.flatMap({ Int($0.suffix(2)) }) else { return nil }
-        let month = MoneyDays.month(of: today)
-        return month.isEmpty ? nil : month[min(day, month.count) - 1]
+        return paymentDay(state, obligation: ob).flatMap { dayOfMonth($0, String(today.prefix(7))) }
+    }
+
+    /// «2026-02-28» for the 31st of February: a payment never slips into the next month.
+    private static func dayOfMonth(_ day: Int, _ month: String) -> String? {
+        let days = MoneyDays.month(of: month + "-01")
+        return days.isEmpty ? nil : days[min(day, days.count) - 1]
+    }
+
+    /// When the payment is charged next: this month's day while it is unpaid, even one already past, else the next one.
+    public static func nextCharge(_ state: FinanceState, obligation ob: FinanceRecord, today: String) -> String? {
+        let status = paymentStatus(state, obligation: ob, today: today)
+        if ob.frequency == "weekly" {
+            guard let day = paymentDate(state, obligation: ob, today: today) else { return nil }
+            return day == today && status.isPaid ? MoneyDays.shift(day, by: 7) : day
+        }
+        let month = String(today.prefix(7))
+        // Neither due nor owed: it starts in a month still ahead.
+        let next = !status.isPaid ? month : status.isDue ? nextMonth(month) : monthOf(ob.date)
+        return paymentDay(state, obligation: ob).flatMap { dayOfMonth($0, next) }
+    }
+
+    // MARK: Regular payments and debts
+
+    /// A new payment of the plan and its id.
+    static func addPayment(_ state: FinanceState, title: String, amountMinor: Int64, frequency: String, today: String) throws -> (state: FinanceState, id: String) {
+        let before = Set(state.records.map(\.id))
+        let draft = FinanceDraft(kind: "obligation", title: title, amountMinor: amountMinor, date: today, frequency: frequency)
+        let next = try commitFinance(state: state, drafts: [draft], batchId: UUID().uuidString, nowDate: today)
+        guard let id = next.records.first(where: { !before.contains($0.id) && $0.kind == "obligation" })?.id else {
+            throw FinanceError.invalidState("Платёж не добавился")
+        }
+        return (next, id)
+    }
+
+    /// Puts a found charge into the plan: its day is known, this month's operation pays it, the next ones are recognised.
+    static func planRecurring(_ state: FinanceState, _ charge: RecurringCharge, today: String) throws -> FinanceState {
+        let name = charge.name.lowercased()
+        var next = state
+        let id: String
+        if let known = state.records.first(where: { $0.kind == "obligation" && $0.title.lowercased() == name }) {
+            id = known.id
+        } else {
+            let added = try addPayment(state, title: charge.name, amountMinor: charge.amountMinor, frequency: "monthly", today: today)
+            next = added.state
+            id = added.id
+        }
+        // Already paid this month some other way: the operation stays as it is.
+        if monthOf(charge.lastDate) == monthOf(today), let linked = try? linkPayment(next, recordId: charge.lastRecordId, obligationId: id) {
+            next = linked
+        }
+        return try updateBudget(next) { budget in
+            budget.obligationMerchants = (budget.obligationMerchants ?? [:]).merging([charge.id: id]) { _, new in new }
+            if let day = Int(charge.lastDate.suffix(2)) {
+                budget.paymentDays = (budget.paymentDays ?? [:]).merging([id: day]) { old, _ in old }
+            }
+        }
+    }
+
+    /// «Это не подписка»: the merchant is not offered again.
+    static func dismissRecurring(_ state: FinanceState, _ charge: RecurringCharge) throws -> FinanceState {
+        try updateBudget(state) { $0.notRecurring = ($0.notRecurring ?? []) + [charge.id] }
+    }
+
+    /// Adds a debt or replaces the one with the same id.
+    public static func saveDebt(_ state: FinanceState, _ debt: FinanceDebt) throws -> FinanceState {
+        var debts = state.budget?.debts ?? []
+        if let i = debts.firstIndex(where: { $0.id == debt.id }) {
+            debts[i] = debt
+        } else {
+            guard debts.count < FinanceBudget.maxDebts else { throw FinanceError.invalidState("Записано слишком много долгов") }
+            debts.append(debt)
+        }
+        return try updateBudget(state) { $0.debts = debts }
+    }
+
+    public static func removeDebt(_ state: FinanceState, id: String) throws -> FinanceState {
+        try updateBudget(state) { $0.debts?.removeAll { $0.id == id } }
     }
 
     /// Spending of this month not linked to any payment, the closest in amount first, for choosing by hand.
@@ -1125,19 +1245,25 @@ public enum FinanceBudgeting {
         return out.sorted { $0.priority != $1.priority ? $0.priority > $1.priority : $0.id < $1.id }
     }
 
-    /// The same merchant charging about the same amount once a month, two or three months running, outside the plan.
     static func recurringHints(_ state: FinanceState, today: String) -> [FinanceHint] {
+        recurringCharges(state, today: today).map {
+            FinanceHint(kind: .recurring, subject: $0.name, text: "«\($0.name)» списывается каждый месяц, около \(money($0.amountMinor)), — этого нет в плане", priority: 50)
+        }
+    }
+
+    /// The same merchant charging about the same amount once a month, two or three months running, outside the plan.
+    static func recurringCharges(_ state: FinanceState, today: String) -> [RecurringCharge] {
         let current = String(today.prefix(7))
         let previous = FinanceInsights.previousMonth(current)
         let window: Set<String> = [current, previous, FinanceInsights.previousMonth(previous)]
-        let learned = Set((state.budget?.obligationMerchants ?? [:]).keys)
+        let answered = Set((state.budget?.obligationMerchants ?? [:]).keys).union(state.budget?.notRecurring ?? [])
         let ops = counted(state).filter {
             $0.kind == "expense" && ($0.amountMinor ?? 0) > 0 && $0.obligationId == nil && !isOwnTransfer($0) && !personalCategories.contains($0.category ?? "")
                 && window.contains(monthOf($0.date)) && ($0.date ?? "") <= today
         }
-        var out: [FinanceHint] = []
+        var out: [RecurringCharge] = []
         for entry in Dictionary(grouping: ops, by: { MerchantCategories.key($0.merchant ?? $0.title) }) {
-            guard !entry.key.isEmpty, !learned.contains(entry.key) else { continue }
+            guard !entry.key.isEmpty, !answered.contains(entry.key) else { continue }
             let perMonth = Dictionary(grouping: entry.value, by: { monthOf($0.date) })
             guard perMonth.count >= 2, perMonth.values.allSatisfy({ $0.count == 1 }) else { continue }
             let monthsSeen = perMonth.keys.sorted()
@@ -1146,10 +1272,10 @@ public enum FinanceBudgeting {
             let median = amounts[amounts.count / 2]
             guard median > 0, amounts.allSatisfy({ abs($0 - median) * 100 <= median * 15 }) else { continue }
             let first = entry.value[0]
-            guard let name = safeName(first.merchant ?? first.title) else { continue }
-            out.append(FinanceHint(kind: .recurring, subject: name, text: "«\(name)» списывается каждый месяц, около \(money(median)), — этого нет в плане", priority: 50))
+            guard let name = safeName(first.merchant ?? first.title), let last = entry.value.max(by: { ($0.date ?? "") < ($1.date ?? "") }) else { continue }
+            out.append(RecurringCharge(id: entry.key, name: name, amountMinor: median, lastRecordId: last.id, lastDate: last.date ?? today))
         }
-        return out
+        return out.sorted { $0.amountMinor != $1.amountMinor ? $0.amountMinor > $1.amountMinor : $0.id < $1.id }
     }
 
     /// Many small purchases at one place that add up.
@@ -1167,14 +1293,18 @@ public enum FinanceBudgeting {
         return out
     }
 
+    /// What the plan's payments take in an average month.
+    static func monthlyPayments(_ state: FinanceState) -> Int64 {
+        state.records.filter { $0.kind == "obligation" }.reduce(Int64(0)) { sum, r in
+            let amount = r.amountMinor ?? 0
+            return sum + (r.frequency == "weekly" ? amount * 52 / 12 : amount)
+        }
+    }
+
     /// What a month of living costs: the plan's payments, or with none, the average spending of whole months.
     /// The basis names which one, in the genitive («обязательных трат»). Nil when neither is known.
     static func monthlyLivingCost(_ state: FinanceState, today: String) -> (minor: Int64, basis: String)? {
-        var base: Int64 = 0
-        for r in state.records where r.kind == "obligation" {
-            let amount = r.amountMinor ?? 0
-            base += r.frequency == "weekly" ? amount * 52 / 12 : amount
-        }
+        var base = monthlyPayments(state)
         var basis = "обязательных трат"
         if base == 0 {
             let months = fullMonths(state, today: today)

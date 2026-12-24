@@ -847,10 +847,11 @@ public enum FinanceLedger {
         return try validateFinance(next)
     }
 
-    /// «Очистить финансы»: envelopes with what is saved in them and the category rules stay, everything else goes.
+    /// «Очистить финансы»: envelopes with what is saved in them, debts and the category rules stay, everything else goes.
     public static func cleared(_ state: FinanceState) throws -> FinanceState {
         let goals = state.records.filter { $0.kind == "goal" }
-        let budget = state.budget.map { FinanceBudget(savingsGoalId: $0.savingsGoalId, envelopeLog: $0.envelopeLog) }
+        var budget = state.budget.map { FinanceBudget(savingsGoalId: $0.savingsGoalId, envelopeLog: $0.envelopeLog) }
+        budget?.debts = state.budget?.debts
         return try validateFinance(FinanceState(records: goals, committedBatches: state.committedBatches,
                                                 merchantCategories: state.merchantCategories, budget: budget))
     }

@@ -10,7 +10,7 @@ public enum ScreenshotRoute {
     /// Every screen the cloud build photographs: id and the tab it opens on.
     public static let all: [(id: String, tab: Int)] = [
         ("start", 0), ("icons", 0), ("today", 0), ("summary", 0), ("progress", 0), ("calendar", 0), ("profile", 0), ("profile-mascot", 0), ("profile-settings", 0), ("profile-deleted", 0),
-        ("money-overview", 1), ("money-plan", 1), ("money-ops", 1),
+        ("money-overview", 1), ("money-plan", 1), ("money-regular", 1), ("money-ops", 1),
         ("plans-plans", 2), ("plans-habits", 2), ("plans-goals", 2), ("plans-alarms", 2),
         ("workout-plan", 3), ("workout-history", 3),
         ("notes-list", 4), ("notes-far", 4), ("notes-editor", 4),

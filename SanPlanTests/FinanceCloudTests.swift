@@ -22,7 +22,12 @@ final class FinanceCloudTests: XCTestCase {
             ],
             committedBatches: ["batch-1"],
             merchantCategories: ["magnum": "Продукты"],
-            budget: FinanceBudget(limits: ["Кафе": 10_000_00])
+            budget: {
+                var budget = FinanceBudget(limits: ["Кафе": 10_000_00])
+                budget.debts = [FinanceDebt(id: "d1", person: "Коллега", amountMinor: 15_000_00, owedToMe: true, date: "2026-11-01")]
+                budget.notRecurring = ["magnum"]
+                return budget
+            }()
         )
     }
 
