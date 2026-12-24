@@ -790,7 +790,8 @@ public enum WorkoutDomain {
             newTimer?.startedAt = nil
 
         case "resume" where newTimer?.heldMs != nil:
-            newTimer?.startedAt = now - (newTimer?.heldMs ?? 0)
+            let done = newTimer?.heldMs ?? 0
+            newTimer?.startedAt = now - done
             newTimer?.heldMs = nil
 
         case "adjust" where state.phase == .working && state.timedIndex != nil:
