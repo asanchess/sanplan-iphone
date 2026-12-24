@@ -484,7 +484,7 @@ enum BackdropArt: String, CaseIterable, Identifiable {
     case plain, light, manga, roof, doodle
 
     static let key = "look.backdrop"
-    static let standard = BackdropArt.roof
+    static let standard = BackdropArt.manga
 
     var id: String { rawValue }
     var title: String {
