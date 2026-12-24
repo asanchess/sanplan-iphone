@@ -24,7 +24,7 @@ extension NSAttributedString.Key {
 
 /// A photo frame as wide as the line it sits on (the width is known only at layout).
 final class NotePhotoAttachment: NSTextAttachment {
-    var photo: UIImage?
+    var photo: UIImage? { didSet { drawn = nil } }
     var border: UIColor = .separator
     private var drawn: UIImage?
 
@@ -109,6 +109,7 @@ struct NoteRichEditor: UIViewRepresentable {
         weak var textView: UITextView?
         var accent: UIColor = .systemYellow
         private(set) var storage = ""
+        private var photos: [String: UIImage] = [:]
         private var isApplying = false
         /// The circle under the finger when the current touch began.
         private var touchedCheck: Int?
@@ -156,11 +157,27 @@ struct NoteRichEditor: UIViewRepresentable {
 
         private func photoFrame(_ id: String) -> NSAttributedString {
             let attachment = NotePhotoAttachment()
-            attachment.photo = parent.photo(id)
+            attachment.photo = photos[id] ?? NoteCover.cache.object(forKey: id as NSString)
+            if photos[id] == nil { loadPhoto(id, into: attachment) }
             attachment.border = UIColor(DS.Colors.textMuted).withAlphaComponent(0.3)
             let frame = NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment))
             frame.addAttributes([.notePhoto: id, .font: bodyFont], range: NSRange(location: 0, length: frame.length))
             return frame
+        }
+
+        /// Unpacking a photo holds the screen up while the note opens, and again at every Return in the list below it:
+        /// it is done once, aside. Until then the small picture of the note's card stands in.
+        private func loadPhoto(_ id: String, into attachment: NotePhotoAttachment) {
+            Task { [weak self] in
+                guard let full = self?.parent.photo(id) else { return }
+                let scale = min(1, 1100 / max(full.size.width, 1))
+                guard let ready = await full.byPreparingThumbnail(ofSize: CGSize(width: full.size.width * scale, height: full.size.height * scale)),
+                      let self else { return }
+                self.photos[id] = ready
+                attachment.photo = ready
+                guard let view = self.textView else { return }
+                view.layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: view.textStorage.length))
+            }
         }
 
         // MARK: Text ↔ screen

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import SanPlan
 
@@ -102,5 +103,39 @@ final class NoteRichTextTests: XCTestCase {
         let token = NotePhotos.token("0f8fad5b-d9cb-469f-a165-70867728950e")
         let lines = [NoteLine(.plain, "хлеб"), NoteLine(.plain, token)]
         XCTAssertEqual(NoteLists.apply(.bullet, to: lines, range: 0...1), [NoteLine(.bullet, "хлеб"), NoteLine(.plain, token)])
+    }
+
+    /// The photo is unpacked aside, once: the note opens without waiting for it, and typing below does not unpack it again.
+    @MainActor
+    func testAPhotoComesIntoTheOpenNoteOnce() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 800), format: format).image { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1600, height: 800))
+        }
+        var asked = 0
+        let text = "Вид\n" + NotePhotos.token("aa-77")
+        let editor = NoteRichEditor(text: .constant(text), accent: .yellow, controller: NoteRichController(), photo: { _ in
+            asked += 1
+            return picture
+        })
+        let coordinator = editor.makeCoordinator()
+        let view = UITextView(usingTextLayoutManager: false)
+        coordinator.textView = view
+        func photo() -> UIImage? {
+            var found: UIImage?
+            view.textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: view.textStorage.length)) { value, _, _ in
+                if let frame = value as? NotePhotoAttachment { found = frame.photo }
+            }
+            return found
+        }
+        coordinator.load(text)
+        XCTAssertNil(photo(), "the note does not wait for it")
+        for _ in 0..<100 where photo() == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(photo()?.size, CGSize(width: 1100, height: 550))
+        coordinator.load(text)
+        XCTAssertNotNil(photo(), "still there after the lines are built anew")
+        XCTAssertEqual(asked, 1)
     }
 }

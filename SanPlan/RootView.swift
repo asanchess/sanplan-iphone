@@ -45,6 +45,8 @@ public struct RootView: View {
     @State private var showSettingsSheet: Bool = false
     @State private var fullAlarmText: String? = nil
     @State private var showCapture = false
+    /// The window of the «+» grows out of its button and goes back into it.
+    @Namespace private var captureZoom
     /// «Планы» / «Деньги» whose own input field the «+» has opened.
     @State private var openField: MainTab? = nil
     @State private var showProgress = false
@@ -429,7 +431,8 @@ public struct RootView: View {
             tour.start(launch.kind)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !keyboardVisible {
+            // Under the window of the «+» the bar stays: the window closes into its button.
+            if !keyboardVisible || showCapture {
                 HStack(spacing: 10) {
                     ArnaTabBar(selection: $selectedTab, tabs: sections.visibleTabs)
                         // Dimmed, not see-through: with opacity the list under the bar showed through the labels.
@@ -437,6 +440,7 @@ public struct RootView: View {
                         .saturation(tour.isActive ? 0.3 : 1)
                     if captureAvailable {
                         ArnaPlusButton(accent: selectedTab.accent, hint: plusHint, isOpen: openField == selectedTab, action: plusTapped)
+                            .matchedTransitionSource(id: "plus", in: captureZoom)
                             .brightness(tour.isActive && tour.step?.target != "shell.capture" ? -0.35 : 0)
                     }
                 }
@@ -498,6 +502,7 @@ public struct RootView: View {
                 onSaved: {},
                 askData: askData
             )
+            .navigationTransition(.zoom(sourceID: "plus", in: captureZoom))
         }
     }
 
