@@ -57,14 +57,6 @@ public enum ScreenshotRoute {
         #endif
     }
 
-    public static var noZoom: Bool {
-        #if DEBUG
-        return ProcessInfo.processInfo.arguments.contains("--screenshot-no-zoom")
-        #else
-        return false
-        #endif
-    }
-
     /// `--screenshot-ask <question>`: the mascot's sheet asks it on its own, for the cloud pictures.
     public static var question: String? {
         #if DEBUG

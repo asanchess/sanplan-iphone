@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 import UIKit
 
@@ -46,8 +45,6 @@ public struct RootView: View {
     @State private var showSettingsSheet: Bool = false
     @State private var fullAlarmText: String? = nil
     @State private var showCapture = false
-    /// The window of the «+» grows out of its button and goes back into it.
-    @Namespace private var captureZoom
     /// «Планы» / «Деньги» whose own input field the «+» has opened.
     @State private var openField: MainTab? = nil
     @State private var showProgress = false
@@ -288,20 +285,6 @@ public struct RootView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        // How long the keyboard of «+» takes, from the tap.
-        selectedTab = .today
-        try? await Task.sleep(for: .seconds(1.5))
-        for round in 1...5 {
-            var came: Date?
-            let watch = NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification).sink { _ in if came == nil { came = Date() } }
-            let tapped = Date()
-            post("plus", true)
-            try? await Task.sleep(for: .seconds(3))
-            fputs("\(round) keyboard \(came.map { String(Int($0.timeIntervalSince(tapped) * 1000)) } ?? "none") ms\n", stderr)
-            watch.cancel()
-            post("plus", false)
-            try? await Task.sleep(for: .seconds(1.5))
-        }
         fputs("windows done\n", stderr)
     }
 
@@ -446,7 +429,7 @@ public struct RootView: View {
             tour.start(launch.kind)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Under the window of the «+» the bar stays: the window closes into its button.
+            // Under the window of the «+» the bar stays: it does not jump back in when the window closes.
             if !keyboardVisible || showCapture {
                 HStack(spacing: 10) {
                     ArnaTabBar(selection: $selectedTab, tabs: sections.visibleTabs)
@@ -455,7 +438,6 @@ public struct RootView: View {
                         .saturation(tour.isActive ? 0.3 : 1)
                     if captureAvailable {
                         ArnaPlusButton(accent: selectedTab.accent, hint: plusHint, isOpen: openField == selectedTab, action: plusTapped)
-                            .matchedTransitionSource(id: "plus", in: captureZoom)
                             .brightness(tour.isActive && tour.step?.target != "shell.capture" ? -0.35 : 0)
                     }
                 }
@@ -517,7 +499,7 @@ public struct RootView: View {
                 onSaved: {},
                 askData: askData
             )
-            .modifier(GrowsFromPlus(space: captureZoom))
+            // No zoom out of the button: with it the keyboard came half a second later or more.
         }
     }
 
@@ -722,14 +704,5 @@ private struct WorkoutTab: View {
         WorkoutScreen(store: store, showSettings: $showSettings)
             .keyboardDismissBar()
             .donStamp(on: store.activeSession?.phase == .complete)
-    }
-}
-
-/// `--screenshot-no-zoom` leaves it out, to see whether the keyboard waits for it.
-private struct GrowsFromPlus: ViewModifier {
-    let space: Namespace.ID
-
-    func body(content: Content) -> some View {
-        if ScreenshotRoute.noZoom { content } else { content.navigationTransition(.zoom(sourceID: "plus", in: space)) }
     }
 }

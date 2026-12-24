@@ -399,11 +399,12 @@ final class ARNAUITests: XCTestCase {
         let again = composerField("Мысль, список, план или трата")
         XCTAssertTrue(again.waitForExistence(timeout: 5))
         typeInto(again, "созвон \(token) завтра в 10")
-        // Pulling the window down puts it back into the «+»; the text waits inside.
-        drag(from: 0.30, to: 0.60)
-        XCTAssertTrue(waitUntil(5) { !again.exists }, "The window did not close when pulled down")
+        // The text waits inside the closed window.
+        exactButton("Закрыть").tap()
+        XCTAssertTrue(waitUntil(5) { !again.exists }, "The window did not close")
         exactButton("Записать").tap()
         XCTAssertTrue(waitUntil(5) { again.exists && self.value(of: again).contains("созвон \(token)") }, "The text was lost with the window")
+        hideKeyboardIfNeeded()
         let makePlan = button("Сделать планом")
         XCTAssertTrue(makePlan.waitForExistence(timeout: 5))
         makePlan.tap()

@@ -22,7 +22,7 @@ struct ComposerField: View {
     var body: some View {
         VStack(spacing: DS.Metrics.spacing12) {
             HStack(alignment: .bottom, spacing: DS.Metrics.spacing8) {
-                TextField(placeholder, text: $text, axis: .vertical)
+                TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(DS.Colors.textMuted), axis: .vertical)
                     .lineLimit(1...6)
                     .font(DS.Fonts.text(17, .regular, relativeTo: .body))
                     .foregroundColor(DS.Colors.textPrimary)
@@ -68,7 +68,7 @@ struct ComposerField: View {
                 }
                 Image(systemName: isListening ? "stop.fill" : "mic.fill")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(isListening ? DS.Colors.onAccent : DS.Colors.accent)
+                    .foregroundColor(isListening ? DS.Colors.onAccent : DS.Colors.lilac)
             }
             .frame(width: 36, height: 36)
             .frame(width: DS.Metrics.minHitTarget, height: DS.Metrics.minHitTarget)

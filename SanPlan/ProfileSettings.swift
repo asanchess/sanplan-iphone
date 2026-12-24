@@ -66,7 +66,8 @@ private struct BackdropTile: View {
         Button(action: choose) {
             VStack(spacing: 6) {
                 DS.Colors.canvas
-                    .overlay(alignment: .bottom) { BackdropPicture(art: art, color: DS.Colors.lilac.vivid) }
+                    // Twice as close and a little to the left, where the cat sits: a whole screen in 66 pt shows nothing.
+                    .overlay(alignment: .bottom) { BackdropPicture(art: art, color: DS.Colors.lilac.vivid).scaleEffect(2, anchor: UnitPoint(x: 0.2, y: 1)) }
                     .frame(height: 124)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay {
