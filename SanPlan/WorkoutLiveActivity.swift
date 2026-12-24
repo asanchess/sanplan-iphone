@@ -16,6 +16,9 @@ public enum WorkoutLiveState {
         case .alerting: phase = .alerting
         case .complete: return nil
         }
+        if session.phase == .working, let target = session.timerTarget {
+            return timed(session, exercise: exercise, target: target)
+        }
         let countdownEnd: Date?
         if session.phase == .preparing || session.phase == .resting, let deadline = session.deadline {
             countdownEnd = Date(timeIntervalSince1970: Double(deadline) / 1000)
@@ -45,10 +48,31 @@ public enum WorkoutLiveState {
         )
     }
 
+    /// A timed set: its countdown to the goal, or the goal itself until it is started.
+    private static func timed(_ session: WorkoutSessionState, exercise: SessionExercise, target: Int) -> WorkoutActivityAttributes.ContentState {
+        let start = session.timer?.startedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        let held = session.timer?.heldMs
+        return WorkoutActivityAttributes.ContentState(
+            exerciseName: session.title(at: session.exerciseIndex),
+            setNumber: session.setIndex + 1,
+            setTotal: exercise.rests.count,
+            phase: .working,
+            countdownEnd: start?.addingTimeInterval(Double(target)),
+            countdownStart: start,
+            pausedRemainingSeconds: start == nil ? max(0, target - Int((held ?? 0) / 1000)) : nil,
+            isLastSet: WorkoutDomain.isLastSet(session),
+            countdown: start != nil ? .running : held != nil ? .paused : .ready
+        )
+    }
+
     /// The domain command a lock-screen button stands for in the session's current phase, or nil when it no longer applies.
-    public static func command(for action: WorkoutLiveIntent.Action, phase: WorkoutPhase) -> WorkoutCommand? {
+    /// `timed`: the set in progress has a countdown.
+    public static func command(for action: WorkoutLiveIntent.Action, phase: WorkoutPhase, timed: Bool = false) -> WorkoutCommand? {
         switch (action, phase) {
         case (.startNow, .preparing): return .startNow()
+        case (.startNow, .working) where timed: return .startTimer()
+        case (.pause, .working) where timed: return .pause()
+        case (.resume, .working) where timed: return .resume()
         case (.startRest, .preparing), (.startRest, .working), (.startRest, .alerting): return .startRest()
         case (.skipRest, .resting), (.skipRest, .paused): return .skipRest()
         // The rest ran out while the phone was locked: «Следующий подход» then starts the set.
@@ -109,8 +133,8 @@ public final class WorkoutLiveActivityController {
            let deadline = session.deadline, now >= deadline {
             store.dispatch(command: .tick(), now: now)
         }
-        if let phase = store.activeSession?.phase,
-           let command = WorkoutLiveState.command(for: action, phase: phase) {
+        if let session = store.activeSession,
+           let command = WorkoutLiveState.command(for: action, phase: session.phase, timed: session.timerTarget != nil) {
             store.dispatch(command: command, now: now)
         }
         // iOS may suspend the app as soon as the intent returns.

@@ -93,6 +93,21 @@ public enum WorkoutSummary {
         return best
     }
 
+    /// The longest set of an exercise done by time, in seconds; nil: there is none.
+    public static func bestTime(_ records: [WorkoutRecord], exercise: String) -> Int? {
+        bestSet(records, exercise: exercise) { $0.durationSec }
+    }
+
+    /// The farthest set, in metres.
+    public static func bestDistance(_ records: [WorkoutRecord], exercise: String) -> Int? {
+        bestSet(records, exercise: exercise) { $0.distanceM }
+    }
+
+    private static func bestSet(_ records: [WorkoutRecord], exercise: String, _ value: (WorkoutRecordSet) -> Int?) -> Int? {
+        let key = exerciseKey(exercise)
+        return records.flatMap(\.exercises).filter { exerciseKey($0.name) == key }.flatMap(\.doneSets).compactMap(value).max()
+    }
+
     /// A finished workout against the one before it of the same plan day, and the weights never lifted before.
     public static func comparison(_ record: WorkoutRecord, in records: [WorkoutRecord]) -> WorkoutComparison {
         let earlier = counted(records).filter { $0.id != record.id && $0.startedAt < record.startedAt }
@@ -100,13 +115,25 @@ public enum WorkoutSummary {
             .filter { record.title != nil ? $0.title == record.title : record.weekday != nil && $0.weekday == record.weekday }
             .max { $0.startedAt < $1.startedAt }
         var bests: [WorkoutComparison.Best] = []
-        for exercise in record.exercises {
-            guard let top = bestWeight([record], exercise: exercise.name),
-                  let previous = bestWeight(earlier, exercise: exercise.name), top > previous,
-                  !bests.contains(where: { $0.name == exercise.name }) else { continue }
-            bests.append(WorkoutComparison.Best(name: exercise.name, weightKg: top, previousKg: previous))
+        for exercise in record.exercises where !bests.contains(where: { $0.name == exercise.name }) {
+            // A run is beaten by its distance, a plank by its time, the rest by weight.
+            let pair: (now: String, before: String)?
+            switch exercise.kind {
+            case .cardio?: pair = beaten(record, earlier, exercise.name, by: bestDistance, text: WorkoutFormat.distance)
+            case .time?: pair = beaten(record, earlier, exercise.name, by: bestTime, text: WorkoutFormat.time)
+            default: pair = beaten(record, earlier, exercise.name, by: bestWeight, text: WorkoutFormat.kilograms)
+            }
+            if let pair { bests.append(WorkoutComparison.Best(name: exercise.name, value: pair.now, previous: pair.before)) }
         }
         return WorkoutComparison(lastTonnageKg: last?.tonnageKg, bests: bests)
+    }
+
+    private static func beaten<T: Comparable>(
+        _ record: WorkoutRecord, _ earlier: [WorkoutRecord], _ name: String,
+        by best: ([WorkoutRecord], String) -> T?, text: (T) -> String
+    ) -> (now: String, before: String)? {
+        guard let top = best([record], name), let previous = best(earlier, name), top > previous else { return nil }
+        return (text(top), text(previous))
     }
 
     public static func activityDays(_ records: [WorkoutRecord], from: String, to: String, timeZone: TimeZone = zone) -> [String] {
@@ -118,8 +145,9 @@ public enum WorkoutSummary {
 public struct WorkoutComparison: Equatable {
     public struct Best: Equatable {
         public let name: String
-        public let weightKg: Double
-        public let previousKg: Double
+        /// Both as they are shown: «62,5 кг», «1:15», «5,2 км».
+        public let value: String
+        public let previous: String
     }
     /// Nil: no such workout before.
     public let lastTonnageKg: Double?
@@ -129,6 +157,18 @@ public struct WorkoutComparison: Equatable {
 extension WorkoutStore {
     public func daySummary(for day: String) -> WorkoutDaySummary { WorkoutSummary.day(history.records, day) }
     public func periodSummary(from: String, to: String) -> WorkoutPeriodSummary { WorkoutSummary.period(history.records, from: from, to: to) }
+    /// The record as it is shown: the heaviest set, the longest one, or for cardio the farthest.
+    func recordText(_ exercise: SessionExercise) -> String? {
+        let name = exercise.baseName
+        guard exercise.isTimed else { return bestWeight(exercise: name).map(WorkoutFormat.kilograms) }
+        let key = "\(exercise.kind == .cardio)-\(name)"
+        if let known = recordTextCache[key] { return known }
+        let far = exercise.kind == .cardio ? WorkoutSummary.bestDistance(history.records, exercise: name) : nil
+        let text = far.map(WorkoutFormat.distance) ?? WorkoutSummary.bestTime(history.records, exercise: name).map(WorkoutFormat.time)
+        recordTextCache.updateValue(text, forKey: key)
+        return text
+    }
+
     public func bestWeight(exercise: String) -> Double? {
         if let known = bestWeightCache[exercise] { return known }
         let best = WorkoutSummary.bestWeight(history.records, exercise: exercise)

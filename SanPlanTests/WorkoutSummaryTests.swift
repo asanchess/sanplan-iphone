@@ -28,7 +28,7 @@ final class WorkoutSummaryTests: XCTestCase {
         // The same title before it: 60 × 8 + 70 × 5; the undone 80 kg and the later workout do not count.
         XCTAssertEqual(against.lastTonnageKg, 830)
         // A first time is not a record: «Присед» has nothing before it.
-        XCTAssertEqual(against.bests, [.init(name: "Жим лёжа", weightKg: 72.5, previousKg: 70)])
+        XCTAssertEqual(against.bests, [.init(name: "Жим лёжа", value: "72,5 кг", previous: "70 кг")])
         XCTAssertEqual(WorkoutSummary.comparison(today, in: [today]), WorkoutComparison(lastTonnageKg: nil, bests: []))
     }
 

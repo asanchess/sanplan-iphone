@@ -13,6 +13,8 @@ public protocol RestAlarmProtocol: AnyObject, Sendable {
 
 public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable {
     public static let sharedRestAlarmId = UUID(uuidString: "7B6D7A94-984F-4C82-9B7E-708B48B22360")!
+    /// A name that starts with this is the end of a timed set, not of a rest.
+    public static let timeUpPrefix = "Время вышло: "
 
     public init() {}
 
@@ -25,15 +27,16 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
     }
 
     public func schedule(at date: Date, exerciseName: String) async throws {
+        let isTimeUp = exerciseName.hasPrefix(Self.timeUpPrefix)
         let alertPresentation = AlarmPresentation.Alert(
-            title: LocalizedStringResource("Отдых завершён: \(exerciseName)"),
+            title: isTimeUp ? LocalizedStringResource("\(exerciseName)") : LocalizedStringResource("Отдых завершён: \(exerciseName)"),
             stopButton: AlarmButton(text: "Остановить", textColor: .white, systemImageName: "stop.circle"),
             secondaryButton: AlarmButton(text: "Открыть", textColor: .white, systemImageName: "figure.strengthtraining.traditional"),
             secondaryButtonBehavior: .custom
         )
         let metadata = SanPlanAlarmMetadata(
             planId: "sanplan-workout-rest",
-            title: "Отдых: \(exerciseName)",
+            title: isTimeUp ? exerciseName : "Отдых: \(exerciseName)",
             targetDate: date,
             offsetMinutes: 0
         )
@@ -46,15 +49,16 @@ public final class LiveRestAlarmService: RestAlarmProtocol, @unchecked Sendable 
             schedule: .fixed(date),
             attributes: attributes,
             secondaryIntent: OpenWorkoutIntent(),
-            sound: Self.alarmSound()
+            sound: await Self.alarmSound()
         )
         _ = try await AlarmManager.shared.schedule(id: Self.sharedRestAlarmId, configuration: configuration)
     }
 
     /// Выбранный в настройках звук; если файла нет, остаётся системный тон (он звонит, пока сигнал не остановят).
-    private static func alarmSound() -> AlertConfiguration.AlertSound {
+    /// Наш тон и свой файл нарастают плавно, системный тон так не умеет.
+    private static func alarmSound() async -> AlertConfiguration.AlertSound {
         guard let name = AlertSoundSettings.restAlarmSoundName() else { return .default }
-        return .named(name)
+        return .named(await AlertSoundImporter.rising(name) ?? name)
     }
 
     public func cancel() async throws {

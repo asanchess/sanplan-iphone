@@ -100,13 +100,43 @@ enum AlertSoundImporter {
         try? await export.export(to: target, as: .m4a)
     }
 
-    /// Удаляет файл и его варианты громкости.
+    /// Тот же звук, который за первые секунды нарастает от тихого до полного: конец отдыха не бьёт по ушам.
+    /// Делается один раз на файл; `nil` — не вышло, играет сам файл.
+    static func rising(_ name: String) async -> String? {
+        let manager = FileManager.default
+        let result = risingPrefix + URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent + ".m4a"
+        let target = AlertSoundLibrary.customURL(result)
+        if manager.fileExists(atPath: target.path) { return result }
+        let asset = AVURLAsset(url: AlertSoundLibrary.builtinURL(name) ?? AlertSoundLibrary.customURL(name))
+        guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
+              let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { return nil }
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        parameters.setVolumeRamp(fromStartVolume: 0.08, toEndVolume: 1, timeRange: CMTimeRange(start: .zero, duration: CMTime(seconds: 6, preferredTimescale: 600)))
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [parameters]
+        export.audioMix = mix
+        // Written aside first: an export cut short must not pass for a ready sound.
+        let draft = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+        do {
+            try await export.export(to: draft, as: .m4a)
+            try manager.createDirectory(at: AlertSoundLibrary.customDirectory(), withIntermediateDirectories: true)
+            try manager.moveItem(at: draft, to: target)
+        } catch {
+            return manager.fileExists(atPath: target.path) ? result : nil
+        }
+        return result
+    }
+
+    private static let risingPrefix = "rise-"
+
+    /// Удаляет файл, его варианты громкости и нарастающие копии.
     static func delete(_ name: String) {
         let stem = URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent
         let directory = AlertSoundLibrary.customDirectory()
         for file in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
-            let fileStem = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
-            if file == name || fileStem == stem || (fileStem.hasPrefix(stem + "-v") && AlertSoundVolume.isVariant(file)) {
+            let own = file.hasPrefix(risingPrefix) ? String(file.dropFirst(risingPrefix.count)) : file
+            let fileStem = URL(fileURLWithPath: own).deletingPathExtension().lastPathComponent
+            if own == name || fileStem == stem || (fileStem.hasPrefix(stem + "-v") && AlertSoundVolume.isVariant(own)) {
                 try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
             }
         }
@@ -247,7 +277,7 @@ struct AlertSoundSheet: View {
             .pickerStyle(.segmented)
             .disabled(isSystem)
             if isSystem {
-                Text("Громкость системного тона задаёт телефон.").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
+                Text("Громкость системного тона задаёт телефон. Наши тоны в конце отдыха нарастают плавно.").font(DS.Fonts.text(13, .regular, relativeTo: .footnote)).foregroundColor(DS.Colors.textSecondary)
             }
         } header: { Text("Громкость сигнала") }
     }

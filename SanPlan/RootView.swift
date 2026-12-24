@@ -248,6 +248,15 @@ public struct RootView: View {
             // The only set of a one-exercise workout: nothing follows it.
             session = (try? WorkoutDomain.createWorkout(exercises: [SessionExercise(name: "Тяга в наклоне", rests: [90])], now: now - 10_000))
                 .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .startNow(), now: now - 9_000) }
+        case "timed":
+            // The second plank of three, 38 s of the minute held; a run is next.
+            let plank = SessionExercise(name: "Планка · 1:00", rests: [45, 45, 60], title: "Планка", kind: .time, targetSec: 60)
+            let run = SessionExercise(name: "Бег · 20:00", rests: [60], title: "Бег", kind: .cardio, targetSec: 1200)
+            session = (try? WorkoutDomain.createWorkout(exercises: [plank, run], now: now - 200_000))
+                .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .startTimer(), now: now - 160_000) }
+                .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .startRest(), now: now - 98_000) }
+                .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .skipRest(), now: now - 40_000) }
+                .flatMap { try? WorkoutDomain.workoutCommand(state: $0, command: .startTimer(), now: now - 38_000) }
         default:
             session = try? WorkoutDomain.workoutCommand(state: created, command: .startNow(), now: now - 9_000)
         }

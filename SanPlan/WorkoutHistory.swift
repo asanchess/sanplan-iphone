@@ -5,11 +5,16 @@ public struct WorkoutRecordSet: Codable, Equatable, Hashable {
     public var done: Bool
     public var weightKg: Double?
     public var reps: Int?
+    /// A set done by time, and for cardio the metres covered.
+    public var durationSec: Int?
+    public var distanceM: Int?
 
-    public init(done: Bool = true, weightKg: Double? = nil, reps: Int? = nil) {
+    public init(done: Bool = true, weightKg: Double? = nil, reps: Int? = nil, durationSec: Int? = nil, distanceM: Int? = nil) {
         self.done = done
         self.weightKg = weightKg
         self.reps = reps
+        self.durationSec = durationSec
+        self.distanceM = distanceM
     }
 }
 
@@ -24,6 +29,11 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
     public var sets: [WorkoutRecordSet]
     /// Neighbours with the same id were done in one set, so «Повторить» joins them again.
     public var groupId: String?
+    /// Nil: reps and weight.
+    public var kind: ExerciseKind?
+    public var targetSec: Int?
+
+    public var isTimed: Bool { kind?.isTimed ?? false }
 
     public init(
         id: String = UUID().uuidString,
@@ -33,8 +43,12 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         targetReps: Int? = nil,
         perSide: Bool = false,
         sets: [WorkoutRecordSet],
-        groupId: String? = nil
+        groupId: String? = nil,
+        kind: ExerciseKind? = nil,
+        targetSec: Int? = nil
     ) {
+        self.kind = kind
+        self.targetSec = targetSec
         self.groupId = groupId
         self.id = id
         self.exerciseId = exerciseId
@@ -45,7 +59,7 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         self.sets = sets
     }
 
-    private enum CodingKeys: String, CodingKey { case id, exerciseId, name, bodyweight, targetReps, perSide, sets, groupId }
+    private enum CodingKeys: String, CodingKey { case id, exerciseId, name, bodyweight, targetReps, perSide, sets, groupId, kind, targetSec }
 
     /// Workouts the site saved before 21.12.2026 have no `id`, `bodyweight` or `perSide`; they still open,
     /// with ids by position («e1», «e2»…, as the site writes them now).
@@ -59,6 +73,9 @@ public struct WorkoutRecordExercise: Codable, Equatable, Hashable, Identifiable 
         perSide = try c.decodeIfPresent(Bool.self, forKey: .perSide) ?? false
         sets = try c.decode([WorkoutRecordSet].self, forKey: .sets)
         groupId = try c.decodeIfPresent(String.self, forKey: .groupId)
+        // A kind from a later version: its sets still open as they are.
+        kind = try? c.decodeIfPresent(ExerciseKind.self, forKey: .kind)
+        targetSec = try c.decodeIfPresent(Int.self, forKey: .targetSec)
     }
 
     public var doneSets: [WorkoutRecordSet] { sets.filter { $0.done } }
@@ -160,8 +177,10 @@ public enum WorkoutHistory {
                 bodyweight: exercise.bodyweight ?? false,
                 targetReps: exercise.reps,
                 perSide: exercise.perSide ?? false,
-                sets: exercise.sets.map { WorkoutRecordSet(done: $0.done, weightKg: $0.weightKg, reps: $0.reps) },
-                groupId: exercise.groupId
+                sets: exercise.sets.map { WorkoutRecordSet(done: $0.done, weightKg: $0.weightKg, reps: $0.reps, durationSec: $0.durationSec, distanceM: $0.distanceM) },
+                groupId: exercise.groupId,
+                kind: exercise.kind,
+                targetSec: exercise.targetSec
             )
         }
         guard exercises.contains(where: { !$0.doneSets.isEmpty }) else { return nil }
@@ -201,6 +220,7 @@ public enum WorkoutHistory {
                 if let reps = clean.exercises[i].sets[s].reps {
                     guard WorkoutSessionEdit.repsRange.contains(reps) else { throw WorkoutDomainError("Повторы — от 0 до 1000") }
                 }
+                try WorkoutSessionEdit.checkTimed(durationSec: clean.exercises[i].sets[s].durationSec, distanceM: clean.exercises[i].sets[s].distanceM)
             }
         }
         return clean
@@ -290,8 +310,9 @@ public enum WorkoutHistory {
         return exercises.map { exercise in
             var next = exercise
             let last = lastPerformance(records, exerciseId: exercise.exerciseId, name: exercise.baseName)
-            next.lastTime = last.map { $0.sets.map { SetLog(done: $0.done, weightKg: $0.weightKg, reps: $0.reps) } }
-            guard let reps = exercise.reps else { return next }
+            next.lastTime = last.map { $0.sets.map { SetLog(done: $0.done, weightKg: $0.weightKg, reps: $0.reps, durationSec: $0.durationSec, distanceM: $0.distanceM) } }
+            // shortcut: a timed goal is never raised by itself; add it if someone asks for «+5 с» after a full plank.
+            guard let reps = exercise.reps, !exercise.isTimed else { return next }
             let goal = target(
                 planReps: reps,
                 planSets: exercise.rests.count,
@@ -314,7 +335,7 @@ public enum WorkoutHistory {
     /// The plan day as the workout ended up, or nil when nothing that belongs in the plan changed.
     /// Logged weights and today's progression are not plan changes; edited targets, sets, order and exercises are.
     public static func planChanges(_ session: WorkoutSessionState) -> WorkoutDayPlan? {
-        guard let day = session.planDay, session.exercises.allSatisfy({ $0.reps != nil }) else { return nil }
+        guard let day = session.planDay, session.exercises.allSatisfy({ $0.reps != nil || $0.isTimed }) else { return nil }
         let byId = Dictionary(day.exercises.compactMap { e in e.id.map { ($0, e) } }, uniquingKeysWith: { a, _ in a })
         let exercises = session.exercises.map { exercise -> WorkoutExercisePlan in
             let original = exercise.exerciseId.flatMap { byId[$0] }
@@ -322,7 +343,7 @@ public enum WorkoutHistory {
             let between = rests.count > 1 ? rests[0] : (original?.restSeconds ?? rests[0])
             let planReps = (exercise.progressed == true && exercise.bodyweight == true && (exercise.planWeightKg ?? 0) == 0)
                 ? (original?.reps ?? exercise.reps ?? 1)
-                : (exercise.reps ?? 1)
+                : (exercise.reps ?? original?.reps ?? WorkoutProgram.defaultReps)
             return WorkoutExercisePlan(
                 name: exercise.baseName,
                 sets: rests.count,
@@ -334,7 +355,9 @@ public enum WorkoutHistory {
                 weightKg: exercise.planWeightKg,
                 bodyweight: exercise.bodyweight,
                 weightStepKg: exercise.weightStepKg,
-                groupId: exercise.groupId
+                groupId: exercise.groupId,
+                kind: exercise.kind,
+                targetSec: exercise.targetSec
             )
         }
         let changed = exercises.count != day.exercises.count
@@ -355,6 +378,8 @@ public enum WorkoutHistory {
             && afterA == afterB
             && a.weightKg == b.weightKg
             && a.groupId == b.groupId
+            && a.isTimed == b.isTimed
+            && (!a.isTimed || (a.kind == b.kind && a.target == b.target))
             && (a.bodyweight ?? false) == (b.bodyweight ?? false)
             && (a.weightStepKg ?? WorkoutSessionEdit.defaultStepKg) == (b.weightStepKg ?? WorkoutSessionEdit.defaultStepKg)
     }

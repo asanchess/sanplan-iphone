@@ -73,6 +73,27 @@ struct TrainingBarbell: View {
     }
 }
 
+/// The loaded bar of a timed set: it stands dim and fills with light from the left as the goal gets closer.
+struct TrainingLightBar: View {
+    let fraction: Double
+    var lifted = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            TrainingBarbell(load: 1, lifted: lifted).saturation(0.35).opacity(0.4)
+            TrainingBarbell(load: 1, lifted: lifted).mask {
+                Rectangle()
+                    // Taller than the bar: the glow of a lifted plate reaches over its frame.
+                    .padding(.vertical, -24)
+                    .scaleEffect(x: min(max(fraction, 0), 1), anchor: .leading)
+                    .animation(reduceMotion ? nil : .linear(duration: 0.5), value: fraction)
+            }
+        }
+        .aspectRatio(340 / 76, contentMode: .fit)
+    }
+}
+
 /// «ДЗЫНЬ!» when the rest has run out: the skewed tag, gently pulsing unless motion is reduced.
 struct TrainingDzyn: View {
     @Environment(\.sectionAccent) private var accent
@@ -101,26 +122,44 @@ struct WorkoutTimerCard: View {
             let remaining = (try? WorkoutDomain.remainingSeconds(state: session, now: now)) ?? 0
             let elapsed = WorkoutDomain.elapsedWorkSeconds(state: session, now: now)
             let waits = session.phase == .preparing || session.phase == .resting || session.phase == .paused
+            // A timed set in progress: its goal, and what is left of it once the countdown runs.
+            let goal = session.phase == .working ? session.timerTarget : nil
+            let left = WorkoutDomain.setTimerRemaining(state: session, now: now)
+            let isOver = left.map { $0 <= 0 } ?? false
+            let face = goal.map { goal in Face(seconds: left ?? goal, countsDown: true) }
+                ?? Face(seconds: elapsed ?? remaining, countsDown: elapsed == nil)
 
             VStack(spacing: DS.Metrics.spacing12) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
-                        phaseLabel
+                        phaseLabel(isOver: isOver)
                         Circle().fill(DS.Colors.textMuted).frame(width: 4, height: 4).accessibilityHidden(true)
                         setLabel
                     }
-                    VStack(spacing: 2) { phaseLabel; setLabel }
+                    VStack(spacing: 2) { phaseLabel(isOver: isOver); setLabel }
                 }
-                let bar = TrainingBarbell(load: waits ? WorkoutProgress.fraction(session, remainingSeconds: remaining) : 1, lifted: session.phase == .working)
+                let bar = Group {
+                    if let goal {
+                        TrainingLightBar(fraction: Double(session.heldMs(now: now) ?? 0) / Double(goal * 1000), lifted: session.timer?.startedAt != nil)
+                    } else {
+                        TrainingBarbell(load: waits ? WorkoutProgress.fraction(session, remainingSeconds: remaining) : 1, lifted: session.phase == .working)
+                    }
+                }
                 if session.round.count > 1 {
                     // Side by side: the exercises of a shared set need the room below.
                     HStack(spacing: 16) {
-                        clock(elapsed: elapsed, remaining: remaining, size: 46)
+                        clock(face, size: 46)
                         bar.frame(height: 48)
                     }
                 } else {
-                    clock(elapsed: elapsed, remaining: remaining, size: 66)
+                    clock(face, size: 66)
                     bar.frame(height: 76).frame(maxWidth: 340)
+                }
+                if let goal, let index = session.timedIndex {
+                    HStack(spacing: DS.Metrics.spacing8) {
+                        Chip(text: "Цель \(WorkoutFormat.time(goal))", icon: "flag.checkered")
+                        if let best = store.recordText(session.exercises[index]) { Chip(text: "Рекорд \(best)", icon: "trophy", iconColor: accent) }
+                    }
                 }
                 if session.phase == .alerting {
                     HStack(spacing: 10) {
@@ -130,13 +169,14 @@ struct WorkoutTimerCard: View {
                             .foregroundColor(DS.Colors.textSecondary)
                     }
                 }
-                if session.phase == .resting || session.phase == .paused || session.phase == .alerting {
+                if session.phase == .resting || session.phase == .paused || session.phase == .alerting || goal != nil {
                     WorkoutActionButtons(store: store, session: session)
                 }
             }
             .padding(18)
             .frame(maxWidth: .infinity)
             .block(radius: 24)
+            .sensoryFeedback(trigger: isOver) { _, over in over ? .success : nil }
             .onChange(of: context.date) { _, _ in
                 if session.phase == .preparing || session.phase == .resting,
                    let deadline = session.deadline, now >= deadline {
@@ -146,28 +186,35 @@ struct WorkoutTimerCard: View {
         }
     }
 
-    private func clock(elapsed: Int?, remaining: Int, size: CGFloat) -> some View {
-        Text(timerText(seconds: elapsed ?? remaining, hasStopwatch: elapsed != nil))
+    /// What the big clock shows.
+    private struct Face {
+        let seconds: Int
+        let countsDown: Bool
+    }
+
+    private func clock(_ face: Face, size: CGFloat) -> some View {
+        Text(timerText(face))
             .font(DS.Fonts.display(size, relativeTo: .largeTitle))
             .monospacedDigit()
             .foregroundColor(DS.Colors.textPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .shadow(color: DS.Colors.drop, radius: 3, y: 2)
-            .contentTransition(.numericText(countsDown: elapsed == nil))
-            .animation(.snappy, value: elapsed ?? remaining)
+            .contentTransition(.numericText(countsDown: face.countsDown))
+            .animation(.snappy, value: face.seconds)
             .accessibilityIdentifier("workout.clock")
             .padding(.vertical, -6)
     }
 
-    private var phaseLabel: some View {
-        Text(phaseTitle(session.phase))
+    private func phaseLabel(isOver: Bool) -> some View {
+        let title = phaseTitle(isOver: isOver)
+        return Text(title)
             .textCase(.uppercase)
             .font(DS.Fonts.text(14, .heavy, relativeTo: .caption))
             .tracking(0.8)
             .lineLimit(1)
-            .foregroundColor(phaseColor(session.phase))
-            .accessibilityLabel(phaseTitle(session.phase))
+            .foregroundColor(isOver ? DS.Colors.positive : phaseColor(session.phase))
+            .accessibilityLabel(title)
     }
 
     private var setLabel: some View {
@@ -188,14 +235,19 @@ struct WorkoutTimerCard: View {
         return "Подход \(next.set + 1) из \(exercise.rests.count)"
     }
 
-    private func timerText(seconds: Int, hasStopwatch: Bool) -> String {
-        if session.phase == .working && !hasStopwatch { return "—:—" }
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    /// Past the goal of a timed set the clock goes on: «+00:05».
+    private func timerText(_ face: Face) -> String {
+        if session.phase == .working && face.countsDown && session.timedIndex == nil { return "—:—" }
+        let seconds = abs(face.seconds)
+        return (face.seconds < 0 ? "+" : "") + String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
-    private func phaseTitle(_ phase: WorkoutPhase) -> String {
-        switch phase {
+    private func phaseTitle(isOver: Bool) -> String {
+        if isOver { return "Цель достигнута" }
+        switch session.phase {
         case .preparing: return "Подготовка"
+        case .working where session.timer?.heldMs != nil: return "Отсчёт на паузе"
+        case .working where session.isTimerStarted: return "Отсчёт идёт"
         case .working: return "Рабочий подход"
         case .resting: return "Отдых"
         case .paused: return "Отдых на паузе"

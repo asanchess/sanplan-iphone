@@ -15,6 +15,22 @@ public struct WorkoutDefaults: Codable, Equatable, Hashable {
     public static let standard = WorkoutDefaults(sets: 3, restBetweenSets: 90, restBetweenExercises: 120)
 }
 
+extension WorkoutExercisePlan {
+    /// The load as the mascot tells it: its reps may be seconds to hold or minutes to run.
+    mutating func take(load: Int, seconds: Bool?, minutes: Bool? = nil) {
+        if minutes == true {
+            kind = .cardio
+            targetSec = load * 60
+        } else if seconds == true {
+            kind = isTimed ? kind : .time
+            targetSec = load
+        } else {
+            kind = nil
+            reps = load
+        }
+    }
+}
+
 /// Editing the weekly program built in the workout builder. Pure: every operation returns a new plan.
 public enum WorkoutProgram {
     /// Programs from 2.1 on. Version 1 programs came from the old text format and are not carried over.
@@ -65,13 +81,16 @@ public enum WorkoutProgram {
         guard (1...7).contains(weekday) else { throw WorkoutDomainError("Неверный день недели") }
         guard !trimmed.isEmpty else { throw WorkoutDomainError("Введите название упражнения") }
         let defaults = defaults(of: plan)
+        let kind = ExerciseLibrary.kind(of: trimmed)
         let exercise = WorkoutExercisePlan(
             name: trimmed,
-            sets: defaults.sets,
+            sets: kind == .cardio ? 1 : defaults.sets,
             reps: defaultReps,
             restSeconds: defaults.restBetweenSets,
             id: id,
-            restAfterExercise: defaults.restBetweenExercises
+            restAfterExercise: defaults.restBetweenExercises,
+            kind: kind.isTimed ? kind : nil,
+            targetSec: ExerciseLibrary.defaultTarget(kind)
         )
         var next = withIdentities(plan)
         if let index = next.days.firstIndex(where: { $0.weekday == weekday }) {
@@ -102,6 +121,7 @@ public enum WorkoutProgram {
         exercise.restSeconds = clamp(exercise.restSeconds, restRange)
         exercise.restAfterExercise = exercise.restAfterExercise.map { clamp($0, restRange) }
         exercise.restAfterSets = nil
+        settleKind(&exercise)
         next.days[dayIndex].exercises[exerciseIndex] = exercise
         WorkoutGroups.share(&next.days[dayIndex].exercises, from: exerciseIndex)
         return next
@@ -212,6 +232,7 @@ public enum WorkoutProgram {
             exercise.restAfterSets = nil
             exercise.weightKg = exercise.weightKg.map { WorkoutSessionEdit.roundWeight(min(max($0, 0), 1000)) }
             if exercise.id == nil { exercise.id = UUID().uuidString }
+            settleKind(&exercise)
             clean.exercises[i] = exercise
         }
         clean.exercises = WorkoutGroups.settled(clean.exercises)
@@ -245,6 +266,12 @@ public enum WorkoutProgram {
             throw WorkoutDomainError("Упражнение не найдено")
         }
         return (dayIndex, exerciseIndex)
+    }
+
+    /// A timed exercise has a goal in range; one with reps has neither goal nor kind.
+    private static func settleKind(_ exercise: inout WorkoutExercisePlan) {
+        exercise.kind = exercise.isTimed ? exercise.kind : nil
+        exercise.targetSec = exercise.isTimed ? clamp(exercise.target, SessionExercise.targetRange) : nil
     }
 
     private static func clamp(_ value: Int, _ range: ClosedRange<Int>) -> Int {

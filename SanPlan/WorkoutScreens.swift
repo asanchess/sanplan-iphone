@@ -393,7 +393,8 @@ public struct WorkoutScreen: View {
                 .foregroundColor(DS.Colors.textPrimary)
                 .lineLimit(2)
             Spacer(minLength: DS.Metrics.spacing8)
-            Text(isShared ? "× \(exercise.reps)" : "\(exercise.sets) × \(exercise.reps)")
+            let load = exercise.isTimed ? WorkoutFormat.time(exercise.target) : "\(exercise.reps)"
+            Text(isShared ? "× \(load)" : exercise.isTimed && exercise.sets == 1 ? load : "\(exercise.sets) × \(load)")
                 .font(DS.Fonts.text(15, .bold, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
         }

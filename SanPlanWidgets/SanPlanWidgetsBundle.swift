@@ -121,13 +121,13 @@ struct WorkoutLockScreenView: View {
     }
 }
 
-/// During rest the ring drains with the rest timer on its own; otherwise it is an empty neutral ring
+/// During rest and a timed set the ring drains with the timer on its own; otherwise it is an empty neutral ring
 /// (the set time is the stopwatch next to it).
 struct WorkoutRing: View {
     let state: WorkoutActivityAttributes.ContentState
 
     var body: some View {
-        if state.phase == .resting, let start = state.countdownStart, let end = state.countdownEnd, start < end {
+        if state.phase == .resting || state.countdown == .running, let start = state.countdownStart, let end = state.countdownEnd, start < end {
             ProgressView(timerInterval: start...end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                 .progressViewStyle(.circular)
                 .tint(WidgetPalette.coral)
@@ -176,9 +176,13 @@ struct WorkoutActionButtons: View {
             if !state.isLastSet { list.append(Item(title: "Отдых", action: .startRest, primary: false)) }
             return list
         case .working:
-            return state.isLastSet
-                ? [Item(title: "Последний сделан", action: .finish, primary: true)]
-                : [Item(title: "Подход сделан", action: .startRest, primary: true)]
+            let done: WorkoutLiveIntent.Action = state.isLastSet ? .finish : .startRest
+            switch state.countdown {
+            case .ready: return [Item(title: "Начать отсчёт", action: .startNow, primary: true), Item(title: "Сделан", action: done, primary: false)]
+            case .running: return [Item(title: "Готово", action: done, primary: true), Item(title: "Пауза", action: .pause, primary: false)]
+            case .paused: return [Item(title: "Продолжить", action: .resume, primary: true), Item(title: "Готово", action: done, primary: false)]
+            case nil: return [Item(title: state.isLastSet ? "Последний сделан" : "Подход сделан", action: done, primary: true)]
+            }
         case .resting:
             return [Item(title: "Пропустить отдых", action: .skipRest, primary: true),
                     Item(title: "+30 сек", action: .addThirty, primary: false)]
@@ -277,7 +281,7 @@ extension WorkoutActivityAttributes.ContentState {
     var hint: String {
         switch phase {
         case .preparing: return "Разминка до первого подхода"
-        case .working: return "Время подхода"
+        case .working: return countdown == nil ? "Время подхода" : countdown == .ready ? "Цель подхода" : countdown == .paused ? "Отсчёт на паузе" : "Осталось до цели"
         case .resting: return "До следующего подхода"
         case .paused: return "Отдых на паузе"
         case .alerting: return isLastSet ? "Можно завершать" : "Пора к следующему подходу"
@@ -286,7 +290,7 @@ extension WorkoutActivityAttributes.ContentState {
 
     var timerLabel: String {
         switch phase {
-        case .working: return "Время подхода"
+        case .working: return hint
         case .paused: return "Осталось отдыхать, пауза"
         default: return "Осталось отдыхать"
         }

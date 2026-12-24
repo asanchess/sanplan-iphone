@@ -233,9 +233,11 @@ struct CurrentSetCard: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
+    /// The set is behind: its numbers are what was done, not the goal.
+    private var after: Bool { session.phase == .resting || session.phase == .paused || session.phase == .alerting }
+
     private var setTitle: String {
-        let after = session.phase == .resting || session.phase == .paused || session.phase == .alerting
-        return after ? "Подход \(session.setIndex + 1): сколько сделали" : "Подход \(session.setIndex + 1): цель"
+        after ? "Подход \(session.setIndex + 1): сколько сделали" : "Подход \(session.setIndex + 1): цель"
     }
 
     var body: some View {
@@ -268,7 +270,13 @@ struct CurrentSetCard: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            SetValueSteppers(store: store, exercise: index, set: session.setIndex)
+            if exercise.isTimed && !after {
+                TimeStepperRow(title: exercise.perSide == true ? "На сторону" : "Время", seconds: exercise.target, inMinutes: exercise.kind == .cardio, compact: true) { value in
+                    store.editSession(nil) { try WorkoutSessionEdit.updateExercise($0, index: index, targetSec: value) }
+                }
+            } else {
+                SetValueSteppers(store: store, exercise: index, set: session.setIndex)
+            }
         }
     }
 
@@ -290,7 +298,7 @@ struct CurrentSetCard: View {
 
     private func lastTimeText(_ exercise: SessionExercise) -> String? {
         guard let last = exercise.lastTime?.filter(\.done), !last.isEmpty else { return nil }
-        return WorkoutFormat.sets(last.map { ($0.weightKg, $0.reps) }, bodyweight: exercise.bodyweight ?? false)
+        return WorkoutFormat.sets(last, of: exercise)
     }
 
     private func progressionText(_ exercise: SessionExercise) -> String {
@@ -302,7 +310,8 @@ struct CurrentSetCard: View {
     }
 }
 
-/// «Вес» and «Повторы» of one logged set, side by side; one under the other when the text is large. Weight moves by the exercise's step.
+/// «Вес» and «Повторы» of one logged set (or «Время» and «Дистанция»), side by side; one under the other when the text is large.
+/// Weight moves by the exercise's step.
 struct SetValueSteppers: View {
     @ObservedObject var store: WorkoutStore
     let exercise: Int
@@ -314,10 +323,49 @@ struct SetValueSteppers: View {
            session.exercises[exercise].rests.indices.contains(set) {
             let item = session.exercises[exercise]
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: DS.Metrics.spacing8) { weight(item); reps(item) }
-                VStack(spacing: DS.Metrics.spacing8) { weight(item); reps(item) }
+                HStack(spacing: DS.Metrics.spacing8) { values(item) }
+                VStack(spacing: DS.Metrics.spacing8) { values(item) }
             }
         }
+    }
+
+    @ViewBuilder
+    private func values(_ item: SessionExercise) -> some View {
+        if item.isTimed {
+            TimeStepperRow(title: "Время", seconds: item.sets[set].durationSec ?? item.target, inMinutes: item.kind == .cardio, compact: true) { value in
+                store.editSession(nil) { try WorkoutSessionEdit.setValues($0, exercise: exercise, set: set, durationSec: value) }
+            }
+            if item.kind == .cardio { distance(item) }
+        } else {
+            weight(item)
+            reps(item)
+        }
+    }
+
+    private func distance(_ item: SessionExercise) -> some View {
+        let known = item.sets[set].distanceM
+        let top = WorkoutSessionEdit.distanceRange.upperBound
+        return ValueStepperRow(
+            title: "Дистанция",
+            value: known.map(WorkoutFormat.distance) ?? "—",
+            canDecrease: known != nil,
+            canIncrease: (known ?? 0) < top,
+            onDecrease: { setDistance((known ?? 0) - 100) },
+            onIncrease: { setDistance(min(top, (known ?? 0) + 100)) },
+            onEnter: { text in
+                guard let value = ValueStepperRow.number(text), (0...Double(top) / 1000).contains(value) else { return false }
+                setDistance(Int((value * 1000).rounded()))
+                return true
+            },
+            allowsDecimal: true,
+            entryHint: "км, например 3,2",
+            compact: true
+        )
+    }
+
+    /// Nothing covered clears it.
+    private func setDistance(_ metres: Int) {
+        store.editSession(nil) { try WorkoutSessionEdit.setValues($0, exercise: exercise, set: set, distanceM: .some(metres > 0 ? metres : nil)) }
     }
 
     private func weight(_ item: SessionExercise) -> some View {
@@ -369,14 +417,29 @@ struct SetValueSteppers: View {
     }
 }
 
-/// The rest's own controls, inside the timer card.
+/// The rest's own controls, inside the timer card; for a timed set, its goal and the pause.
 struct WorkoutActionButtons: View {
     @ObservedObject var store: WorkoutStore
     let session: WorkoutSessionState
 
     var body: some View {
         HStack(spacing: DS.Metrics.spacing8) {
-            if session.phase == .resting {
+            if session.phase == .working, let index = session.timedIndex {
+                let minutes = session.exercises[index].kind == .cardio
+                TrainingOutlineButton(title: minutes ? "−1 мин" : "−15 с", accessibilityTitle: minutes ? "Убрать минуту" : "Убрать 15 секунд") {
+                    store.dispatch(command: .adjust(seconds: minutes ? -60 : -15))
+                }
+                if session.isTimerStarted {
+                    let isHeld = session.timer?.heldMs != nil
+                    TrainingOutlineButton(title: isHeld ? "Дальше" : "Пауза", icon: isHeld ? "play.fill" : "pause.fill",
+                                          accessibilityTitle: isHeld ? "Продолжить отсчёт" : "Поставить отсчёт на паузу") {
+                        store.dispatch(command: isHeld ? .resume() : .pause())
+                    }
+                }
+                TrainingOutlineButton(title: minutes ? "+1 мин" : "+15 с", accessibilityTitle: minutes ? "Добавить минуту" : "Добавить 15 секунд") {
+                    store.dispatch(command: .adjust(seconds: minutes ? 60 : 15))
+                }
+            } else if session.phase == .resting {
                 less
                 TrainingOutlineButton(title: "Пауза") {
                     store.dispatch(command: .pause())
@@ -420,14 +483,25 @@ struct WorkoutPrimaryButtons: View {
         primary.onChange(of: session.phase, initial: true) { _, _ in MascotLedges.shared.stir() }
     }
 
+    /// Starts the countdown of a timed set, and the set with it when it has not begun.
+    private var countdownButton: some View {
+        TrainingMainButton(title: "Начать отсчёт", icon: "timer") {
+            store.dispatch(command: .startTimer())
+        }
+    }
+
     @ViewBuilder
     private var primary: some View {
         let last = WorkoutDomain.isLastSet(session)
         switch session.phase {
         case .preparing:
             VStack(spacing: DS.Metrics.spacing12) {
-                TrainingMainButton(title: "Начать сейчас", icon: "play.fill") {
-                    store.dispatch(command: .startNow())
+                if session.exercises[session.round.lowerBound].isTimed {
+                    countdownButton
+                } else {
+                    TrainingMainButton(title: "Начать сейчас", icon: "play.fill") {
+                        store.dispatch(command: .startNow())
+                    }
                 }
                 if !last {
                     PillButton("Подход сделан, отдых", icon: "bed.double.fill", style: .secondary) {
@@ -435,11 +509,18 @@ struct WorkoutPrimaryButtons: View {
                     }
                 }
             }
+        case .working where session.timedIndex != nil && !session.isTimerStarted:
+            VStack(spacing: DS.Metrics.spacing12) {
+                countdownButton
+                PillButton(last ? "Подход сделан, завершить" : "Подход сделан, отдых", icon: last ? "checkmark" : "bed.double.fill", style: .secondary) {
+                    store.dispatch(command: last ? .finishSet() : .startRest())
+                }
+            }
         case .working:
             if last {
                 finishButton
             } else {
-                TrainingMainButton(title: "Подход сделан, отдых", icon: "bed.double.fill") {
+                TrainingMainButton(title: session.isTimerStarted ? "Готово, отдых" : "Подход сделан, отдых", icon: "bed.double.fill") {
                     store.dispatch(command: .startRest())
                 }
             }
@@ -456,8 +537,12 @@ struct WorkoutPrimaryButtons: View {
                 finishButton
             } else {
                 VStack(spacing: DS.Metrics.spacing12) {
-                    TrainingMainButton(title: "Начать подход", icon: "play.fill") {
-                        store.dispatch(command: .acknowledge())
+                    if let next = WorkoutDomain.nextSet(session), session.exercises[next.exercise].isTimed {
+                        countdownButton
+                    } else {
+                        TrainingMainButton(title: "Начать подход", icon: "play.fill") {
+                            store.dispatch(command: .acknowledge())
+                        }
                     }
                     // For a set already done while the alert was showing. After the workout's last set nothing is left to rest for.
                     if WorkoutDomain.nextIsLastSet(session) {
@@ -617,8 +702,8 @@ struct ExerciseSetsCard: View {
                             .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                             .foregroundColor(DS.Colors.textSecondary)
                             .multilineTextAlignment(.leading)
-                        if let best = store.bestWeight(exercise: exercise.baseName) {
-                            Text("Рекорд: \(WorkoutFormat.kilograms(best))")
+                        if let best = store.recordText(exercise) {
+                            Text("Рекорд: \(best)")
                                 .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
                         }
@@ -672,10 +757,12 @@ struct ExerciseSetsCard: View {
     private var targetText: String {
         let bodyweight = exercise.bodyweight ?? false
         var parts: [String] = []
-        if let reps = exercise.reps {
+        if exercise.isTimed {
+            parts.append("\(WorkoutFormat.time(exercise.target))\(exercise.perSide == true ? " на сторону" : "")")
+        } else if let reps = exercise.reps {
             parts.append("\(reps) повт.\(exercise.perSide == true ? " на сторону" : "")")
         }
-        if !bodyweight || (exercise.weightKg ?? 0) > 0 {
+        if !exercise.isTimed && (!bodyweight || (exercise.weightKg ?? 0) > 0) {
             parts.append(WorkoutFormat.weight(exercise.weightKg, bodyweight: bodyweight))
         }
         if let rest = exercise.rests.first {
@@ -724,13 +811,12 @@ struct ExerciseSetsCard: View {
 
     private func setRow(_ set: Int, isCurrent: Bool) -> some View {
         let entry = exercise.sets[set]
+        var shown = entry
         let suggested = exercise.suggestedValues(for: set)
-        let bodyweight = exercise.bodyweight ?? false
-        let text = WorkoutFormat.set(
-            weight: entry.weightKg ?? suggested.weightKg,
-            reps: entry.reps ?? suggested.reps,
-            bodyweight: bodyweight
-        )
+        shown.weightKg = entry.weightKg ?? suggested.weightKg
+        shown.reps = entry.reps ?? suggested.reps
+        shown.durationSec = entry.durationSec ?? exercise.target
+        let text = WorkoutFormat.set(shown, of: exercise)
         return HStack(spacing: DS.Metrics.spacing4) {
             if exercise.rests.count > 1 { handle(set) }
             Button {
@@ -854,26 +940,32 @@ struct ExerciseTargetSheet: View {
                     let rest = exercise.rests.count > 1 ? exercise.rests[0] : exercise.rests[exercise.rests.count - 1]
                     ScrollView {
                         VStack(alignment: .leading, spacing: DS.Metrics.spacing12) {
-                            ValueStepperRow(
-                                title: "Повторы",
-                                value: "\(reps)",
-                                canDecrease: reps > WorkoutProgram.repsRange.lowerBound,
-                                canIncrease: reps < WorkoutProgram.repsRange.upperBound,
-                                onDecrease: { update(reps: reps - 1) },
-                                onIncrease: { update(reps: reps + 1) }
-                            )
-                            ValueStepperRow(
-                                title: bodyweight ? "Доп. вес" : "Вес",
-                                value: WorkoutFormat.weight(weight, bodyweight: bodyweight),
-                                canDecrease: (weight ?? 0) > 0,
-                                canIncrease: (weight ?? 0) < WorkoutSessionEdit.weightRange.upperBound,
-                                onDecrease: {
-                                    let next = (weight ?? 0) - step
-                                    let value: Double? = next > 0 ? next : (bodyweight ? nil : 0)
-                                    update(weight: .some(value))
-                                },
-                                onIncrease: { update(weight: .some((weight ?? 0) + step)) }
-                            )
+                            if exercise.isTimed {
+                                TimeStepperRow(title: "Время", seconds: exercise.target, inMinutes: exercise.kind == .cardio) { value in
+                                    store.editSession(nil) { try WorkoutSessionEdit.updateExercise($0, index: index, targetSec: value) }
+                                }
+                            } else {
+                                ValueStepperRow(
+                                    title: "Повторы",
+                                    value: "\(reps)",
+                                    canDecrease: reps > WorkoutProgram.repsRange.lowerBound,
+                                    canIncrease: reps < WorkoutProgram.repsRange.upperBound,
+                                    onDecrease: { update(reps: reps - 1) },
+                                    onIncrease: { update(reps: reps + 1) }
+                                )
+                                ValueStepperRow(
+                                    title: bodyweight ? "Доп. вес" : "Вес",
+                                    value: WorkoutFormat.weight(weight, bodyweight: bodyweight),
+                                    canDecrease: (weight ?? 0) > 0,
+                                    canIncrease: (weight ?? 0) < WorkoutSessionEdit.weightRange.upperBound,
+                                    onDecrease: {
+                                        let next = (weight ?? 0) - step
+                                        let value: Double? = next > 0 ? next : (bodyweight ? nil : 0)
+                                        update(weight: .some(value))
+                                    },
+                                    onIncrease: { update(weight: .some((weight ?? 0) + step)) }
+                                )
+                            }
                             ValueStepperRow(
                                 title: "Отдых между подходами",
                                 value: WorkoutFormat.rest(rest),
@@ -882,21 +974,23 @@ struct ExerciseTargetSheet: View {
                                 onDecrease: { update(rest: rest - WorkoutProgram.restStep) },
                                 onIncrease: { update(rest: rest + WorkoutProgram.restStep) }
                             )
-                            ValueStepperRow(
-                                title: "Шаг прибавки",
-                                value: WorkoutFormat.kilograms(step),
-                                canDecrease: step > (WorkoutFormat.steps.first ?? step),
-                                canIncrease: step < (WorkoutFormat.steps.last ?? step),
-                                onDecrease: { update(step: WorkoutFormat.steps.last(where: { $0 < step })) },
-                                onIncrease: { update(step: WorkoutFormat.steps.first(where: { $0 > step })) }
-                            )
-                            Toggle("Свой вес", isOn: Binding(
-                                get: { bodyweight },
-                                set: { value in
-                                    store.editSession(nil) { try WorkoutSessionEdit.updateExercise($0, index: index, bodyweight: value) }
-                                }
-                            ))
-                            .tint(DS.Colors.workout)
+                            if !exercise.isTimed {
+                                ValueStepperRow(
+                                    title: "Шаг прибавки",
+                                    value: WorkoutFormat.kilograms(step),
+                                    canDecrease: step > (WorkoutFormat.steps.first ?? step),
+                                    canIncrease: step < (WorkoutFormat.steps.last ?? step),
+                                    onDecrease: { update(step: WorkoutFormat.steps.last(where: { $0 < step })) },
+                                    onIncrease: { update(step: WorkoutFormat.steps.first(where: { $0 > step })) }
+                                )
+                                Toggle("Свой вес", isOn: Binding(
+                                    get: { bodyweight },
+                                    set: { value in
+                                        store.editSession(nil) { try WorkoutSessionEdit.updateExercise($0, index: index, bodyweight: value) }
+                                    }
+                                ))
+                                .tint(DS.Colors.workout)
+                            }
                             Text("Меняется только эта тренировка. В конце можно сохранить изменения в план.")
                                 .font(DS.Fonts.text(12, .regular, relativeTo: .caption))
                                 .foregroundColor(DS.Colors.textSecondary)
@@ -997,10 +1091,10 @@ struct WorkoutSummaryView: View {
                     HStack(spacing: 12) {
                         IconTile(icon: "trophy", color: DS.Colors.notes, size: 42)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Новый рекорд: \(WorkoutFormat.kilograms(best.weightKg))")
+                            Text("Новый рекорд: \(best.value)")
                                 .font(DS.Fonts.text(17, .bold))
                                 .foregroundColor(DS.Colors.textPrimary)
-                            Text("\(best.name) · было \(WorkoutFormat.kilograms(best.previousKg))")
+                            Text("\(best.name) · было \(best.previous)")
                                 .font(DS.Fonts.text(14, .medium, relativeTo: .footnote))
                                 .foregroundColor(DS.Colors.textSecondary)
                         }

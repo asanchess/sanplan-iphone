@@ -58,8 +58,9 @@ enum MascotCard: Equatable {
         var sets: Int
         var reps: Int
         var rest: Int
-        /// The exercise is held, not repeated: `reps` are seconds.
+        /// The exercise is held or run, not repeated: `reps` are seconds or minutes.
         var seconds: Bool?
+        var minutes: Bool?
         var bodyweight: Bool?
         var disputed: String?
     }
@@ -72,6 +73,7 @@ enum MascotCard: Equatable {
             var reps: Int
             var rest: Int
             var seconds: Bool?
+            var minutes: Bool?
             var bodyweight: Bool?
         }
         struct Day: Codable, Equatable {
@@ -92,6 +94,9 @@ enum MascotCard: Equatable {
         var date: String?
         var time: String?
         var weekday: Int?
+        /// Filled in by the phone: the reps of this exercise are seconds or minutes.
+        var seconds: Bool?
+        var minutes: Bool?
     }
 
     struct Fields: Codable, Equatable {
@@ -318,6 +323,8 @@ struct MascotStores {
             guard let exercise = exercise(target.id) else { return nil }
             found.title = exercise.plan.name
             found.weekday = exercise.weekday
+            found.seconds = exercise.plan.kind == .time ? true : nil
+            found.minutes = exercise.plan.kind == .cardio ? true : nil
         }
         return found
     }
@@ -567,7 +574,9 @@ struct MascotRequest: Encodable {
         for day in program.days {
             for exercise in day.exercises {
                 guard let id = exercise.id else { continue }
-                found.append(Record(id: id, title: exercise.name, weekday: day.weekday, sets: exercise.sets, reps: exercise.reps,
+                // Seconds and whole minutes go as reps, the way the mascot counts them; what does not fit its limits goes without a number.
+                let load = !exercise.isTimed ? exercise.reps : exercise.kind != .cardio ? exercise.target : exercise.target.isMultiple(of: 60) ? exercise.target / 60 : 0
+                found.append(Record(id: id, title: exercise.name, weekday: day.weekday, sets: exercise.sets, reps: WorkoutProgram.repsRange.contains(load) ? load : nil,
                                     rest: exercise.restSeconds, weightKg: exercise.weightKg))
             }
         }

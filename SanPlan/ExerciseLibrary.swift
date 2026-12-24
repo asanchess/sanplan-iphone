@@ -36,12 +36,30 @@ public enum ExerciseLibrary {
             "Велосипед", "Ролик для пресса", "Мёртвый жук", "Обратные скручивания"
         ]),
         Group(id: "cardio", title: "Кардио и всё тело", exercises: [
+            "Бег", "Ходьба", "Велотренажёр", "Гребной тренажёр",
             "Бёрпи", "Прыжки со скакалкой", "Махи гирей", "Трастеры", "Альпинист", "Прыжки на тумбу"
         ]),
     ]
 
     public static var allExercises: [String] {
         groups.flatMap(\.exercises)
+    }
+
+    /// How an exercise is usually measured, told by its name; one's own names work too («Планка на локтях», «Бег в парке»).
+    public static func kind(of name: String) -> ExerciseKind {
+        let key = " " + normalize(name)
+        if ["планк", "скакалк"].contains(where: { key.contains($0) }) { return .time }
+        if [" бег", "ходьб", "велотренаж", "гребной"].contains(where: { key.contains($0) }) { return .cardio }
+        return .repsWeight
+    }
+
+    /// The goal a timed exercise starts with, in seconds.
+    public static func defaultTarget(_ kind: ExerciseKind) -> Int? {
+        switch kind {
+        case .repsWeight: return nil
+        case .time: return SessionExercise.defaultTargetSec
+        case .cardio: return 20 * 60
+        }
     }
 
     /// Groups filtered by a search query, case- and ё-insensitive. An empty query returns everything.
@@ -69,7 +87,7 @@ enum ExerciseLook {
     /// The first row all of whose words are in the name; the names are one's own, so the words are stems.
     private static let drawings: [(words: [String], picture: String)] = [
         (["скакалк"], "jump-rope"), (["берпи"], "burpee"), (["трастер"], "thruster"), (["альпинист"], "mountain-climber"),
-        (["прыж"], "box-jump"), ([" гир"], "kettlebell-swing"), (["дорожк"], "treadmill"), ([" бег"], "treadmill"),
+        (["прыж"], "box-jump"), ([" гир"], "kettlebell-swing"), (["дорожк"], "treadmill"), ([" бег"], "treadmill"), (["ходьб"], "treadmill"),
         (["велотрен"], "stationary-bike"), (["гребл"], "cable-row"), (["гребн"], "cable-row"),
         // Core
         (["планк", "боков"], "side-plank"), (["планк"], "plank"), (["русск"], "russian-twist"), (["велосипед"], "bicycle-crunch"),
@@ -105,7 +123,7 @@ enum ExerciseLook {
         (["стоя", "плеч", "махи", "шраг"], "shoulders"),
         (["тяга", "подтяг", "спин"], "back"),
         (["жим", "отжим", "груд"], "chest"),
-        ([" бег", "дорожк", "скакалк", "берпи", "прыжк", "альпинист", "трастер", "гребл", "гребн"], "cardio"),
+        ([" бег", "дорожк", "ходьб", "велотрен", "скакалк", "берпи", "прыжк", "альпинист", "трастер", "гребл", "гребн"], "cardio"),
     ]
 
     /// The muscle group of an exercise; nil when the name tells nothing.

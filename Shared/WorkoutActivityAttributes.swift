@@ -7,6 +7,11 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
         case preparing, working, resting, paused, alerting
     }
 
+    /// The countdown of a timed set (a plank, a run).
+    public enum Countdown: String, Codable, Hashable {
+        case ready, running, paused
+    }
+
     public struct ContentState: Codable, Hashable {
         public var exerciseName: String
         public var setNumber: Int
@@ -21,6 +26,8 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
         /// Frozen rest time while paused.
         public var pausedRemainingSeconds: Int?
         public var isLastSet: Bool
+        /// Nil: the set in progress is not a timed one.
+        public var countdown: Countdown?
 
         public init(
             exerciseName: String,
@@ -31,8 +38,10 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
             countdownStart: Date? = nil,
             stopwatchStart: Date? = nil,
             pausedRemainingSeconds: Int? = nil,
-            isLastSet: Bool = false
+            isLastSet: Bool = false,
+            countdown: Countdown? = nil
         ) {
+            self.countdown = countdown
             self.exerciseName = exerciseName
             self.setNumber = setNumber
             self.setTotal = setTotal
@@ -49,7 +58,7 @@ public struct WorkoutActivityAttributes: ActivityAttributes {
         public var phaseTitle: String {
             switch phase {
             case .preparing: return "Разминка"
-            case .working: return "Подход"
+            case .working: return countdown == .running ? "Отсчёт" : countdown == .paused ? "Пауза" : "Подход"
             case .resting: return "Отдых"
             case .paused: return "Пауза"
             case .alerting: return "Отдых окончен"

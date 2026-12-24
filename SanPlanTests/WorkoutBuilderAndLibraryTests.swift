@@ -205,6 +205,10 @@ final class WorkoutBuilderAndLibraryTests: XCTestCase {
         XCTAssertEqual(types(.resume), [nil, nil, nil, "resume", nil, nil])
         XCTAssertEqual(types(.finish), ["finishSet", "finishSet", "finishSet", "finishSet", "finishSet", nil])
         XCTAssertEqual(WorkoutLiveState.command(for: .addThirty, phase: .paused)?.seconds, 30)
+        // Only a set with a countdown can be started, held and continued.
+        let timed = [WorkoutLiveIntent.Action.startNow, .pause, .resume].map { WorkoutLiveState.command(for: $0, phase: .working, timed: true)?.type }
+        XCTAssertEqual(timed, ["startTimer", "pause", "resume"])
+        XCTAssertEqual(types(.pause), [nil, nil, nil, nil, nil, nil])
     }
 
     // MARK: - Shared attributes

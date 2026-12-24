@@ -39,6 +39,8 @@ enum TrainingDemoData {
             exercises: [
                 WorkoutExercisePlan(name: "Присед", sets: 4, reps: 6, restSeconds: 120, id: "demo-legs-0", weightKg: 80),
                 WorkoutExercisePlan(name: "Выпады", sets: 3, reps: 10, perSide: true, restSeconds: 90, id: "demo-legs-1", weightKg: 16),
+                WorkoutExercisePlan(name: "Планка", sets: 3, reps: 10, restSeconds: 45, id: "demo-legs-2", kind: .time, targetSec: 60),
+                WorkoutExercisePlan(name: "Бег", sets: 1, reps: 10, restSeconds: 60, id: "demo-legs-3", kind: .cardio, targetSec: 1200),
             ],
             title: "Ноги"
         )
@@ -65,13 +67,15 @@ enum TrainingDemoData {
                     }
                 )
             }
+            // One plank of 1:15: the record on the timer card.
+            let plank = WorkoutRecordExercise(id: "demo-plank", name: "Планка", sets: [WorkoutRecordSet(durationSec: 75)], kind: .time, targetSec: 60)
             return WorkoutRecord(
                 id: "demo-workout-\(number)",
                 startedAt: start,
                 endedAt: start + Int64(44 + offset % 4 * 3) * 60_000,
                 weekday: WorkoutProgram.weekday(of: Date(timeIntervalSince1970: Double(start) / 1000)),
                 title: "Грудь + трицепс",
-                exercises: parts
+                exercises: number == 1 ? parts + [plank] : parts
             )
         }
     }

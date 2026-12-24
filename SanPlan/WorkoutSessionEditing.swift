@@ -6,18 +6,29 @@ public enum WorkoutSessionEdit {
     public static let weightRange: ClosedRange<Double> = 0...1000
     public static let repsRange: ClosedRange<Int> = 0...1000
     public static let defaultStepKg = 2.5
+    public static let distanceRange: ClosedRange<Int> = 1...200_000
 
-    /// Sets the weight and reps logged for one set. Nil leaves that value as it is.
+    static func checkTimed(durationSec: Int?, distanceM: Int?) throws {
+        if let durationSec, !(1...SessionExercise.targetRange.upperBound).contains(durationSec) { throw WorkoutDomainError("Время — от 1 секунды до 4 часов") }
+        if let distanceM, !distanceRange.contains(distanceM) { throw WorkoutDomainError("Дистанция — до 200 км") }
+    }
+
+    /// Sets the weight and reps logged for one set, or its time and distance. Nil leaves that value as it is; `.some(nil)` clears the distance.
     public static func setValues(
         _ state: WorkoutSessionState,
         exercise: Int,
         set: Int,
         weightKg: Double? = nil,
-        reps: Int? = nil
+        reps: Int? = nil,
+        durationSec: Int? = nil,
+        distanceM: Int?? = nil
     ) throws -> WorkoutSessionState {
         var next = try editable(state)
         try check(next, exercise: exercise, set: set)
         var entries = next.exercises[exercise].sets
+        try checkTimed(durationSec: durationSec, distanceM: distanceM ?? nil)
+        if let durationSec { entries[set].durationSec = durationSec }
+        if let distanceM { entries[set].distanceM = distanceM }
         if entries[set].weightKg == nil || entries[set].reps == nil {
             let suggested = next.exercises[exercise].suggestedValues(for: set)
             if entries[set].weightKg == nil { entries[set].weightKg = suggested.weightKg }
@@ -95,6 +106,8 @@ public enum WorkoutSessionEdit {
                 if set < next.setIndex {
                     next.setIndex -= 1
                 }
+                // The set being timed is gone, and its countdown with it.
+                if set == next.setIndex { next.setTimer = nil }
                 next.setIndex = min(next.setIndex, next.exercises[exercise].rests.count - 1)
             }
         }
@@ -147,6 +160,7 @@ public enum WorkoutSessionEdit {
         guard next.exercises.count > 1 else { throw WorkoutDomainError("В тренировке должно остаться хотя бы одно упражнение") }
         // The others of its set carry on with it, rest and all.
         let isShared = next.round.count > 1
+        if index == next.timedIndex { next.setTimer = nil }
         next.exercises.remove(at: index)
         if index < next.exerciseIndex {
             next.exerciseIndex -= 1
@@ -197,6 +211,7 @@ public enum WorkoutSessionEdit {
         swapped.groupId = next.exercises[index].groupId
         swapped.refreshName()
         try validate(swapped)
+        if index == next.timedIndex { next.setTimer = nil }
         next.exercises[index] = swapped
         if index == next.exerciseIndex, next.round.count == 1 {
             // Its sets start over, so the current one does too.
@@ -214,7 +229,8 @@ public enum WorkoutSessionEdit {
         weightKg: Double?? = nil,
         restSeconds: Int? = nil,
         bodyweight: Bool? = nil,
-        weightStepKg: Double? = nil
+        weightStepKg: Double? = nil,
+        targetSec: Int? = nil
     ) throws -> WorkoutSessionState {
         var next = try editable(state)
         guard next.exercises.indices.contains(index) else { throw WorkoutDomainError("Упражнение не найдено") }
@@ -236,6 +252,12 @@ public enum WorkoutSessionEdit {
             for i in exercise.rests.indices.dropLast() { exercise.rests[i] = restSeconds }
             if exercise.rests.count == 1 { exercise.rests[0] = restSeconds }
             for i in WorkoutGroups.round(next.exercises, at: index) { next.exercises[i].rests = exercise.rests }
+        }
+        if let targetSec {
+            guard SessionExercise.targetRange.contains(targetSec) else { throw WorkoutDomainError("Цель — от 5 секунд до 4 часов") }
+            exercise.targetSec = targetSec
+            // The goal set here is the one of the set in progress as well.
+            if index == next.timedIndex { next.setTimer?.targetSec = nil }
         }
         if let bodyweight { exercise.bodyweight = bodyweight }
         if let weightStepKg {
@@ -286,7 +308,8 @@ public enum WorkoutSessionEdit {
     ) throws -> SessionExercise {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw WorkoutDomainError("Введите название упражнения") }
-        let count = min(max(sets, 1), 20)
+        let kind = ExerciseLibrary.kind(of: title)
+        let count = kind == .cardio ? 1 : min(max(sets, 1), 20)
         var exercise = SessionExercise(
             name: title,
             rests: Array(repeating: restSeconds, count: count - 1) + [restAfterExercise],
@@ -296,7 +319,9 @@ public enum WorkoutSessionEdit {
             perSide: false,
             weightKg: weightKg,
             planWeightKg: weightKg,
-            bodyweight: bodyweight
+            bodyweight: bodyweight,
+            kind: kind.isTimed ? kind : nil,
+            targetSec: ExerciseLibrary.defaultTarget(kind)
         )
         exercise.refreshName()
         try validate(exercise)

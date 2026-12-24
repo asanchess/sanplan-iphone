@@ -520,11 +520,13 @@ struct WorkoutRecordEditor: View {
                 set: { if draft.exercises.indices.contains(index) { draft.exercises[index].name = $0 } }
             ))
             .font(DS.Fonts.text(17, .semibold, relativeTo: .headline))
-            Toggle("Свой вес", isOn: Binding(
-                get: { draft.exercises.indices.contains(index) && draft.exercises[index].bodyweight },
-                set: { if draft.exercises.indices.contains(index) { draft.exercises[index].bodyweight = $0 } }
-            ))
-            .tint(DS.Colors.workout)
+            if draft.exercises.indices.contains(index), !draft.exercises[index].isTimed {
+                Toggle("Свой вес", isOn: Binding(
+                    get: { draft.exercises.indices.contains(index) && draft.exercises[index].bodyweight },
+                    set: { if draft.exercises.indices.contains(index) { draft.exercises[index].bodyweight = $0 } }
+                ))
+                .tint(DS.Colors.workout)
+            }
             if draft.exercises.indices.contains(index) {
                 ForEach(draft.exercises[index].sets.indices, id: \.self) { set in
                     setRow(index, set)
@@ -537,7 +539,7 @@ struct WorkoutRecordEditor: View {
             Button {
                 guard draft.exercises.indices.contains(index) else { return }
                 let last = draft.exercises[index].sets.last
-                draft.exercises[index].sets.append(WorkoutRecordSet(done: true, weightKg: last?.weightKg, reps: last?.reps))
+                draft.exercises[index].sets.append(WorkoutRecordSet(done: true, weightKg: last?.weightKg, reps: last?.reps, durationSec: last?.durationSec, distanceM: last?.distanceM))
             } label: {
                 Label("Подход", systemImage: "plus")
             }
@@ -562,24 +564,57 @@ struct WorkoutRecordEditor: View {
                 .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 22, alignment: .leading)
-            RecordNumberField(value: value(exercise, set)?.weightKg ?? 0) { new in
-                update(exercise, set) { $0.weightKg = new > 0 ? new : nil }
+            if draft.exercises.indices.contains(exercise), draft.exercises[exercise].isTimed {
+                timeFields(exercise, set)
+            } else {
+                RecordNumberField(value: value(exercise, set)?.weightKg ?? 0) { new in
+                    update(exercise, set) { $0.weightKg = new > 0 ? new : nil }
+                }
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 80)
+                Text("кг")
+                    .foregroundColor(DS.Colors.textSecondary)
+                RecordNumberField(value: Double(value(exercise, set)?.reps ?? 0)) { new in
+                    update(exercise, set) { $0.reps = Int(min(new, 100_000)) }
+                }
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 56)
+                Text("повт.")
+                    .foregroundColor(DS.Colors.textSecondary)
+            }
+        }
+        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
+    }
+
+    /// Minutes and seconds of a timed set, and for cardio the kilometres.
+    @ViewBuilder
+    private func timeFields(_ exercise: Int, _ set: Int) -> some View {
+        let seconds = value(exercise, set)?.durationSec ?? 0
+        RecordNumberField(value: Double(seconds / 60)) { new in
+            update(exercise, set) { $0.durationSec = Int(min(new, 1000)) * 60 + ($0.durationSec ?? 0) % 60 }
+        }
+        .keyboardType(.numberPad)
+        .multilineTextAlignment(.trailing)
+        .frame(maxWidth: 44)
+        Text("мин").foregroundColor(DS.Colors.textSecondary)
+        RecordNumberField(value: Double(seconds % 60)) { new in
+            update(exercise, set) { $0.durationSec = ($0.durationSec ?? 0) / 60 * 60 + Int(min(new, 59)) }
+        }
+        .keyboardType(.numberPad)
+        .multilineTextAlignment(.trailing)
+        .frame(maxWidth: 36)
+        Text("с").foregroundColor(DS.Colors.textSecondary)
+        if draft.exercises[exercise].kind == .cardio {
+            RecordNumberField(value: Double(value(exercise, set)?.distanceM ?? 0) / 1000) { new in
+                update(exercise, set) { $0.distanceM = new > 0 ? Int((min(new, 1000) * 1000).rounded()) : nil }
             }
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.trailing)
-            .frame(maxWidth: 80)
-            Text("кг")
-                .foregroundColor(DS.Colors.textSecondary)
-            RecordNumberField(value: Double(value(exercise, set)?.reps ?? 0)) { new in
-                update(exercise, set) { $0.reps = Int(min(new, 100_000)) }
-            }
-            .keyboardType(.numberPad)
-            .multilineTextAlignment(.trailing)
             .frame(maxWidth: 56)
-            Text("повт.")
-                .foregroundColor(DS.Colors.textSecondary)
+            Text("км").foregroundColor(DS.Colors.textSecondary)
         }
-        .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
     }
 
     private func value(_ exercise: Int, _ set: Int) -> WorkoutRecordSet? {
@@ -615,14 +650,19 @@ struct WorkoutRecordEditor: View {
     private func addExercise(_ name: String) {
         let planned = store.program.days.flatMap(\.exercises).first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
         let reps = planned?.reps ?? WorkoutProgram.defaultReps
-        let sets = planned?.sets ?? WorkoutProgram.defaults(of: store.program).sets
+        let guess = ExerciseLibrary.kind(of: name)
+        let kind = planned.map { $0.kind ?? .repsWeight } ?? guess
+        let goal = kind.isTimed ? planned?.targetSec ?? ExerciseLibrary.defaultTarget(kind) : nil
+        let sets = planned?.sets ?? (kind == .cardio ? 1 : WorkoutProgram.defaults(of: store.program).sets)
         draft.exercises.append(WorkoutRecordExercise(
             exerciseId: planned?.id,
             name: name,
             bodyweight: planned?.bodyweight ?? false,
-            targetReps: reps,
+            targetReps: kind.isTimed ? nil : reps,
             perSide: planned?.perSide ?? false,
-            sets: Array(repeating: WorkoutRecordSet(done: true, weightKg: planned?.weightKg, reps: reps), count: sets)
+            sets: Array(repeating: kind.isTimed ? WorkoutRecordSet(done: true, durationSec: goal) : WorkoutRecordSet(done: true, weightKg: planned?.weightKg, reps: reps), count: sets),
+            kind: kind.isTimed ? kind : nil,
+            targetSec: goal
         ))
     }
 

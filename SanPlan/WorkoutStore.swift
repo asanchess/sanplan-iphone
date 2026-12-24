@@ -22,9 +22,10 @@ public final class WorkoutStore: ObservableObject {
     @Published public var training: WorkoutTrainingPlan?
     @Published public var activeSession: WorkoutSessionState?
     @Published public var errorMessage: String?
-    @Published public private(set) var history = WorkoutHistoryFile() { didSet { bestWeightCache = [:] } }
+    @Published public private(set) var history = WorkoutHistoryFile() { didSet { bestWeightCache = [:]; recordTextCache = [:] } }
     /// Records are asked for on every frame a set is dragged; each name is looked up once per history.
     var bestWeightCache: [String: Double?] = [:]
+    var recordTextCache: [String: String?] = [:]
     @Published public private(set) var undoOffer: WorkoutUndoOffer?
     /// Перенос истории в зашифрованную коллекцию `training`.
     @Published public private(set) var vaultStatus: WorkoutMigrationStatus = .idle
@@ -697,6 +698,7 @@ public final class WorkoutStore: ObservableObject {
         case "acknowledge": return "Следующий подход"
         case "startNow": return "Подход начат"
         case "setSets": return "Подходы изменены"
+        case "startTimer": return "Отсчёт начат"
         default: return nil
         }
     }
@@ -825,7 +827,8 @@ public final class WorkoutStore: ObservableObject {
 
     /// Resting sets the alarm for the deadline. Alerting keeps it: cancelling there silences a ringing alarm after a couple of seconds
     /// whenever the app is open and moves the session from resting to alerting. Pause, a new set, finishing or no workout cancel it.
-    public nonisolated static func restAlarmAction(for session: WorkoutSessionState?) -> RestAlarmAction {
+    /// The countdown of a timed set rings at its goal in the same way.
+    public nonisolated static func restAlarmAction(for session: WorkoutSessionState?, now: Int64 = WorkoutStore.nowMs()) -> RestAlarmAction {
         guard let session else { return .cancel }
         switch session.phase {
         case .resting:
@@ -833,13 +836,19 @@ public final class WorkoutStore: ObservableObject {
             return .schedule(Date(timeIntervalSince1970: Double(deadline) / 1000.0), session.title(at: session.exerciseIndex))
         case .alerting:
             return .keep
+        case .working:
+            guard let started = session.timer?.startedAt, let target = session.timerTarget, let index = session.timedIndex else { return .cancel }
+            let end = started + Int64(target) * 1000
+            return end > now
+                ? .schedule(Date(timeIntervalSince1970: Double(end) / 1000), LiveRestAlarmService.timeUpPrefix + session.exercises[index].baseName)
+                : .keep
         default:
             return .cancel
         }
     }
 
     private func syncRestAlarm(now: Int64) {
-        let action = Self.restAlarmAction(for: activeSession)
+        let action = Self.restAlarmAction(for: activeSession, now: now)
         if action == .keep { return }
         var fire: (date: Date, name: String)?
         if case .schedule(let date, let name) = action { fire = (date, name) }

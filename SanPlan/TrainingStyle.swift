@@ -207,14 +207,15 @@ enum TrainingWords {
 
     static let shortWeekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
-    /// Rough length of a plan day: 45 s per set plus the rests, rounded to five minutes.
+    /// Rough length of a plan day: 45 s per set, or its own time, plus the rests, rounded to five minutes.
     static func estimatedMinutes(_ day: WorkoutDayPlan) -> Int {
         var seconds = 0
         for round in WorkoutGroups.rounds(day.exercises) {
             // Exercises done in one set share its rest.
             let exercise = day.exercises[round.lowerBound]
             let sets = max(1, exercise.sets)
-            seconds += sets * 45 * round.count + (sets - 1) * exercise.restSeconds
+            let work = day.exercises[round].reduce(0) { $0 + ($1.isTimed ? $1.target : 45) }
+            seconds += sets * work + (sets - 1) * exercise.restSeconds
             if round.upperBound < day.exercises.count {
                 seconds += exercise.restAfterExercise ?? exercise.restSeconds
             }

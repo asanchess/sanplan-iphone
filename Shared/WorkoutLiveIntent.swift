@@ -4,7 +4,7 @@ import Foundation
 /// The buttons on the workout Live Activity. They run in the app process and send the same commands as the app's buttons.
 public struct WorkoutLiveIntent: LiveActivityIntent {
     public enum Action: String {
-        case startNow, startRest, skipRest, addThirty, nextSet, finish, resume
+        case startNow, startRest, skipRest, addThirty, nextSet, finish, resume, pause
     }
 
     public static var title: LocalizedStringResource = "Команда тренировки"

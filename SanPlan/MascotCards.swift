@@ -83,7 +83,9 @@ enum MascotText {
 
     static func capital(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
-    static func load(sets: Int, reps: Int, seconds: Bool?) -> String { "\(sets) × \(reps)\(seconds == true ? " с" : "")" }
+    static func load(sets: Int, reps: Int, seconds: Bool?, minutes: Bool? = nil) -> String {
+        "\(sets) × \(reps)\(seconds == true ? " с" : minutes == true ? " мин" : "")"
+    }
 
     static func when(_ record: MascotCard.Target) -> String? {
         if let weekday = record.weekday, (1...7).contains(weekday) { return WorkoutFormat.weekdayNames[weekday - 1] }
@@ -98,7 +100,7 @@ enum MascotText {
     }
 
     /// The fields that change, one line each; `other` says which of them the pair of boxes is about.
-    static func lines(_ fields: MascotCard.Fields, with other: MascotCard.Fields) -> [String] {
+    static func lines(_ fields: MascotCard.Fields, with other: MascotCard.Fields, of record: MascotCard.Target? = nil) -> [String] {
         func has<Value>(_ field: KeyPath<MascotCard.Fields, Value?>) -> Bool { fields[keyPath: field] != nil || other[keyPath: field] != nil }
         var lines: [String] = []
         if has(\.title) { lines.append(fields.title ?? "Без названия") }
@@ -114,7 +116,14 @@ enum MascotText {
         if has(\.due) { lines.append(fields.due.map { "До \(GoalText.dateLabel($0))" } ?? "Без срока") }
         if has(\.weekday), let weekday = fields.weekday, (1...7).contains(weekday) { lines.append(WorkoutFormat.weekdayNames[weekday - 1]) }
         if has(\.sets) { lines.append("Подходы: \(fields.sets ?? 0)") }
-        if has(\.reps) { lines.append("Повторы: \(fields.reps ?? 0)") }
+        if has(\.reps) {
+            let unit = record?.minutes == true ? 60 : 1
+            if record?.minutes == true || record?.seconds == true {
+                lines.append("Время: " + (fields.reps.map { WorkoutFormat.time($0 * unit) } ?? "другое"))
+            } else {
+                lines.append("Повторы: \(fields.reps ?? 0)")
+            }
+        }
         if has(\.rest) { lines.append("Отдых: \(fields.rest ?? 0) с") }
         if has(\.text) { lines.append(NoteText.circled(fields.text ?? "")) }
         return lines
@@ -921,7 +930,7 @@ private struct MascotExerciseCard: View {
             }
             HStack(spacing: 8) {
                 MascotLoadBox(title: "Подходы", value: $new.sets, range: WorkoutProgram.setsRange, step: 1)
-                MascotLoadBox(title: new.seconds == true ? "Секунды" : "Повторы", value: $new.reps, range: WorkoutProgram.repsRange, step: new.seconds == true ? 5 : 1)
+                MascotLoadBox(title: new.minutes == true ? "Минуты" : new.seconds == true ? "Секунды" : "Повторы", value: $new.reps, range: WorkoutProgram.repsRange, step: new.seconds == true ? 5 : 1)
                 MascotLoadBox(title: "Отдых, с", value: $new.rest, range: WorkoutProgram.restRange, step: 15)
             }
             MascotHowTo(how: new.how, wrong: new.wrong, disputed: new.disputed)
@@ -1048,7 +1057,7 @@ private struct MascotProgramDay: View {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(exercise.name).foregroundColor(DS.Colors.textPrimary)
                             Spacer(minLength: 8)
-                            Text(MascotText.load(sets: exercise.sets, reps: exercise.reps, seconds: exercise.seconds)).foregroundColor(DS.Colors.textSecondary)
+                            Text(MascotText.load(sets: exercise.sets, reps: exercise.reps, seconds: exercise.seconds, minutes: exercise.minutes)).foregroundColor(DS.Colors.textSecondary)
                         }
                         .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
                         .accessibilityElement(children: .combine)
@@ -1217,14 +1226,14 @@ private struct MascotChangeCard: View {
             MascotHead(title: change.record.title, note: note) { MascotRecordTile(record: change.record, size: 54) }
             // The text of a note is long: only what it becomes.
             if change.record.type != .note {
-                box("Было", MascotText.lines(change.before, with: change.after), isNew: false)
+                box("Было", MascotText.lines(change.before, with: change.after, of: change.record), isNew: false)
                 Image(systemName: "arrow.down")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(accent)
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
             }
-            box("Станет", MascotText.lines(change.after, with: change.after), isNew: true)
+            box("Станет", MascotText.lines(change.after, with: change.after, of: change.record), isNew: true)
             if let warning = change.warning { MascotWarning(text: warning) }
         }
     }

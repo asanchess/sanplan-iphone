@@ -465,6 +465,21 @@ struct WorkoutBuilderView: View {
                     .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            VStack(alignment: .leading, spacing: DS.Metrics.spacing8) {
+                Text("Как считаем")
+                    .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
+                    .foregroundColor(DS.Colors.textSecondary)
+                ArnaSegmented("Как считаем", selection: Binding(
+                    get: { exercise.kind ?? .repsWeight },
+                    set: { kind in
+                        edit(id) {
+                            guard kind != ($0.kind ?? .repsWeight) else { return }
+                            $0.kind = kind
+                            $0.targetSec = ExerciseLibrary.defaultTarget(kind)
+                        }
+                    }
+                ), options: [(.repsWeight, "Повторы"), (.time, "Время"), (.cardio, "Кардио")])
+            }
             ValueStepperRow(
                 title: "Подходы",
                 value: "\(exercise.sets)",
@@ -473,14 +488,26 @@ struct WorkoutBuilderView: View {
                 onDecrease: { edit(id) { $0.sets -= 1 } },
                 onIncrease: { edit(id) { $0.sets += 1 } }
             )
-            ValueStepperRow(
-                title: exercise.perSide ? "Повторы на сторону" : "Повторы",
-                value: "\(exercise.reps)",
-                canDecrease: exercise.reps > WorkoutProgram.repsRange.lowerBound,
-                canIncrease: exercise.reps < WorkoutProgram.repsRange.upperBound,
-                onDecrease: { edit(id) { $0.reps -= 1 } },
-                onIncrease: { edit(id) { $0.reps += 1 } }
-            )
+            if exercise.isTimed {
+                TimeStepperRow(title: exercise.perSide ? "Время на сторону" : "Время", seconds: exercise.target, inMinutes: exercise.kind == .cardio) { value in
+                    edit(id) { $0.targetSec = value }
+                }
+                if exercise.kind == .cardio {
+                    Text("Дистанцию можно записать после подхода, по желанию.")
+                        .font(DS.Fonts.text(13, .medium, relativeTo: .caption))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                ValueStepperRow(
+                    title: exercise.perSide ? "Повторы на сторону" : "Повторы",
+                    value: "\(exercise.reps)",
+                    canDecrease: exercise.reps > WorkoutProgram.repsRange.lowerBound,
+                    canIncrease: exercise.reps < WorkoutProgram.repsRange.upperBound,
+                    onDecrease: { edit(id) { $0.reps -= 1 } },
+                    onIncrease: { edit(id) { $0.reps += 1 } }
+                )
+            }
             ValueStepperRow(
                 title: "Отдых между подходами",
                 value: WorkoutFormat.rest(exercise.restSeconds),
@@ -505,14 +532,16 @@ struct WorkoutBuilderView: View {
             .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
             .foregroundColor(DS.Colors.textPrimary)
             .tint(DS.Colors.workout)
-            Toggle("Свой вес", isOn: Binding(
-                get: { exercise.bodyweight ?? false },
-                set: { value in edit(id) { $0.bodyweight = value } }
-            ))
-            .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
-            .foregroundColor(DS.Colors.textPrimary)
-            .tint(DS.Colors.workout)
-            weightRows(exercise, id: id)
+            if !exercise.isTimed {
+                Toggle("Свой вес", isOn: Binding(
+                    get: { exercise.bodyweight ?? false },
+                    set: { value in edit(id) { $0.bodyweight = value } }
+                ))
+                .font(DS.Fonts.text(15, .regular, relativeTo: .subheadline))
+                .foregroundColor(DS.Colors.textPrimary)
+                .tint(DS.Colors.workout)
+                weightRows(exercise, id: id)
+            }
     }
 
     /// Working weight (added load for a bodyweight exercise) and the step the progression hint adds.
@@ -562,6 +591,8 @@ struct ValueStepperRow: View {
     /// When set, a tap on the value opens a field for typing it; the closure returns false for a number it cannot take.
     var onEnter: ((String) -> Bool)? = nil
     var allowsDecimal = false
+    /// What may be typed when it is more than a number: «секунды или 1:30».
+    var entryHint: String? = nil
     /// Two of these stand side by side: the title moves above the value.
     var compact = false
 
@@ -585,8 +616,8 @@ struct ValueStepperRow: View {
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .contain)
         .alert(title, isPresented: $entering) {
-            TextField(title, text: $typed)
-                .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
+            TextField(entryHint ?? title, text: $typed)
+                .keyboardType(allowsDecimal ? .decimalPad : entryHint == nil ? .numberPad : .numbersAndPunctuation)
             Button("Готово") { _ = onEnter?(typed) }
             Button("Отмена", role: .cancel) {}
         }
@@ -644,6 +675,35 @@ struct ValueStepperRow: View {
         .foregroundColor(enabled ? accent : DS.Colors.textSecondary.opacity(0.4))
         .disabled(!enabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// A time with «−» and «+»: the step grows with it, and a tap on the value takes «1:30».
+struct TimeStepperRow: View {
+    let title: String
+    let seconds: Int
+    /// A plain typed number is minutes (a run) rather than seconds (a plank).
+    let inMinutes: Bool
+    var compact = false
+    let onChange: (Int) -> Void
+
+    var body: some View {
+        let range = SessionExercise.targetRange
+        ValueStepperRow(
+            title: title,
+            value: WorkoutFormat.time(seconds),
+            canDecrease: seconds > range.lowerBound,
+            canIncrease: seconds < range.upperBound,
+            onDecrease: { onChange(max(range.lowerBound, seconds - WorkoutFormat.timeStep(seconds, down: true))) },
+            onIncrease: { onChange(min(range.upperBound, seconds + WorkoutFormat.timeStep(seconds))) },
+            onEnter: { text in
+                guard let value = WorkoutFormat.seconds(text, inMinutes: inMinutes), range.contains(value) else { return false }
+                onChange(value)
+                return true
+            },
+            entryHint: inMinutes ? "минуты или 20:30" : "секунды или 1:30",
+            compact: compact
+        )
     }
 }
 
@@ -706,7 +766,42 @@ enum WorkoutFormat {
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
+    /// A held set: 45 → «45 с», 75 → «1:15», 1200 → «20 мин».
+    static func time(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds) с" }
+        return seconds >= 300 && seconds < 3600 && seconds % 60 == 0 ? "\(seconds / 60) мин" : clock(seconds)
+    }
+
+    /// 800 → «800 м», 3200 → «3,2 км».
+    static func distance(_ metres: Int) -> String {
+        metres < 1000 ? "\(metres) м" : number(Double(metres) / 1000) + " км"
+    }
+
+    /// «1:15», «20 мин · 3,2 км».
+    static func timed(_ seconds: Int?, distanceM: Int?) -> String {
+        let parts = [seconds.map(time), distanceM.map(distance)].compactMap { $0 }
+        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+    }
+
+    /// What one press of «+» or «−» does to a time: finer for a plank than for a run.
+    static func timeStep(_ seconds: Int, down: Bool = false) -> Int {
+        let at = down ? seconds - 1 : seconds
+        return at < 60 ? 5 : at < 600 ? 15 : 60
+    }
+
+    /// The typed time in seconds: «1:30»; a plain number is seconds, or minutes for cardio.
+    static func seconds(_ text: String, inMinutes: Bool) -> Int? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count <= 3, parts.allSatisfy({ ($0 ?? -1) >= 0 && ($0 ?? 0) < 100_000 }) else { return nil }
+        let value = parts.reduce(0) { $0 * 60 + ($1 ?? 0) }
+        return parts.count == 1 && inMinutes ? value * 60 : value
+    }
+
     static func exerciseSummary(_ exercise: WorkoutExercisePlan) -> String {
+        if exercise.isTimed {
+            let goal = "\(exercise.sets) × \(time(exercise.target))\(exercise.perSide ? " на сторону" : "")"
+            return exercise.sets == 1 ? time(exercise.target) : goal + " · отдых \(rest(exercise.restSeconds))"
+        }
         var text = "\(exercise.sets) × \(exercise.reps)\(exercise.perSide ? " на сторону" : "")"
         if let weight = exercise.weightKg, weight > 0 {
             text += (exercise.bodyweight == true ? " · +" : " · ") + kilograms(weight)
@@ -756,6 +851,18 @@ enum WorkoutFormat {
         let load = weight(first.weightKg, bodyweight: bodyweight)
         if first.weightKg == nil && !bodyweight { return "\(sets.count) × \(reps)" }
         return "\(sets.count) × \(reps) · \(load)"
+    }
+
+    /// The same for sets of any kind.
+    static func sets(_ sets: [SetLog], of exercise: SessionExercise) -> String {
+        guard exercise.isTimed else { return Self.sets(sets.map { ($0.weightKg, $0.reps) }, bodyweight: exercise.bodyweight ?? false) }
+        let texts = sets.map { timed($0.durationSec, distanceM: $0.distanceM) }
+        return texts.count > 1 && Set(texts).count == 1 ? "\(texts.count) × \(texts[0])" : texts.joined(separator: " · ")
+    }
+
+    static func set(_ entry: SetLog, of exercise: SessionExercise) -> String {
+        exercise.isTimed ? timed(entry.durationSec, distanceM: entry.distanceM)
+            : set(weight: entry.weightKg, reps: entry.reps, bodyweight: exercise.bodyweight ?? false)
     }
 
     static func set(weight: Double?, reps: Int?, bodyweight: Bool) -> String {

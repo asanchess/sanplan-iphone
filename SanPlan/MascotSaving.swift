@@ -63,7 +63,7 @@ extension MascotStores {
             return try program("\(new.exercise): добавлено, \(HabitText.weekdayShort[new.weekday - 1])", label: "Упражнение добавлено") {
                 try WorkoutProgram.updateExercise(WorkoutProgram.addExercise($0, weekday: new.weekday, name: new.exercise, id: id), weekday: new.weekday, id: id) {
                     $0.sets = new.sets
-                    $0.reps = new.reps
+                    $0.take(load: new.reps, seconds: new.seconds, minutes: new.minutes)
                     $0.restSeconds = new.rest
                     $0.bodyweight = new.bodyweight
                 }
@@ -120,8 +120,10 @@ extension MascotStores {
         next.days = []
         for day in card.days {
             next = try WorkoutProgram.replaceDay(next, with: WorkoutDayPlan(weekday: day.weekday, exercises: day.exercises.map {
-                WorkoutExercisePlan(name: $0.name, sets: $0.sets, reps: $0.reps, restSeconds: $0.rest, restAfterExercise: between,
-                                    weightKg: known[$0.name]?.weightKg, bodyweight: $0.bodyweight, weightStepKg: known[$0.name]?.weightStepKg)
+                var exercise = WorkoutExercisePlan(name: $0.name, sets: $0.sets, reps: WorkoutProgram.defaultReps, restSeconds: $0.rest, restAfterExercise: between,
+                                                   weightKg: known[$0.name]?.weightKg, bodyweight: $0.bodyweight, weightStepKg: known[$0.name]?.weightStepKg)
+                exercise.take(load: $0.reps, seconds: $0.seconds, minutes: $0.minutes)
+                return exercise
             }))
             next = WorkoutProgram.setDayTitle(next, weekday: day.weekday, title: day.title)
         }
@@ -185,7 +187,7 @@ extension MascotStores {
             return try program("\(old.plan.name): изменено", label: "План изменён") { plan in
                 var next = try WorkoutProgram.updateExercise(plan, weekday: old.weekday, id: id) {
                     $0.sets = after.sets ?? $0.sets
-                    $0.reps = after.reps ?? $0.reps
+                    if let load = after.reps { $0.take(load: load, seconds: $0.isTimed, minutes: $0.kind == .cardio) }
                     $0.restSeconds = after.rest ?? $0.restSeconds
                 }
                 guard let weekday = after.weekday, weekday != old.weekday,
@@ -284,9 +286,10 @@ extension MascotStores {
                         guard let id = exercise.id else { continue }
                         // A new id: the history of the old exercise is not the history of this one.
                         next = try WorkoutProgram.updateExercise(next, weekday: day.weekday, id: id) {
+                            let kind = ExerciseLibrary.kind(of: option.name)
                             $0 = WorkoutExercisePlan(name: option.name, sets: $0.sets, reps: $0.reps, perSide: $0.perSide, restSeconds: $0.restSeconds,
                                                      id: UUID().uuidString, restAfterExercise: $0.restAfterExercise, bodyweight: bodyweight,
-                                                     groupId: $0.groupId)
+                                                     groupId: $0.groupId, kind: kind, targetSec: ExerciseLibrary.defaultTarget(kind))
                         }
                     }
                 }
