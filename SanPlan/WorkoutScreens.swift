@@ -210,7 +210,7 @@ public struct WorkoutScreen: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let warning = store.restAlarm.warningMessage {
-                    ErrorBanner(message: warning)
+                    ErrorBanner(message: warning) { store.restAlarm.closeWarning() }
                 }
                 if let error = store.errorMessage {
                     ErrorBanner(message: error) {

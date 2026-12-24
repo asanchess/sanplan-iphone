@@ -619,7 +619,10 @@ final class ARNAUITests: XCTestCase {
             return self.text("Отдых").exists
         }, "One tap should finish the whole set and start the rest")
         dismissSystemAlertIfPresent(timeout: 8)
-        XCTAssertTrue(moreReps.element(boundBy: 1).isHittable, "The second exercise is cut off during the rest")
+        // The simulator has no leave for alarms: its warning goes away with one tap and leaves the room to the exercises.
+        let warning = app.buttons["Закрыть уведомление об ошибке"]
+        if warning.exists { warning.tap() }
+        XCTAssertTrue(waitUntil(8) { !warning.exists && moreReps.element(boundBy: 1).isHittable }, "The second exercise is cut off during the rest")
         keep("training-shared-rest")
         button("Пропустить отдых").tap()
         XCTAssertTrue(text("1. Жим лёжа").waitForExistence(timeout: 5) && text("2. Жим гантелей под углом").exists, "The next round should hold both again")
@@ -636,6 +639,9 @@ final class ARNAUITests: XCTestCase {
         launch(tab: 2, extra: ["--screenshot-demo-data", "--screenshot-screen", "plans-habits", "--screenshot-mascot", "base"])
         let ask = app.buttons["Создай привычку читать"]
         XCTAssertTrue(ask.waitForExistence(timeout: 15), "The sheet did not open")
+        // A tap while the sheet is still rising lands on the button below.
+        var seen = CGRect.null
+        XCTAssertTrue(waitUntil(5) { defer { seen = ask.frame }; return ask.frame == seen }, "The sheet never stood still")
         ask.tap()
         let save = app.buttons["pet-card-save"]
         XCTAssertTrue(save.waitForExistence(timeout: 10), "No card")

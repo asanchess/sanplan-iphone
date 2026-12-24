@@ -37,7 +37,7 @@ struct ActiveWorkoutView: View {
                 topBar
 
                 if let warning = store.restAlarm.warningMessage {
-                    ErrorBanner(message: warning)
+                    ErrorBanner(message: warning) { store.restAlarm.closeWarning() }
                 }
                 if let error = store.errorMessage {
                     ErrorBanner(message: error) { store.errorMessage = nil }

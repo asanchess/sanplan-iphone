@@ -65,11 +65,23 @@ public final class RestAlarmCoordinator: ObservableObject {
     @Published public private(set) var scheduledDate: Date? = nil
     @Published public private(set) var warningMessage: String? = nil
 
+    /// The warning the person closed: it does not come back with every rest, only at the next launch.
+    private var closedWarning: String?
+
     private let service: RestAlarmProtocol
 
     public init(service: RestAlarmProtocol = LiveRestAlarmService()) {
         self.service = service
         checkAuthorization()
+    }
+
+    public func closeWarning() {
+        closedWarning = warningMessage
+        warningMessage = nil
+    }
+
+    private func warn(_ text: String) {
+        warningMessage = text == closedWarning ? nil : text
     }
 
     public func checkAuthorization() {
@@ -81,12 +93,12 @@ public final class RestAlarmCoordinator: ObservableObject {
             try await service.requestAuthorization()
             checkAuthorization()
             if !isAuthorized {
-                warningMessage = "В доступе к AlarmKit отказано. При заблокированном телефоне сигнал не прозвучит."
+                warn("В доступе к AlarmKit отказано. При заблокированном телефоне сигнал не прозвучит.")
             } else {
                 warningMessage = nil
             }
         } catch {
-            warningMessage = "Ошибка авторизации сигналов: \(error.localizedDescription)"
+            warn("Ошибка авторизации сигналов: \(error.localizedDescription)")
         }
     }
 
@@ -97,7 +109,7 @@ public final class RestAlarmCoordinator: ObservableObject {
         }
         checkAuthorization()
         if !isAuthorized {
-            warningMessage = "Нет разрешения на будильники: при заблокированном телефоне сигнал отдыха не прозвучит."
+            warn("Нет разрешения на будильники: при заблокированном телефоне сигнал отдыха не прозвучит.")
             scheduledDate = nil
             return
         }
@@ -111,7 +123,7 @@ public final class RestAlarmCoordinator: ObservableObject {
             }
         } catch {
             scheduledDate = nil
-            warningMessage = "Не удалось запланировать сигнал AlarmKit: \(error.localizedDescription). При блокировке экрана сигнал может не прозвучать."
+            warn("Не удалось запланировать сигнал AlarmKit: \(error.localizedDescription). При блокировке экрана сигнал может не прозвучать.")
         }
     }
 

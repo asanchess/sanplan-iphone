@@ -20,7 +20,7 @@ enum MascotTargets {
     static let keepClear = ["header.title", "header.profile", "shell.capture",
                             "plans.composer", "money.composer", "notes.search",
                             // The card's own button and the rows of switches above the cards.
-                            "today.heroButton", "workout.sections", "workout.sessionTimer", "workout.sessionPrimary", "money.sections", "money.statements",
+                            "today.heroButton", "workout.sections", "workout.rhythm", "workout.sessionTimer", "workout.sessionPrimary", "money.sections", "money.statements",
                             "plans.sections", "plans.days", "plans.modes"]
 }
 

@@ -237,6 +237,12 @@ final class WorkoutDomainTests: XCTestCase {
         XCTAssertNotNil(coordinator.warningMessage)
         for _ in 0..<20 where redraws == 0 { await Task.yield() }
         XCTAssertGreaterThan(redraws, 0)
+
+        // Closed once, the same warning does not return with the next rest.
+        coordinator.closeWarning()
+        XCTAssertNil(coordinator.warningMessage)
+        await coordinator.schedule(at: Date().addingTimeInterval(60), exerciseName: "Жим")
+        XCTAssertNil(coordinator.warningMessage)
     }
 
     func testRestAlarmIsKeptWhenRestTurnsIntoAlerting() throws {
